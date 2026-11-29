@@ -22,9 +22,9 @@ Vulkan Debug 用 +0.85、−0.85 和 0.0 对比相同材质实例。三类直接
 
 MaterialEditor 可在母材质上选择 **Opaque**、**Masked**、**Translucent** 或 **Additive**。节点的材质实例继承 Blend Mode，可独立覆盖 Opacity、Transmission、IndexOfRefraction、Thickness、Absorption 和 RefractionStrength。制作玻璃时使用 Translucent、较高 Transmission、较低 Roughness 与约 1.5 的 IOR；Opacity 控制像素表面覆盖率，Transmission 控制已覆盖区域内有多少能量进入材质透射。Thickness 为场景单位，Absorption 的 RGB 是每单位长度的线性吸收系数。Additive 使用 Opacity 缩放额外发光或表面光照。
 
-主视图的 **Blend method** 提供 Sorted、Weighted OIT 和 Layered refraction。Sorted 为默认。Weighted OIT 用于相交的非折射 Alpha 表面，视图中出现 Additive 或透射表面时使用 Sorted。Layered refraction 按对象排序，采集已绘制透明层参与玻璃透射。
+在编辑器顶部菜单选择 **Settings → Viewport Rendering...**，可以调整主视口的半透明、超分辨率和帧插值预览。**Transparency** 分组的 **Blend method** 提供 Sorted、Weighted OIT 和 Layered refraction。Sorted 为默认。Weighted OIT 用于相交的非折射 Alpha 表面，视图中出现 Additive 或透射表面时使用 Sorted。Layered refraction 按对象排序，采集已绘制透明层参与玻璃透射。
 
-**Transparency** 提供 Composite、Classification、Sort order 和 Refraction。调试视图继续使用有序路径。分类视图以蓝色表示 Alpha、橙色表示 Additive。顺序视图以蓝到红表示从早到晚提交的顺序。折射视图用红、绿通道显示两个屏幕轴的偏移量，蓝通道显示 Transmission。
+**Transparency** 分组的 **Debug view** 提供 Composite、Classification、Sort order 和 Refraction。调试视图继续使用有序路径。分类视图以蓝色表示 Alpha、橙色表示 Additive。顺序视图以蓝到红表示从早到晚提交的顺序。折射视图用红、绿通道显示两个屏幕轴的偏移量，蓝通道显示 Transmission。
 
 默认顺序为不透明延迟光照和天空 → 可选折射快照 → 有序透明绘制 → 编辑器叠加。VolumeViewer 在水面与大气之后调用透明 Pass，提供水面有效深度，再沿用现有体积合成。体积积分终点继续使用不透明或水面深度；透明表面没有单独积分。实时透明表面使用三类场景光、已有阴影和 IBL。GIViewer 的 Surface Cache 跳过透明区段，透明表面从前向光照获得环境间接项。
 
@@ -34,13 +34,13 @@ Masked 比较 `OpacityMask` 与 Opacity 纹理采样的乘积和 `AlphaCutoff`�
 
 ## 场景视口超分辨率
 
-编辑器 View 工具栏的 Super resolution 弹窗控制主视口超分。默认关闭，启用后可在 Native 100%、Quality 67%、Balanced 59%、Performance 50% 和 Custom 25%–100% 间切换。比例作用于宽和高，50% 对应四分之一场景像素。可单独关闭时域历史来查看单帧重建，或检查低分辨率源、重建颜色、重投影颜色、历史权重、反遮挡和反应因子。
+**Viewport Rendering** 窗口的 **Super Resolution** 分组控制主视口超分。默认关闭，启用后可在 Native 100%、Quality 67%、Balanced 59%、Performance 50% 和 Custom 25%–100% 间切换。比例作用于宽和高，50% 对应四分之一场景像素。可单独关闭时域历史来查看单帧重建，或检查低分辨率源、重建颜色、重投影颜色、历史权重、反遮挡和反应因子。
 
 超分当前支持全尺寸单视图 RGBA8 输出。各独立 Viewer 沿用自己的目标。三后端的 `SuperResolutionTest` 验证了深度边缘、历史积累、反遮挡和透明反应因子。Vulkan Launcher 在球体工程中检查了关闭、Native 和 Performance 输出，视口控件与界面仍按原尺寸绘制。 [重建与资源](../key_implemetion/algorithm/07-screen-space-and-antialiasing.md#时域超分辨率)
 
 ## 帧插值预览
 
-编辑器 View 工具栏的 Frame interpolation 默认关闭。勾选 Preview 后可查看生成帧、前帧、当前帧、相机运动、双向光流、置信度、遮挡或 Warp 对照。预览在场景颜色生成后、UI 合成前执行，可与时域超分最终视图同时使用。它在原有窗口帧率下显示预览结果。 [算法与验证](../key_implemetion/algorithm/26-frame-interpolation.md)
+**Viewport Rendering** 窗口的 **Frame Interpolation Preview** 分组默认关闭。勾选 **Preview** 后可查看生成帧、前帧、当前帧、相机运动、双向光流、置信度、遮挡或 Warp 对照。预览在场景颜色生成后、UI 合成前执行，可与时域超分最终视图同时使用。它在原有窗口帧率下显示预览结果。 [算法与验证](../key_implemetion/algorithm/26-frame-interpolation.md)
 
 ## Virtual Geometry 场景绘制入口
 

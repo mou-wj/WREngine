@@ -42,7 +42,7 @@ namespace Editor
         const std::filesystem::path& GetProjectDirectory() const { return m_ProjectDirectory; }
         size_t GetSceneObjectCount() const;
     private:
-        void DrawProjectMenu();
+        void DrawMainMenu();
         void ResetProjectPanels();
         std::vector<std::shared_ptr<Engine::IAsset>> CollectProjectAssets() const;
         std::vector<TextureViewerSource> CollectTextureViewerSources() const;
@@ -71,6 +71,7 @@ namespace Editor
         ProjectAction m_ConfirmAction = ProjectAction::None;
         std::filesystem::path m_ConfirmDirectory;
         bool m_bShowUnsaved = false;
+        bool m_bViewportRenderingSettingsOpen = false;
         bool m_bActionConfirmed = false;
         bool m_bSaveBeforeAction = false;
         std::filesystem::path m_ProjectDirectory;

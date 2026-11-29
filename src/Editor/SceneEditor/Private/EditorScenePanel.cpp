@@ -148,90 +148,87 @@ namespace Editor
                     ImGui::EndGroup();
                     ImGui::SameLine(0, 24);
                     ImGui::BeginGroup();
-                    if (auto* scene = m_Scene.GetSceneInterface())
-                    {
-                        const char* views[] = {"Composite", "Classification", "Sort order", "Refraction"};
-                        auto& setting = scene->GetSceneSetting().TransparencyView;
-                        int selected = static_cast<int>(setting);
-                        ImGui::SetNextItemWidth(135);
-                        if (ImGui::Combo("Transparency", &selected, views, IM_ARRAYSIZE(views)))
-                        {
-                            setting = static_cast<Engine::ETransparencyView>(selected);
-                        }
-                        static const char* methods[]{"Sorted", "Weighted OIT", "Layered refraction"};
-                        auto& method = scene->GetSceneSetting().TransparencyMethod;
-                        int selectedMethod = static_cast<int>(method);
-                        ImGui::SetNextItemWidth(135);
-                        if (ImGui::Combo("Blend method", &selectedMethod, methods, IM_ARRAYSIZE(methods)))
-                        {
-                            method = static_cast<Engine::ETransparencyMethod>(selectedMethod);
-                        }
-                        ImGui::SetItemTooltip("Weighted OIT uses sorted blending when additive or refractive surfaces are visible."
-                            "\nLayered refraction includes previously drawn transparent surfaces.");
-                    }
                     ImGui::TextDisabled("Viewport controls");
                     ImGui::TextUnformatted("Left click: select / clear | Light diamond: select light\n"
                         "Right drag: orbit | Middle drag: pan\nWheel: zoom");
                     ImGui::EndGroup();
-                    ImGui::SameLine(0, 24);
-                    if (auto* scene = m_Scene.GetSceneInterface())
-                    {
-                        if (ImGui::Button("Super\nresolution", {92, 44}))
-                        {
-                            ImGui::OpenPopup("Super resolution settings");
-                        }
-                        if (ImGui::BeginPopup("Super resolution settings"))
-                        {
-                            auto& settings = scene->GetSceneSetting().SuperResolution;
-                            ImGui::Checkbox("Enable", &settings.bEnabled);
-                            ImGui::BeginDisabled(!settings.bEnabled);
-                            const char* presets[]{"Native", "Quality", "Balanced", "Performance", "Custom"};
-                            int preset = static_cast<int>(settings.Preset);
-                            if (ImGui::Combo("Preset", &preset, presets, IM_ARRAYSIZE(presets)))
-                            {
-                                settings.Preset = static_cast<Engine::ESuperResolutionPreset>(preset);
-                            }
-                            if (settings.Preset == Engine::ESuperResolutionPreset::Custom)
-                            {
-                                ImGui::SliderFloat("Render scale", &settings.RenderScale, 0.25f, 1.0f);
-                            }
-                            ImGui::Checkbox("Use temporal history", &settings.bTemporal);
-                            ImGui::SliderFloat("History weight", &settings.HistoryWeight, 0.0f, 0.98f);
-                            ImGui::SliderFloat("Sharpening", &settings.Sharpening, 0.0f, 1.0f);
-                            const char* views[]{"Final", "Low resolution", "Reconstructed", "Reprojected history",
-                                "History weight", "Disocclusion", "Reactive"};
-                            int selected = static_cast<int>(settings.View);
-                            if (ImGui::Combo("Debug view", &selected, views, IM_ARRAYSIZE(views)))
-                            {
-                                settings.View = static_cast<Engine::ESuperResolutionView>(selected);
-                            }
-                            ImGui::EndDisabled();
-                            ImGui::EndPopup();
-                        }
-                        ImGui::SameLine();
-                        if (ImGui::Button("Frame\ninterpolation", {112, 44}))
-                        {
-                            ImGui::OpenPopup("Frame interpolation preview");
-                        }
-                        if (ImGui::BeginPopup("Frame interpolation preview"))
-                        {
-                            auto& settings = scene->GetSceneSetting();
-                            ImGui::Checkbox("Preview", &settings.bPreviewFrameInterpolation);
-                            ImGui::BeginDisabled(!settings.bPreviewFrameInterpolation);
-                            const char* views[]{"Generated", "Previous", "Current", "Camera motion", "Forward flow",
-                                "Backward flow", "Confidence", "Occlusion", "Warped"};
-                            int selected = static_cast<int>(settings.FrameInterpolationView);
-                            if (ImGui::Combo("View", &selected, views, IM_ARRAYSIZE(views)))
-                            {
-                                settings.FrameInterpolationView = static_cast<Engine::EFrameInterpolationView>(selected);
-                            }
-                            ImGui::EndDisabled();
-                            ImGui::EndPopup();
-                        }
-                    }
                     ImGui::EndTabItem();
                 }
                 ImGui::EndTabBar();
+            }
+        }
+        ImGui::End();
+    }
+
+    void EditorViewToolbar::DrawViewportRenderingSettings(bool& open)
+    {
+        ImGui::SetNextWindowSize({540, 425}, ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("Viewport Rendering", &open, ImGuiWindowFlags_NoCollapse))
+        {
+            if (auto* scene = m_Scene.GetSceneInterface())
+            {
+                auto& settings = scene->GetSceneSetting();
+                ImGui::PushItemWidth(245);
+
+                ImGui::SeparatorText("Transparency");
+                const char* transparencyViews[]{"Composite", "Classification", "Sort order", "Refraction"};
+                int transparencyView = static_cast<int>(settings.TransparencyView);
+                if (ImGui::Combo("Debug view##Transparency", &transparencyView, transparencyViews, IM_ARRAYSIZE(transparencyViews)))
+                {
+                    settings.TransparencyView = static_cast<Engine::ETransparencyView>(transparencyView);
+                }
+                const char* methods[]{"Sorted", "Weighted OIT", "Layered refraction"};
+                int method = static_cast<int>(settings.TransparencyMethod);
+                if (ImGui::Combo("Blend method", &method, methods, IM_ARRAYSIZE(methods)))
+                {
+                    settings.TransparencyMethod = static_cast<Engine::ETransparencyMethod>(method);
+                }
+                ImGui::SetItemTooltip("Weighted OIT uses sorted blending when additive or refractive surfaces are visible."
+                    "\nLayered refraction includes previously drawn transparent surfaces.");
+
+                ImGui::SeparatorText("Super Resolution");
+                auto& superResolution = settings.SuperResolution;
+                ImGui::Checkbox("Enable", &superResolution.bEnabled);
+                ImGui::BeginDisabled(!superResolution.bEnabled);
+                const char* presets[]{"Native", "Quality", "Balanced", "Performance", "Custom"};
+                int preset = static_cast<int>(superResolution.Preset);
+                if (ImGui::Combo("Preset", &preset, presets, IM_ARRAYSIZE(presets)))
+                {
+                    superResolution.Preset = static_cast<Engine::ESuperResolutionPreset>(preset);
+                }
+                if (superResolution.Preset == Engine::ESuperResolutionPreset::Custom)
+                {
+                    ImGui::SliderFloat("Render scale", &superResolution.RenderScale, 0.25f, 1.0f);
+                }
+                ImGui::Checkbox("Use temporal history", &superResolution.bTemporal);
+                ImGui::SliderFloat("History weight", &superResolution.HistoryWeight, 0.0f, 0.98f);
+                ImGui::SliderFloat("Sharpening", &superResolution.Sharpening, 0.0f, 1.0f);
+                const char* superResolutionViews[]{"Final", "Low resolution", "Reconstructed", "Reprojected history",
+                    "History weight", "Disocclusion", "Reactive"};
+                int superResolutionView = static_cast<int>(superResolution.View);
+                if (ImGui::Combo("Debug view##SuperResolution", &superResolutionView, superResolutionViews, IM_ARRAYSIZE(superResolutionViews)))
+                {
+                    superResolution.View = static_cast<Engine::ESuperResolutionView>(superResolutionView);
+                }
+                ImGui::EndDisabled();
+
+                ImGui::SeparatorText("Frame Interpolation Preview");
+                ImGui::Checkbox("Preview", &settings.bPreviewFrameInterpolation);
+                ImGui::BeginDisabled(!settings.bPreviewFrameInterpolation);
+                const char* frameInterpolationViews[]{"Generated", "Previous", "Current", "Camera motion", "Forward flow",
+                    "Backward flow", "Confidence", "Occlusion", "Warped"};
+                int frameInterpolationView = static_cast<int>(settings.FrameInterpolationView);
+                if (ImGui::Combo("View", &frameInterpolationView, frameInterpolationViews, IM_ARRAYSIZE(frameInterpolationViews)))
+                {
+                    settings.FrameInterpolationView = static_cast<Engine::EFrameInterpolationView>(frameInterpolationView);
+                }
+                ImGui::EndDisabled();
+
+                ImGui::PopItemWidth();
+            }
+            else
+            {
+                ImGui::TextDisabled("No scene available.");
             }
         }
         ImGui::End();

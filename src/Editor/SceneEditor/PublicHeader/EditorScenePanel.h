@@ -33,6 +33,7 @@ namespace Editor
         void SetOnOpenGIViewer(std::function<void()> callback);
         void SetOnOpenVolumeViewer(std::function<void()> callback);
         void Draw() override;
+        void DrawViewportRenderingSettings(bool& open);
     private:
         EditorScene& m_Scene;
         std::function<void()> m_OnOpenMeshViewer;

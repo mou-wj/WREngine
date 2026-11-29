@@ -194,7 +194,7 @@ namespace Editor
             [this] { auto* selected = m_Scene->GetSelected(); return selected && m_Scene->GetScaleTarget() == selected; },
             [this](bool enabled) { m_Scene->SetScaleTarget(enabled ? m_Scene->GetSelected() : nullptr); });
         m_NodePanel->SetVisibility(SlateCore::EVisibility::Collapsed);
-        m_MenuWidget=std::make_unique<ImGUISlate::ImWidget>([this](int,int,int,int) { DrawProjectMenu(); });
+        m_MenuWidget=std::make_unique<ImGUISlate::ImWidget>([this](int,int,int,int) { DrawMainMenu(); });
         m_ProjectDialog=std::make_unique<ImGUISlate::ImFileDialogWidget>(); m_ProjectDialog->Close();
         m_ProjectDialog->SetSelectionMode(ImGUISlate::ImFileDialogWidget::SelectionMode::Directory);
         m_ProjectDialog->SetOnConfirm([this](const auto& paths) {
@@ -571,8 +571,9 @@ namespace Editor
         std::stable_sort(result.begin(),result.end(),[](const auto& a,const auto& b) { return a.Kind==b.Kind ? a.Name<b.Name : a.Kind<b.Kind; });
         return result;
     }
-    void EditorApplication::DrawProjectMenu()
+    void EditorApplication::DrawMainMenu()
     {
+        bool openRenderingSettings = false;
         if (ImGui::BeginMainMenuBar())
         {
             if (ImGui::BeginMenu("Project"))
@@ -596,9 +597,23 @@ namespace Editor
                 if (ImGui::MenuItem("Close",nullptr,false,!m_ProjectDirectory.empty())) m_PendingProjectAction=ProjectAction::Close;
                 ImGui::EndMenu();
             }
+            if (ImGui::BeginMenu("Settings"))
+            {
+                openRenderingSettings = ImGui::MenuItem("Viewport Rendering...");
+                ImGui::EndMenu();
+            }
             ImGui::Separator(); ImGui::Text("%s%s | %zu nodes",m_ProjectDirectory.empty()?"No project":MaterialLibrary::PathText(m_ProjectDirectory.filename()).c_str(),m_Scene->HasUnsavedChanges()?" *":"",GetSceneObjectCount());
             if (!m_ProjectError.empty()) { ImGui::TextColored({1,0.4f,0.3f,1},"%s",m_ProjectError.c_str()); }
             ImGui::EndMainMenuBar();
+        }
+        if (openRenderingSettings)
+        {
+            m_bViewportRenderingSettingsOpen = true;
+            ImGui::SetNextWindowFocus();
+        }
+        if (m_bViewportRenderingSettingsOpen)
+        {
+            m_ViewToolbar->DrawViewportRenderingSettings(m_bViewportRenderingSettingsOpen);
         }
         m_ProjectDialog->Draw();
         if (!m_ProjectDirectory.empty() && ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S,false)) m_PendingProjectAction=ProjectAction::Save;
