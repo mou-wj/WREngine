@@ -267,7 +267,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkEnumeratePhysicalDevices(instance, pPhysicalDeviceCount, pPhysicalDevices);
 #ifdef DEBUG_INFO
-        if (res < 0) { LOG_ERROR("VK: EnumeratePhysicalDevices failed: %d", res); }
+        CHECK_ERROR(res >= 0, "VK: EnumeratePhysicalDevices failed: %d", res);
 #endif
         return res >= 0;
     }
@@ -335,7 +335,7 @@ namespace VKFunc {
         if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateDevice failed: %d", res); return false; }
         LOG_INFO("VK: Logical Device created successfully");
 #endif
-        printf("vkCreateDevice ptr = %p\n", vkCreateDevice);
+        LOG_DEBUG("vkCreateDevice ptr = %p", reinterpret_cast<const void*>(vkCreateDevice));
         if (res == VK_SUCCESS) LoadDeviceFunctions(*pDevice);
         return res == VK_SUCCESS;
     }
@@ -357,12 +357,10 @@ namespace VKFunc {
     void DeviceWaitIdle(VkDevice device) {
         if (device) {
             VkResult result = vkDeviceWaitIdle(device);
-            if (result != VK_SUCCESS) {
-                fprintf(stderr, "[ERROR] vkDeviceWaitIdle failed with code: %d\n", result);
-                if (result == VK_ERROR_DEVICE_LOST) {
-                    // Stop on a validation error before waiting on the device.
-                    assert(false && "GPU validation error or device loss before WaitIdle");
-                }
+            CHECK_ERROR(result == VK_SUCCESS, "vkDeviceWaitIdle failed with code: %d", result);
+            if (result == VK_ERROR_DEVICE_LOST) {
+                // Stop on a validation error before waiting on the device.
+                assert(false && "GPU validation error or device loss before WaitIdle");
             }
         }
     }
@@ -377,10 +375,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkQueueSubmit(queue, submitCount, pSubmits, fence);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { 
-           
-            LOG_ERROR("VK: QueueSubmit failed: %d", res); 
-        }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: QueueSubmit failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -392,7 +387,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkAllocateMemory(device, pAllocateInfo, nullptr, pMemory);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: AllocateMemory failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: AllocateMemory failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -407,7 +402,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkMapMemory(device, memory, offset, size, flags, ppData);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: MapMemory failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: MapMemory failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -422,7 +417,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateBuffer(device, pCreateInfo, nullptr, pBuffer);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateBuffer failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateBuffer failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -441,7 +436,7 @@ namespace VKFunc {
     bool BindBufferMemory(VkDevice device, VkBuffer buffer, VkDeviceMemory memory, VkDeviceSize offset) {
         VkResult res = vkBindBufferMemory(device, buffer, memory, offset);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: BindBufferMemory failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: BindBufferMemory failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -452,7 +447,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateBufferView(device, pCreateInfo, nullptr, pView);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateBufferView failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateBufferView failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -467,7 +462,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateImage(device, pCreateInfo, nullptr, pImage);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateImage failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateImage failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -486,7 +481,7 @@ namespace VKFunc {
     bool BindImageMemory(VkDevice device, VkImage image, VkDeviceMemory memory, VkDeviceSize offset) {
         VkResult res = vkBindImageMemory(device, image, memory, offset);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: BindImageMemory failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: BindImageMemory failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -497,7 +492,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateImageView(device, pCreateInfo, nullptr, pImageView);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateImageView failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateImageView failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -512,7 +507,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateSampler(device, pCreateInfo, nullptr, pSampler);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateSampler failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateSampler failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -528,7 +523,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateDescriptorSetLayout(device, pCreateInfo, nullptr, pSetLayout);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateDescriptorSetLayout failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateDescriptorSetLayout failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -543,7 +538,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateDescriptorPool(device, pCreateInfo, nullptr, pDescriptorPool);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateDescriptorPool failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateDescriptorPool failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -562,7 +557,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkAllocateDescriptorSets(device, pAllocateInfo, pDescriptorSets);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: AllocateDescriptorSets failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: AllocateDescriptorSets failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -582,7 +577,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateShaderModule(device, pCreateInfo, nullptr, pShaderModule);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateShaderModule failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateShaderModule failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -597,7 +592,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreatePipelineLayout(device, pCreateInfo, nullptr, pPipelineLayout);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreatePipelineLayout failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreatePipelineLayout failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -612,7 +607,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateGraphicsPipelines(device, pipelineCache, createInfoCount, pCreateInfos, nullptr, pPipelines);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateGraphicsPipelines failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateGraphicsPipelines failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -623,7 +618,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateComputePipelines(device, pipelineCache, createInfoCount, pCreateInfos, nullptr, pPipelines);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateComputePipelines failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateComputePipelines failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -634,7 +629,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateRayTracingPipelinesKHR(device, deferredOperation, pipelineCache, createInfoCount, pCreateInfos, nullptr, pPipelines);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateRayTracingPipelinesKHR failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateRayTracingPipelinesKHR failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -645,7 +640,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkGetRayTracingShaderGroupHandlesKHR(device, pipeline, firstGroup, groupCount, dataSize, pData);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: GetRayTracingShaderGroupHandlesKHR failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: GetRayTracingShaderGroupHandlesKHR failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -660,7 +655,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateAccelerationStructureKHR(device, pCreateInfo, nullptr, pAccelerationStructure);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateAccelerationStructureKHR failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateAccelerationStructureKHR failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -698,7 +693,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateRenderPass(device, pCreateInfo, nullptr, pRenderPass);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateRenderPass failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateRenderPass failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -713,7 +708,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateFramebuffer(device, pCreateInfo, nullptr, pFramebuffer);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateFramebuffer failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateFramebuffer failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -729,7 +724,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateCommandPool(device, pCreateInfo, nullptr, pCommandPool);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateCommandPool failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateCommandPool failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -748,7 +743,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkAllocateCommandBuffers(device, pAllocateInfo, pCommandBuffers);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: AllocateCommandBuffers failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: AllocateCommandBuffers failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -763,7 +758,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkBeginCommandBuffer(commandBuffer, pBeginInfo);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: BeginCommandBuffer failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: BeginCommandBuffer failed: %d", res);
 #endif
     }
 
@@ -771,7 +766,7 @@ namespace VKFunc {
         if (commandBuffer) {
             VkResult res = vkEndCommandBuffer(commandBuffer);
 #ifdef DEBUG_INFO
-            if (res != VK_SUCCESS) { LOG_ERROR("VK: EndCommandBuffer failed: %d", res); }
+            CHECK_ERROR(res == VK_SUCCESS, "VK: EndCommandBuffer failed: %d", res);
 #endif
         }
     }
@@ -901,7 +896,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateFence(device, pCreateInfo, nullptr, pFence);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateFence failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateFence failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -921,7 +916,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkWaitForFences(device, fenceCount, pFences, waitAll, timeout);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS && res != VK_TIMEOUT) { LOG_ERROR("VK: WaitForFences failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS || res == VK_TIMEOUT, "VK: WaitForFences failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -936,7 +931,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateSemaphore(device, pCreateInfo, nullptr, pSemaphore);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateSemaphore failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateSemaphore failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -960,7 +955,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateEvent(device, pCreateInfo, nullptr, pEvent);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateEvent failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateEvent failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -989,7 +984,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateWin32SurfaceKHR(instance, pCreateInfo, nullptr, pSurface);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateWin32SurfaceKHR failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateWin32SurfaceKHR failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -1020,7 +1015,7 @@ namespace VKFunc {
 #endif
         VkResult res = vkCreateSwapchainKHR(device, pCreateInfo, nullptr, pSwapchain);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS) { LOG_ERROR("VK: CreateSwapchainKHR failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS, "VK: CreateSwapchainKHR failed: %d", res);
 #endif
         return res == VK_SUCCESS;
     }
@@ -1036,7 +1031,7 @@ namespace VKFunc {
     bool AcquireNextImageKHR(VkDevice device, VkSwapchainKHR swapchain, uint64_t timeout, VkSemaphore semaphore, VkFence fence, uint32_t* pImageIndex) {
         VkResult res = vkAcquireNextImageKHR(device, swapchain, timeout, semaphore, fence, pImageIndex);
 #ifdef DEBUG_INFO
-        if (res != VK_SUCCESS && res != VK_SUBOPTIMAL_KHR) { LOG_ERROR("VK: AcquireNextImageKHR failed: %d", res); }
+        CHECK_ERROR(res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR, "VK: AcquireNextImageKHR failed: %d", res);
 #endif
         return (res == VK_SUCCESS || res == VK_SUBOPTIMAL_KHR);
     }

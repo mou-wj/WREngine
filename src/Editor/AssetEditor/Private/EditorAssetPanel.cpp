@@ -5,7 +5,7 @@
 #include "imgui.h"
 #include <algorithm>
 #include <cctype>
-#include <iostream>
+#include "Log.h"
 #include <stdexcept>
 #include <utility>
 #include <fstream>
@@ -259,7 +259,8 @@ namespace Editor
             case 3: m_Texture = assets.LoadSync<Engine::TextureAsset>(path.generic_string()); break;
             default: throw std::runtime_error("Supported: glb/gltf, material JSON, png/jpg/bmp/tga");
             }
-            m_LastError.clear(); std::cout << "[AssetEditor] Opened " << PathText(path) << std::endl;
+            m_LastError.clear();
+            LOG_INFO("[AssetEditor] Opened %s", PathText(path).c_str());
         }
         catch (const std::exception& error) { m_LastError = error.what(); }
     }

@@ -6,7 +6,7 @@
 #include "DistanceFieldMgr.h"
 #include "PathInfo.h"
 #include "tiny_gltf.h"
-#include <iostream>
+#include "Log.h"
 
 using namespace RenderCore;
 namespace Engine {
@@ -124,10 +124,8 @@ std::shared_ptr<StaticMeshAsset> StaticMeshAsset::Create(const std::string& name
             ret = loader.LoadASCIIFromFile(&model, &err, &warn, path.c_str());
         }
 
-        if (!warn.empty())
-            std::cout << "GLTF Warning: " << warn << std::endl;
-        if (!err.empty())
-            std::cerr << "GLTF Error: " << err << std::endl;
+        CHECK_WARN(warn.empty(), "GLTF Warning: %s", warn.c_str());
+        CHECK_ERROR(err.empty(), "GLTF Error: %s", err.c_str());
         if (!ret) return nullptr;
 
         auto renderData = std::make_shared<StaticMeshRenderData>();

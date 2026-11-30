@@ -2,7 +2,7 @@
 #include "RenderGraphBuilder.h"
 #include "RHIApi.h"
 #include <stdexcept>
-#include <iostream>
+#include "Log.h"
 
 namespace RenderCore {
 
@@ -47,7 +47,7 @@ bool Shader::Compile()
     }
     catch (const std::exception& e)
     {
-        std::cerr << "Shader compilation error: " << e.what() << std::endl;
+        LOG_ERROR("Shader compilation error: %s", e.what());
         return false;
     }
 }

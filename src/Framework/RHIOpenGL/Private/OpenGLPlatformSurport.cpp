@@ -1,6 +1,6 @@
 #include "OpenGLPlatformSurport.h"
 #include "glad/gl.h"
-#include <iostream>
+#include "Log.h"
 namespace RHIOpenGL {
 	OpenGLPlatformContext::OpenGLPlatformContext(void* windowHandle,RHI::ERHIFormat pixelFormat) : _mWindowHandle(windowHandle),_mPixelFormat(pixelFormat)
 	{
@@ -222,7 +222,7 @@ namespace RHIOpenGL {
         const HINSTANCE instance = GetModuleHandleA(nullptr);
         if (!RegisterOpenGLBootstrapWindowClass(instance))
         {
-            std::cerr << "[OpenGLRHI] Failed to register bootstrap window class" << std::endl;
+            LOG_ERROR("[OpenGLRHI] Failed to register bootstrap window class");
             return false;
         }
 
@@ -241,7 +241,7 @@ namespace RHIOpenGL {
             nullptr);
         if (!bootstrapWindow)
         {
-            std::cerr << "[OpenGLRHI] Failed to create bootstrap window" << std::endl;
+            LOG_ERROR("[OpenGLRHI] Failed to create bootstrap window");
             return false;
         }
 		BootstrapWindow = bootstrapWindow;
@@ -249,7 +249,7 @@ namespace RHIOpenGL {
         if (!deviceContext)
         {
             DestroyWindow(bootstrapWindow);
-            std::cerr << "[OpenGLRHI] Failed to get bootstrap device context" << std::endl;
+            LOG_ERROR("[OpenGLRHI] Failed to get bootstrap device context");
             return false;
         }
 		BootstrapDeviceContext = deviceContext;
@@ -265,7 +265,7 @@ namespace RHIOpenGL {
             }
             ReleaseDC(bootstrapWindow, deviceContext);
             DestroyWindow(bootstrapWindow);
-            std::cerr << "[OpenGLRHI] Failed to create bootstrap WGL context" << std::endl;
+            LOG_ERROR("[OpenGLRHI] Failed to create bootstrap WGL context");
             return false;
         }
         BootstrapDefaultContext = legacyContext;
@@ -276,7 +276,7 @@ namespace RHIOpenGL {
             wglDeleteContext(legacyContext);
             ReleaseDC(bootstrapWindow, deviceContext);
             DestroyWindow(bootstrapWindow);
-            std::cerr << "[OpenGLRHI] gladLoadGL failed for bootstrap WGL context" << std::endl;
+            LOG_ERROR("[OpenGLRHI] gladLoadGL failed for bootstrap WGL context");
             return false;
         }
         
@@ -290,7 +290,7 @@ namespace RHIOpenGL {
                 wglDeleteContext(modernContext);
                 ReleaseDC(bootstrapWindow, deviceContext);
                 DestroyWindow(bootstrapWindow);
-                std::cerr << "[OpenGLRHI] Failed to activate OpenGL 4.3 context" << std::endl;
+                LOG_ERROR("[OpenGLRHI] Failed to activate OpenGL 4.3 context");
                 return false;
             }
         }
@@ -302,13 +302,12 @@ namespace RHIOpenGL {
             wglDeleteContext(legacyContext);
             ReleaseDC(bootstrapWindow, deviceContext);
             DestroyWindow(bootstrapWindow);
-            std::cerr << "[OpenGLRHI] gladLoadGL failed" << std::endl;
+            LOG_ERROR("[OpenGLRHI] gladLoadGL failed");
             return false;
         }
         
-        std::cout << "[OpenGLRHI] OpenGL environment initialized. GL version: "
-            << GLAD_VERSION_MAJOR(version) << "." << GLAD_VERSION_MINOR(version)
-            << std::endl;
+        LOG_INFO("[OpenGLRHI] OpenGL environment initialized. GL version: %d.%d",
+            GLAD_VERSION_MAJOR(version), GLAD_VERSION_MINOR(version));
         BootstrapGLContext = modernContext;
 
         // 主线程的初始化职责到此结束。BootstrapGLContext 后续由 worker 线程接管
@@ -364,7 +363,7 @@ namespace RHIOpenGL {
         // 用这个恢复自己的常驻默认上下文。
         if (wglMakeCurrent(static_cast<HDC>(BootstrapDeviceContext),
             static_cast<HGLRC>(BootstrapGLContext)) != TRUE) {
-            std::cerr << "[OpenGLRHI] Failed to make default context current" << std::endl;
+            LOG_ERROR("[OpenGLRHI] Failed to make default context current");
         }
     }
 

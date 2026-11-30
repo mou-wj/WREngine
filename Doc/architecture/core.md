@@ -19,6 +19,7 @@ ModuleManager 的注册、查找、启动和关闭使用 recursive_mutex；AddMo
 - TaskPool 拥有 worker 和任务队列，返回带 shared_future 的 TaskHandle。它处理 CPU 执行完成，不代表 GPU 完成；细节见 [任务与渲染线程](../key_implemetion/performance/01-task-and-render-threads.md)。
 - ThreadInfo 记录线程 ID；它是识别工具，不提供互斥或任务调度。
 - Timer、PathInfo、Log、Flags、HashHelper、Singleton、TypeIDCast 等是基础服务。调用方仍负责对象生命周期、哈希等价性与并发约束。
+- `Log.h` 提供 `CHECK_ERROR`、`CHECK_WARN` 和 `CHECK_DEBUG`。条件为假时按对应级别记录日志，调用方负责返回、抛异常等失败处理。未定义 `ENABLE_DEBUG_LOG` 时，`CHECK_DEBUG` 的条件和参数均不求值。 [日志接口](../../src/Framework/Core/PublicHeader/Log.h)
 
 ## 数学与空间索引
 

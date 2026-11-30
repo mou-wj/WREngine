@@ -4,7 +4,7 @@
 #include "imgui.h"
 #include <algorithm>
 #include <cmath>
-#include <iostream>
+#include "Log.h"
 #include "../../../Framework/Renderer/Private/VirtualGeometry/VirtualGeometryStreaming.h"
 
 namespace Editor
@@ -68,7 +68,7 @@ namespace Editor
             m_bRebuild = false;
             if (asset)
             {
-                std::cout << "[VirtualGeometryViewer] Built " << m_SelectedNode << std::endl;
+                LOG_INFO("[VirtualGeometryViewer] Built %s", m_SelectedNode.c_str());
             }
         }
         if (m_Asset && m_bVisible)

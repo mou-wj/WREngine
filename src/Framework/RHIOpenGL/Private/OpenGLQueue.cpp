@@ -3,6 +3,7 @@
 #include "glad/gl.h"
 #include "OpenGLPlatformSurport.h"
 #include "OpenGLRenderTarget.h"
+#include "Log.h"
 #include <algorithm>
 
 namespace RHIOpenGL
@@ -594,11 +595,11 @@ namespace RHIOpenGL
                 // 同队列等待后续命令，说明存在循环依赖，直接报告错误。
                 if (queue->GetType() == RHI::EQueueType::Graphics)
                 {
-                    std::fprintf(stderr, "OpenGLQueueManager: dependency deadlock detected while waiting for a later command in the same graphics queue.\n");
+                    LOG_ERROR("OpenGLQueueManager: dependency deadlock detected while waiting for a later command in the same graphics queue.");
                 }
                 else
                 {
-                    std::fprintf(stderr, "OpenGLQueueManager: dependency deadlock detected while waiting for a later command in the same compute queue.\n");
+                    LOG_ERROR("OpenGLQueueManager: dependency deadlock detected while waiting for a later command in the same compute queue.");
                 }
             }
             return false;

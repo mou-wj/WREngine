@@ -4,6 +4,7 @@
 #include "VulkanFuncWrapper.h"
 #include "RHIDefine.h"
 #include "VulkanResource.h"
+#include "Log.h"
 namespace RHIVulkan {
 
 	static void GetVulkanBarrierMasksByLayout(
@@ -318,14 +319,14 @@ namespace RHIVulkan {
 		{
 			VkImage image = pair.first;
 			const VulkanImageLayout& layout = pair.second;
-			printf("Image: %p, MainLayout: %d, IsUniform: %d\n", image, layout.GetMainLayout(), layout.IsUniform());
+			LOG_DEBUG("Image: %p, MainLayout: %d, IsUniform: %d", reinterpret_cast<const void*>(image), layout.GetMainLayout(), layout.IsUniform());
 			//
 			for (uint32_t i = 0; i < layout.GetNumMips(); ++i)
 			{
 				for (uint32_t j = 0; j < layout.GetNumLayers(); ++j)
 				{
 					VkImageLayout subLayout = layout.Get(i, j);
-					printf("  Mip %d, Layer %d: Layout %d\n", i, j, subLayout);
+					LOG_DEBUG("  Mip %u, Layer %u: Layout %d", i, j, subLayout);
 				}
 			}
 		}

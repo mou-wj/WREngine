@@ -111,7 +111,7 @@ namespace RHIVulkan {
         case 32: return VK_SAMPLE_COUNT_32_BIT;
         case 64: return VK_SAMPLE_COUNT_64_BIT;
         default:
-            LOG_ERROR("Invalid sample count: {}", sampleCount);
+            LOG_ERROR("Invalid sample count: %u", sampleCount);
         }
         return VkSampleCountFlagBits::VK_SAMPLE_COUNT_1_BIT;
     }
@@ -137,7 +137,7 @@ namespace RHIVulkan {
         default:
             break;
         }
-        LOG_ERROR("Invalid texture type: {}", static_cast<int>(type));
+        LOG_ERROR("Invalid texture type: %d", static_cast<int>(type));
         return VK_IMAGE_TYPE_2D;
     }
 
@@ -158,7 +158,7 @@ namespace RHIVulkan {
         default:
             break;
         }
-        LOG_ERROR("Invalid texture type: {}", static_cast<int>(type));
+        LOG_ERROR("Invalid texture type: %d", static_cast<int>(type));
         return VK_IMAGE_VIEW_TYPE_2D; // 默认类型
     }
 
@@ -180,7 +180,7 @@ namespace RHIVulkan {
         default:
             break;
         }
-        LOG_ERROR("Invalid texture type: {}", static_cast<int>(type));
+        LOG_ERROR("Invalid texture type: %d", static_cast<int>(type));
         return VK_IMAGE_VIEW_TYPE_2D; // 默认类型
     }
 

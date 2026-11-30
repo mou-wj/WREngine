@@ -47,16 +47,26 @@ namespace Core {
 
         std::lock_guard<std::mutex> lock(m_Mutex);
 
-        char buffer[1024];
+        char buffer[1024]{};
         va_list args;
         va_start(args, fmt);
-        vsnprintf(buffer, sizeof(buffer), fmt, args);
+        const int length = vsnprintf(buffer, sizeof(buffer), fmt, args);
         va_end(args);
+
+        // Driver validation and shader diagnostics can exceed the usual stack buffer.
+        std::string longMessage;
+        if (length >= static_cast<int>(sizeof(buffer)))
+        {
+            longMessage.resize(static_cast<size_t>(length) + 1);
+            va_start(args, fmt);
+            vsnprintf(longMessage.data(), longMessage.size(), fmt, args);
+            va_end(args);
+        }
 
         std::ostringstream oss;
         oss << "[" << GetTimeString() << "] "
             << "[" << LevelToString(level) << "] "
-            << buffer;
+            << (longMessage.empty() ? buffer : longMessage.c_str());
 
         std::string msg = oss.str();
 

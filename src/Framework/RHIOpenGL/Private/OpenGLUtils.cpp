@@ -1,4 +1,5 @@
 #include "OpenGLUtils.h"
+#include "Log.h"
 #include <stdexcept>
 
 namespace RHIOpenGL
@@ -211,7 +212,7 @@ namespace RHIOpenGL
         {
             GLenum err = glGetError();
             if (err != GL_NO_ERROR) {
-                std::cerr << "OpenGL error: " << err << std::endl;
+                LOG_ERROR("OpenGL error: %u", err);
             }
             else {
                 break;

@@ -4,7 +4,6 @@
 #include <filesystem>
 #include <regex>
 #include <algorithm>
-#include <iostream>
 #include <atomic>
 #include <wrl/client.h>
 #include <stack>
@@ -1553,7 +1552,7 @@ void ShaderCompiler::CompileHLSLToSPIRV(const std::string& preprocessedSource, c
     }
     auto writeSpirvToFile = [](const std::string& filePath, const std::vector<uint32_t>& spirvData) {
         if (spirvData.empty()) {
-            std::cerr << "Error: SPIR-V data is empty." << std::endl;
+            LOG_ERROR("SPIR-V data is empty.");
             return false;
         }
 
@@ -1561,7 +1560,7 @@ void ShaderCompiler::CompileHLSLToSPIRV(const std::string& preprocessedSource, c
         std::ofstream outFile(filePath, std::ios::out | std::ios::binary);
 
         if (!outFile.is_open()) {
-            std::cerr << "Error: Failed to open file for writing: " << filePath << std::endl;
+            LOG_ERROR("Failed to open file for writing: %s", filePath.c_str());
             return false;
         }
 
@@ -1572,11 +1571,11 @@ void ShaderCompiler::CompileHLSLToSPIRV(const std::string& preprocessedSource, c
         outFile.close();
 
         if (outFile.good()) {
-            std::cout << "Successfully wrote SPIR-V to: " << filePath << " (" << (spirvData.size() * 4) << " bytes)" << std::endl;
+            LOG_INFO("Successfully wrote SPIR-V to: %s (%zu bytes)", filePath.c_str(), spirvData.size() * sizeof(uint32_t));
             return true;
         }
         else {
-            std::cerr << "Error occurred during writing." << std::endl;
+            LOG_ERROR("Error occurred during writing: %s", filePath.c_str());
             return false;
         }
         };

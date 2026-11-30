@@ -19,7 +19,7 @@
 #include <cctype>
 #include <cmath>
 #include <filesystem>
-#include <iostream>
+#include "Log.h"
 #include <utility>
 
 namespace Editor
@@ -370,12 +370,12 @@ namespace Editor
                 m_SelectedTexture = std::get<std::shared_ptr<Engine::TextureAsset>>(
                     m_SelectedMaterial->GetMaterial()->GetParameter("BaseColor", Engine::EMaterialParameterType::Texture)->GetValueVariant());
             ++m_ImportedCount;
-            std::cout << "[MaterialEditor] Imported " << MaterialLibrary::PathText(path) << std::endl;
+            LOG_INFO("[MaterialEditor] Imported %s", MaterialLibrary::PathText(path).c_str());
         }
         catch (const std::exception& error)
         {
             m_ImportErrors.push_back(MaterialLibrary::PathText(pending.Path) + ": " + error.what());
-            std::cerr << "[MaterialEditor] " << m_ImportErrors.back() << std::endl;
+            LOG_ERROR("[MaterialEditor] %s", m_ImportErrors.back().c_str());
         }
         m_Status = "Imported " + std::to_string(m_ImportedCount) + "/" + std::to_string(m_ImportTotal) +
             ", errors: " + std::to_string(m_ImportErrors.size()) + ". Sources were not moved or overwritten.";
@@ -614,7 +614,7 @@ namespace Editor
                     {
                         if (m_bEditAsset) { material->SetParameter(definition.Name, value); NotifyChanged(true); }
                         else { component->SetMaterialParameter(m_Slot, definition.Name, value); NotifyChanged(false); }
-                        std::cout << "[Editor] Parameter " << definition.Name << " updated on " << (m_bEditAsset ? "asset" : "mesh instance") << std::endl;
+                        LOG_INFO("[Editor] Parameter %s updated on %s", definition.Name.c_str(), m_bEditAsset ? "asset" : "mesh instance");
                         m_Status.clear();
                     }
                     catch (const std::exception& error) { m_Status = error.what(); }

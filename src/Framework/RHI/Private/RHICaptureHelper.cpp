@@ -1,5 +1,5 @@
 #include "RHICaptureHelper.h"
-#include <iostream>
+#include "Log.h"
 #if defined(_WIN32)
 #  include <Windows.h>
 #elif defined(__linux__) || defined(__APPLE__)
@@ -69,13 +69,13 @@ void RHICaptureHelper::CaptureEnd() {
 	{
 		auto res = reinterpret_cast<RenderDocAPIType*>(rdoc_api)->EndFrameCapture(devicePointer, windowPointer);
 		if (res == 0) {
-			printf("Failed to end capture!\n");
+			LOG_ERROR("Failed to end capture!");
 			// 获取当前 RenderDoc 正在写入的日志文件路径
 			std::string logPath = reinterpret_cast<RenderDocAPIType*>(rdoc_api)->GetLogFilePathTemplate();
-			printf("RenderDoc Log Path: %s\n", logPath);
+			LOG_INFO("RenderDoc Log Path: %s", logPath.c_str());
 		}
 		uint32_t num = reinterpret_cast<RenderDocAPIType*>(rdoc_api)->GetNumCaptures();
-		printf("Total Captures: %u\n", num);
+		LOG_INFO("Total Captures: %u", num);
 	}
 #endif
 	WriteCaptureOut();
@@ -126,7 +126,7 @@ void RHICaptureHelper::Init() {
 			RENDERDOC_GetAPI(eRENDERDOC_API_Version_1_6_0, &rdoc_api);
 			int major = 0, minor = 0, match = 0;
 			reinterpret_cast<RenderDocAPIType*>(rdoc_api)->GetAPIVersion(&major, &minor, &match);
-			std::cout << "RenderDoc API Version: " << major << "." << minor << "." << match << std::endl;
+			LOG_INFO("RenderDoc API Version: %d.%d.%d", major, minor, match);
 			// 1. 开启 "Ref All Resources"
 			// 这个选项会强制 RenderDoc 包含所有已创建的资源，即使在当前捕获帧内没被显式引用。
 			// 这对于纯 Compute 任务非常关键，因为很多 Buffer 是在初始化阶段创建的。
@@ -137,11 +137,11 @@ void RHICaptureHelper::Init() {
 			reinterpret_cast<RenderDocAPIType*>(rdoc_api)->SetCaptureOptionU32(eRENDERDOC_Option_CaptureAllCmdLists, 1);
 
 			int active = reinterpret_cast<RenderDocAPIType*>(rdoc_api)->IsTargetControlConnected();
-			printf("RenderDoc Connected: %s\n", active ? "YES" : "NO");
+			LOG_INFO("RenderDoc Connected: %s", active ? "YES" : "NO");
 
 			// 获取当前正在捕获的配置，确认你的 SetCaptureOption 是否真的生效了
 			uint32_t refAll = reinterpret_cast<RenderDocAPIType*>(rdoc_api)->GetCaptureOptionU32(eRENDERDOC_Option_RefAllResources);
-			printf("RefAllResources: %u\n", refAll);
+			LOG_DEBUG("RefAllResources: %u", refAll);
 
 
 			// 设置捕获

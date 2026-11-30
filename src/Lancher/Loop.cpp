@@ -3,6 +3,7 @@
 #include "ApplicationBase.h"
 #include "Engine.h"
 #include "Timer.h"
+#include "Log.h"
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <functional>
@@ -71,7 +72,7 @@ bool Loop::Init(int argc, const char* const* argv)
     }
     for (const auto& [name, values] : dependencies.items())
         for (const auto& value : values) manager.AddModuleDependency(name, value.get<std::string>());
-    std::cout << "[Launcher] app=" << appName << ", config=" << path << std::endl;
+    LOG_INFO("[Launcher] app=%s, config=%s", appName.c_str(), path.c_str());
     manager.StartupAll();
     if (!SlateCore::ApplicationBase::GetApplication()) throw std::runtime_error("App did not create ApplicationBase: " + appName);
     return true;

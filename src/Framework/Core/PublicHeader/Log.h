@@ -76,3 +76,21 @@ namespace Core {
 #else
 #define DLOG(fmt, ...) ((void)0)
 #endif
+
+// 条件为假时记录日志。需要中断流程时，由调用点处理。
+#define CORE_LOG_CHECK_INTERNAL(condition, level, ...) \
+    do { \
+        if (!(condition)) { \
+            ::Core::Logger::Get().Log(::Core::Level::level, __VA_ARGS__); \
+        } \
+    } while (false)
+
+#define CHECK_ERROR(condition, ...) CORE_LOG_CHECK_INTERNAL(condition, Error, __VA_ARGS__)
+#define CHECK_WARN(condition, ...)  CORE_LOG_CHECK_INTERNAL(condition, Warn, __VA_ARGS__)
+
+#ifdef ENABLE_DEBUG_LOG
+#define CHECK_DEBUG(condition, ...) CORE_LOG_CHECK_INTERNAL(condition, Debug, __VA_ARGS__)
+#else
+// 关闭调试日志时，条件和日志参数均不求值。
+#define CHECK_DEBUG(condition, ...) ((void)0)
+#endif

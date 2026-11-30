@@ -4,6 +4,7 @@
 #include "OpenGLResource.h"
 #include "OpenGLRenderTarget.h"
 #include "RHIUtils.h"
+#include "Log.h"
 #include "glad/gl.h"
 
 namespace RHIOpenGL
@@ -815,10 +816,7 @@ namespace RHIOpenGL
             }
 
             const GLenum framebufferStatus = m_CurrentFramebuffer->CheckStatus();
-            if (framebufferStatus != GL_FRAMEBUFFER_COMPLETE)
-            {
-                std::fprintf(stderr, "[OpenGLRHI] Framebuffer incomplete: 0x%x\n", framebufferStatus);
-            }
+            CHECK_ERROR(framebufferStatus == GL_FRAMEBUFFER_COMPLETE, "[OpenGLRHI] Framebuffer incomplete: 0x%x", framebufferStatus);
 
             glEnable(GL_SCISSOR_TEST);
             glScissor(0, 0, renderPassInfo.RenderTargets.Dimensions.X, renderPassInfo.RenderTargets.Dimensions.Y);

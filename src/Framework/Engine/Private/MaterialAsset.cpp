@@ -5,7 +5,7 @@
 #include "PathInfo.h"
 #include <filesystem>
 #include <fstream>
-#include <iostream>
+#include "Log.h"
 #include <nlohmann/json.hpp>
 
 namespace Engine {
@@ -84,7 +84,7 @@ bool MaterialAsset::Load()
     }
     catch (const std::exception& ex)
     {
-        std::cerr << "Material asset '" << m_Path << "': " << ex.what() << std::endl;
+        LOG_ERROR("Material asset '%s': %s", m_Path.c_str(), ex.what());
         return false;
     }
 }
@@ -132,7 +132,7 @@ bool MaterialAsset::SaveToFile(const std::string& path) const
     }
     catch (const std::exception& error)
     {
-        std::cerr << "Save material '" << path << "': " << error.what() << std::endl;
+        LOG_ERROR("Save material '%s': %s", path.c_str(), error.what());
         return false;
     }
 }

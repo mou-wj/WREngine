@@ -6,7 +6,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
-#include <iostream>
+#include "Log.h"
 #include <iterator>
 #include <map>
 #include <numeric>
@@ -1507,8 +1507,7 @@ namespace Engine
             {
                 triangles += result.Clusters[c].TriangleCount;
             }
-            std::cout << "[VirtualGeometry] frontier " << iteration << ": clusters=" << active.size()
-                      << " triangles=" << triangles << '\n';
+            LOG_INFO("[VirtualGeometry] frontier %zu: clusters=%zu triangles=%zu", iteration, active.size(), triangles);
             auto frontier = Frontier(meshes, active);
             const auto parts = Partition(frontier.Neighbors, frontier.Centers, frontier.Perimeters, GroupSize);
             std::vector<uint32_t> next;
@@ -1597,18 +1596,15 @@ namespace Engine
         }
         for (const auto& [mip, level] : levels)
         {
-            std::cout << "[VirtualGeometry] mip " << mip << ": clusters=" << level.first
-                      << " triangles=" << level.second << '\n';
+            LOG_INFO("[VirtualGeometry] mip %u: clusters=%zu triangles=%zu", mip, level.first, level.second);
         }
         const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        std::cout << "[VirtualGeometry] original=" << original << " discarded_degenerate=" << discarded
-                  << " clusters=" << result.Clusters.size() << " groups=" << result.Groups.size()
-                  << " roots=" << result.RootGroupIndices.size() << " simplification=" << successes << '/' << attempts
-                  << " local_error_max=" << maximumError
-                  << " local_error_mean=" << (successes ? errorSum / double(successes) : 0)
-                  << " accumulated_error_max=" << maximumLOD
-                  << " accumulated_error_mean=" << (sumLOD / double(result.Groups.size())) << " seconds=" << seconds
-                  << std::endl;
+        LOG_INFO("[VirtualGeometry] original=%zu discarded_degenerate=%zu clusters=%zu groups=%zu roots=%zu "
+            "simplification=%zu/%zu local_error_max=%g local_error_mean=%g accumulated_error_max=%g "
+            "accumulated_error_mean=%g seconds=%g",
+            original, discarded, result.Clusters.size(), result.Groups.size(), result.RootGroupIndices.size(),
+            successes, attempts, maximumError, successes ? errorSum / double(successes) : 0.0,
+            maximumLOD, sumLOD / double(result.Groups.size()), seconds);
 
         *this = std::move(result);
     }

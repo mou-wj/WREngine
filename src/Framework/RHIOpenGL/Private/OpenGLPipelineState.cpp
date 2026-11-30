@@ -2,7 +2,7 @@
 #include "OpenGLResource.h"
 #include "OpenGLQueue.h"
 #include "glad/gl.h"
-#include <cstdio>
+#include "Log.h"
 
 namespace RHIOpenGL
 {
@@ -23,7 +23,7 @@ namespace RHIOpenGL
             glGetProgramiv(programHandle, GL_INFO_LOG_LENGTH, &infoLogLength);
             std::vector<char> infoLog(static_cast<size_t>(infoLogLength > 0 ? infoLogLength : 1));
             glGetProgramInfoLog(programHandle, static_cast<GLint>(infoLog.size()), nullptr, infoLog.data());
-            std::fprintf(stderr, "[OpenGLRHI] Failed to link program: %s\n", infoLog.data());
+            LOG_ERROR("[OpenGLRHI] Failed to link program: %s", infoLog.data());
             return false;
         }
 

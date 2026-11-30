@@ -25,7 +25,7 @@
 #include "MaterialAsset.h"
 #include "LightComponent.h"
 #include "EnvironmentLightResourceManager.h"
-#include <iostream>
+#include "Log.h"
 #include <stdexcept>
 #include <algorithm>
 #include <utility>
@@ -295,7 +295,7 @@ namespace Editor
         m_Window->AddWidget(m_VolumeViewer.get(), {});
         m_Window->AddWidget(m_RenderGraphViewer.get(), {});
         m_Window->Show();
-        std::cout << "[Editor] Initialized Scene / Assets / Material panels" << std::endl;
+        LOG_INFO("[Editor] Initialized Scene / Assets / Material panels");
         return true;
     }
 
@@ -386,7 +386,11 @@ namespace Editor
                 }
             }
         }
-        catch (const std::exception& error) { m_ProjectError=error.what(); std::cerr<<"[Editor] "<<m_ProjectError<<std::endl; }
+        catch (const std::exception& error)
+        {
+            m_ProjectError = error.what();
+            LOG_ERROR("[Editor] %s", m_ProjectError.c_str());
+        }
         const auto nodeVisibility = m_Scene->GetSelected() ? SlateCore::EVisibility::Visible : SlateCore::EVisibility::Collapsed;
         if (m_NodePanel->GetVisibility() != nodeVisibility)
         {
@@ -406,7 +410,7 @@ namespace Editor
             m_Scene->ClearTransformHover();
         if (!m_bLoggedFrame)
         {
-            std::cout << "[Editor] First scene and GUI frame submitted" << std::endl;
+            LOG_INFO("[Editor] First scene and GUI frame submitted");
             m_bLoggedFrame = true;
         }
     }
@@ -479,7 +483,7 @@ namespace Editor
         Engine::ProjectArchive::Save(m_ProjectDirectory,m_Scene->GetObjects(),assets);
         m_Scene->SetProjectAssets(assets); m_AssetPanel->SetProjectAssets(std::move(assets));
         m_Scene->MarkSaved(); m_ProjectError.clear();
-        std::cout << "[Editor] Saved project snapshot: " << m_Scene->GetObjects().size() << " nodes" << std::endl;
+        LOG_INFO("[Editor] Saved project snapshot: %zu nodes", m_Scene->GetObjects().size());
     }
     void EditorApplication::SaveProjectAs(const std::filesystem::path& directory)
     {

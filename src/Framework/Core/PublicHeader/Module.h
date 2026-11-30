@@ -12,6 +12,7 @@
 #include <dlfcn.h>
 #endif
 #include "PathInfo.h"
+#include "Log.h"
 
 namespace Core {
 
@@ -114,7 +115,7 @@ public:
             {
                 if (!TopologicalSort(kv.first, visited, visiting, m_SortedOrderedModules))
                 {
-                    printf("Failed to sort modules due to circular dependency.\n");
+                    LOG_ERROR("Failed to sort modules due to circular dependency.");
                     return;
                 }
             }
@@ -158,7 +159,7 @@ private:
     {
         if (visiting.find(name) != visiting.end())
         {
-            printf("Circular dependency detected at module: %s\n", name.c_str());
+            LOG_ERROR("Circular dependency detected at module: %s", name.c_str());
             return false;
         }
 

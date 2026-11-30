@@ -1,5 +1,5 @@
 #include "VulkanRHIApi.h"
-#include <iostream>
+#include "Log.h"
 #include <vector>
 #include "vulkan/vulkan.h"
 #include "VulkanResource.h"
@@ -28,11 +28,8 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL DebugCallback(
 	const VkDebugUtilsMessengerCallbackDataEXT* pCallbackData,
 	void* pUserData) {
 
-	// 如果严重程度大于警告，可以使用红色输出或断点
-	if (messageSeverity > VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) {
-		fprintf(stderr, "Validation Layer: %s\n", pCallbackData->pMessage);
-
-	}
+	CHECK_ERROR(messageSeverity <= VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT,
+		"Validation Layer: %s", pCallbackData->pMessage);
 
 	return VK_FALSE; // 永远返回 FALSE，否则 API 会在报错处中断并返回错误码
 }
@@ -827,7 +824,7 @@ VkPhysicalDevice VulkanRHIApi::PickPhysicalDevice() {
 	uint32_t deviceCount = 0;
 	VKFunc::EnumeratePhysicalDevices(m_Instance, &deviceCount, nullptr);
 	if (deviceCount == 0) {
-		std::cerr << "No Vulkan-compatible devices found!" << std::endl;
+		LOG_ERROR("No Vulkan-compatible devices found!");
 		return VK_NULL_HANDLE;
 	}
 	std::vector<VkPhysicalDevice> physicalDevices(deviceCount);
@@ -841,7 +838,7 @@ VkPhysicalDevice VulkanRHIApi::PickPhysicalDevice() {
 
 		VkPhysicalDeviceFeatures deviceFeatures;
 		VKFunc::GetPhysicalDeviceFeatures(device, &deviceFeatures);
-		std::cout << "Found device: " << deviceProperties.deviceName << std::endl;
+		LOG_INFO("Found device: %s", deviceProperties.deviceName);
 		// 这里可以添加更多的检查逻辑
         if (GetVendorIdFromUint32(deviceProperties.vendorID) == preferredVendor) {
 			return device; // 返回第一个符合条件的设备

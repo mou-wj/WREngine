@@ -15,7 +15,7 @@
 #include "BVH.hpp"
 #include <algorithm>
 #include <cmath>
-#include <iostream>
+#include "Log.h"
 #include <stdexcept>
 #include <unordered_set>
 
@@ -84,7 +84,7 @@ namespace Editor
         m_Camera.SetPosition({2, 2, 2});
         m_Camera.SetUp({0, 1, 0});
         m_Scene->FlushPendingUpdates();
-        std::cout << "[Editor] Scene ready: 0 nodes" << std::endl;
+        LOG_INFO("[Editor] Scene ready: 0 nodes");
     }
 
     void EditorScene::CreateDefaultLights()
@@ -161,7 +161,7 @@ namespace Editor
         m_Scene->AddPrimitive(mesh);
         m_bSceneDirty = true; m_bModified = true;
         Select(static_cast<int>(m_Objects.size()) - 1);
-        std::cout << "[Editor] Added " << m_Objects.back().Name << std::endl;
+        LOG_INFO("[Editor] Added %s", m_Objects.back().Name.c_str());
     }
 
     bool EditorScene::CanAddObject(EEditorSceneObject type) const
@@ -361,7 +361,7 @@ namespace Editor
         Engine::EnvironmentLightResourceManager::Get().ReleaseUnused();
         m_bModified = true;
         Select(m_Objects.empty() ? -1 : std::min(m_SelectedIndex, static_cast<int>(m_Objects.size()) - 1));
-        std::cout << "[Editor] Removed node; count=" << m_Objects.size() << std::endl;
+        LOG_INFO("[Editor] Removed node; count=%zu", m_Objects.size());
     }
     void EditorScene::Select(int index)
     {

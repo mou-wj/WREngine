@@ -1,7 +1,7 @@
 #include "AssetManager.h"
 #include <chrono>
 #include <filesystem>
-#include <iostream>
+#include "Log.h"
 #include <stdexcept>
 
 namespace Engine {
@@ -73,7 +73,7 @@ AssetSP AssetManager::LoadSyncInternal(const std::string& path, std::type_index 
         auto asset = factory(key);
         if (!asset->Load())
         {
-            std::cerr << "Failed to load asset: " << key << std::endl;
+            LOG_ERROR("Failed to load asset: %s", key.c_str());
             asset.reset();
         }
         if (asset) AssetRegistry::Get().Register({asset->GetName(), key, type});
@@ -117,8 +117,8 @@ void AssetManager::QueueLoad(std::function<void()> task)
     }
     for (auto& result : finished)
         try { result.get(); }
-        catch (const std::exception& ex) { std::cerr << "Asset load task failed: " << ex.what() << std::endl; }
-        catch (...) { std::cerr << "Asset load task failed with an unknown exception" << std::endl; }
+        catch (const std::exception& ex) { LOG_ERROR("Asset load task failed: %s", ex.what()); }
+        catch (...) { LOG_ERROR("Asset load task failed with an unknown exception"); }
 }
 
 void AssetManager::Unload(const std::string& path)
@@ -167,8 +167,8 @@ void AssetManager::WaitForLoads()
         if (tasks.empty() && requests.empty()) break;
         for (auto& task : tasks)
             try { task.get(); }
-            catch (const std::exception& ex) { std::cerr << "Asset load task failed: " << ex.what() << std::endl; }
-            catch (...) { std::cerr << "Asset load task failed with an unknown exception" << std::endl; }
+            catch (const std::exception& ex) { LOG_ERROR("Asset load task failed: %s", ex.what()); }
+            catch (...) { LOG_ERROR("Asset load task failed with an unknown exception"); }
         for (auto& request : requests) request.wait();
     }
 }

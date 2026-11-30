@@ -2,7 +2,7 @@
 #include "OpenGLUtils.h"
 #include "OpenGLQueue.h"
 #include <cstdlib>
-#include <cstdio>
+#include "Log.h"
 #include <stdexcept>
 
 namespace RHIOpenGL
@@ -299,7 +299,7 @@ namespace RHIOpenGL
                 glGetShaderiv(shaderHandle, GL_INFO_LOG_LENGTH, &infoLogLength);
                 std::vector<char> infoLog(static_cast<size_t>(infoLogLength > 0 ? infoLogLength : 1));
                 glGetShaderInfoLog(shaderHandle, static_cast<GLint>(infoLog.size()), nullptr, infoLog.data());
-                std::fprintf(stderr, "[OpenGLRHI] Failed to compile %s shader: %s\n", shaderName, infoLog.data());
+                LOG_ERROR("[OpenGLRHI] Failed to compile %s shader: %s", shaderName, infoLog.data());
                 bCompiled = false;
                 return;
             }
