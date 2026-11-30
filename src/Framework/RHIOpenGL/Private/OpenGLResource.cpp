@@ -3,6 +3,7 @@
 #include "OpenGLQueue.h"
 #include <cstdlib>
 #include <cstdio>
+#include <stdexcept>
 
 namespace RHIOpenGL
 {
@@ -76,6 +77,11 @@ namespace RHIOpenGL
     OpenGLTexture::OpenGLTexture(const RHI::RHITextureDesc& desc)
         : RHI::RHITexture(desc)
     {
+        if (desc.SampleCount > 1 && (desc.MipLevels != 1 || desc.SampleQuality != 0 ||
+            (desc.Type != RHI::ERHITextureType::Texture2D && desc.Type != RHI::ERHITextureType::Texture2DArray)))
+        {
+            throw std::invalid_argument("OpenGL multisample textures require a 2D target, one mip and default sample quality");
+        }
         // 主线程不再持有 GL 上下文：GL 调用全部转发给 worker。
         // 构造需要句柄立即可用（swapchain/FBO 挂接、SRV 创建都会读 GetHandle），
         // 所以用 Wait 版——ctor 返回时句柄一定已创建完毕，对调用方语义零变化。
@@ -84,10 +90,32 @@ namespace RHIOpenGL
         {
             const GLenum internalFormat = ConvertRHIFormatToGLInternalFormat(desc.Format);
 
-            GLenum target = ConvertRHITextureTypeToGLTextureType(desc.Type);
+            GLenum target = ConvertRHITextureTypeToGLTextureType(desc.Type, desc.SampleCount);
 
 
             glCreateTextures(target, 1, &m_TextureHandle);
+
+            if (desc.SampleCount > 1)
+            {
+                if (target == GL_TEXTURE_2D_MULTISAMPLE_ARRAY)
+                {
+                    glTextureStorage3DMultisample(m_TextureHandle, desc.SampleCount, internalFormat, desc.Width,
+                        desc.Height, desc.ArraySize, GL_TRUE);
+                }
+                else
+                {
+                    glTextureStorage2DMultisample(m_TextureHandle, desc.SampleCount, internalFormat, desc.Width, desc.Height, GL_TRUE);
+                }
+
+                GLint allocatedSamples = 0;
+                glGetTextureLevelParameteriv(m_TextureHandle, 0, GL_TEXTURE_SAMPLES, &allocatedSamples);
+                if (allocatedSamples != static_cast<GLint>(desc.SampleCount))
+                {
+                    glDeleteTextures(1, &m_TextureHandle);
+                    m_TextureHandle = 0;
+                }
+                return;
+            }
 
             switch (desc.Type)
             {
@@ -129,6 +157,10 @@ namespace RHIOpenGL
             glTextureParameteri(m_TextureHandle, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
             glTextureParameteri(m_TextureHandle, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         });
+        if (desc.SampleCount > 1 && m_TextureHandle == 0)
+        {
+            throw std::runtime_error("OpenGL could not allocate the requested multisample count for this texture format");
+        }
     }
 
     OpenGLTexture::~OpenGLTexture()

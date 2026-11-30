@@ -18,6 +18,6 @@ namespace RHIOpenGL
     GLenum ConvertRHIFormatToGLType(RHI::ERHIFormat format);
     GLenum GetOpenGLTextureFormat(RHI::ERHIFormat format);
     GLenum GetOpenGLTextureType(RHI::ERHIFormat format);
-    GLenum ConvertRHITextureTypeToGLTextureType(RHI::ERHITextureType type);
+    GLenum ConvertRHITextureTypeToGLTextureType(RHI::ERHITextureType type, uint32_t sampleCount = 1);
 	void CheckError();
 }

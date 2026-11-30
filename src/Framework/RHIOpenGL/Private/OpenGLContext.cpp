@@ -753,6 +753,7 @@ namespace RHIOpenGL
 
     void OpenGLGraphicContext::BeginRenderPass(const RHI::RHIRenderPassInfo& renderPassInfo)
     {
+        m_RenderPassInfo = renderPassInfo;
         _nativeCommands.emplace_back([this, renderPassInfo]()
         {
             m_CurrentFramebuffer->Create();
@@ -777,7 +778,8 @@ namespace RHIOpenGL
                     continue;
                 }
 
-                const auto target = ConvertRHITextureTypeToGLTextureType(glColorTexture->GetDesc().Type);
+                const auto& desc = glColorTexture->GetDesc();
+                const auto target = ConvertRHITextureTypeToGLTextureType(desc.Type, desc.SampleCount);
                 m_CurrentFramebuffer->AttachColorTexture(glColorTexture->GetHandle(), i, target,
                     colorTarget.MipIndex, colorTarget.ArraySlice);
                 drawBuffers[colorCount++] = GL_COLOR_ATTACHMENT0 + i;
@@ -799,7 +801,8 @@ namespace RHIOpenGL
                 auto* glDepthTexture = dynamic_cast<OpenGLTexture*>(targets.DepthStencil.Texture);
                 if (glDepthTexture)
                 {
-                    const auto target = ConvertRHITextureTypeToGLTextureType(glDepthTexture->GetDesc().Type);
+                    const auto& desc = glDepthTexture->GetDesc();
+                    const auto target = ConvertRHITextureTypeToGLTextureType(desc.Type, desc.SampleCount);
                     m_CurrentFramebuffer->AttachDepthTexture(glDepthTexture->GetHandle(), target,
                         targets.DepthStencil.MipIndex, targets.DepthStencil.ArraySlice);
                 }
@@ -820,36 +823,28 @@ namespace RHIOpenGL
             glEnable(GL_SCISSOR_TEST);
             glScissor(0, 0, renderPassInfo.RenderTargets.Dimensions.X, renderPassInfo.RenderTargets.Dimensions.Y);
 
-            bool hasColorClear = false;
-            float clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
-            for (uint8_t i = 0; i < targets.NumColorAttachments; ++i)
+            for (uint32_t drawBuffer = 0; drawBuffer < colorCount; ++drawBuffer)
             {
-                const auto& colorTarget = targets.ColorAttachments[i];
-                if (!colorTarget.Texture)
-                {
-                    continue;
-                }
-
+                const auto& colorTarget = targets.ColorAttachments[drawBuffers[drawBuffer] - GL_COLOR_ATTACHMENT0];
                 if (GetLoadOp(colorTarget.Actions) != RHI::ERenderTargetLoadOp::Clear)
                 {
                     continue;
                 }
 
-                hasColorClear = true;
-                if (colorTarget.ClearBinding.Binding == RHI::RHIClearValueBinding::ClearValueBinding::Color)
+                constexpr float defaultColor[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+                const float* color = colorTarget.ClearBinding.Binding == RHI::RHIClearValueBinding::ClearValueBinding::Color
+                    ? colorTarget.ClearBinding.Color : defaultColor;
+                const auto format = colorTarget.Texture->GetDesc().Format;
+                if (format == RHI::ERHIFormat::R16_UInt || format == RHI::ERHIFormat::R32_UInt || format == RHI::ERHIFormat::R32G32_UInt)
                 {
-                    clearColor[0] = colorTarget.ClearBinding.Color[0];
-                    clearColor[1] = colorTarget.ClearBinding.Color[1];
-                    clearColor[2] = colorTarget.ClearBinding.Color[2];
-                    clearColor[3] = colorTarget.ClearBinding.Color[3];
+                    const GLuint uintColor[] = {static_cast<GLuint>(color[0]), static_cast<GLuint>(color[1]),
+                        static_cast<GLuint>(color[2]), static_cast<GLuint>(color[3])};
+                    glClearBufferuiv(GL_COLOR, drawBuffer, uintColor);
                 }
-                break;
-            }
-
-            if (hasColorClear)
-            {
-                glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
-                glClear(GL_COLOR_BUFFER_BIT);
+                else
+                {
+                    glClearBufferfv(GL_COLOR, drawBuffer, color);
+                }
             }
 
             if (targets.DepthStencil.Texture && GetLoadOp(targets.DepthStencil.Actions) == RHI::ERenderTargetLoadOp::Clear)
@@ -876,16 +871,51 @@ namespace RHIOpenGL
 
     void OpenGLGraphicContext::EndRenderPass()
     {
-        _nativeCommands.emplace_back([this]()
+        _nativeCommands.emplace_back([this, renderPassInfo = m_RenderPassInfo]()
         {
-            m_CurrentFramebuffer->Unbind();
             glDisable(GL_SCISSOR_TEST);
+
+            const auto& targets = renderPassInfo.RenderTargets;
+            const auto& area = renderPassInfo.RenderArea;
+            OpenGLFramebuffer resolveFramebuffer;
+            for (uint32_t index = 0; index < targets.NumColorAttachments; ++index)
+            {
+                const auto& color = targets.ColorAttachments[index];
+                if (!color.ResolveTarget)
+                {
+                    continue;
+                }
+
+                const auto* destination = static_cast<OpenGLTexture*>(color.ResolveTarget);
+                const auto& desc = destination->GetDesc();
+                resolveFramebuffer.AttachColorTexture(destination->GetHandle(), 0,
+                    ConvertRHITextureTypeToGLTextureType(desc.Type), color.MipIndex, color.ArraySlice);
+                const auto sourceFramebuffer = m_CurrentFramebuffer->GetHandle();
+                const auto destinationFramebuffer = resolveFramebuffer.GetHandle();
+                glNamedFramebufferReadBuffer(sourceFramebuffer, GL_COLOR_ATTACHMENT0 + index);
+                glNamedFramebufferDrawBuffer(destinationFramebuffer, GL_COLOR_ATTACHMENT0);
+                const GLint right = area.X + static_cast<GLint>(area.Width);
+                const GLint bottom = area.Y + static_cast<GLint>(area.Height);
+                const bool enableSRGB = RHI::GFormatInfoMap.at(desc.Format).bIsSRGB && !glIsEnabled(GL_FRAMEBUFFER_SRGB);
+                if (enableSRGB)
+                {
+                    glEnable(GL_FRAMEBUFFER_SRGB);
+                }
+                glBlitNamedFramebuffer(sourceFramebuffer, destinationFramebuffer, area.X, area.Y, right, bottom,
+                    area.X, area.Y, right, bottom, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+                if (enableSRGB)
+                {
+                    glDisable(GL_FRAMEBUFFER_SRGB);
+                }
+            }
+            m_CurrentFramebuffer->Unbind();
 
             if (m_CurrentVertexArray != 0)
             {
                 glBindVertexArray(0);
             }
         });
+        m_RenderPassInfo = {};
     }
 
     void OpenGLGraphicContext::SetBatchedShaderParameters(RHI::RHIRayTracingShader* shader, const RHI::RHIBatchedShaderParameters& parameter)

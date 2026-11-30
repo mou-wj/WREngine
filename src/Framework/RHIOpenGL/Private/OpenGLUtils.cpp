@@ -186,19 +186,19 @@ namespace RHIOpenGL
             return GL_FLOAT;
         }
     }
-    GLenum ConvertRHITextureTypeToGLTextureType(RHI::ERHITextureType type) {
+    GLenum ConvertRHITextureTypeToGLTextureType(RHI::ERHITextureType type, uint32_t sampleCount) {
 		switch (type)
 		{
 		case RHI::ERHITextureType::Texture1D:
 			return GL_TEXTURE_1D;
 		case RHI::ERHITextureType::Texture2D:
-			return GL_TEXTURE_2D;
+			return sampleCount > 1 ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
 		case RHI::ERHITextureType::Texture3D:
 			return GL_TEXTURE_3D;
 		case RHI::ERHITextureType::TextureCube:
 			return GL_TEXTURE_CUBE_MAP;
 		case RHI::ERHITextureType::Texture2DArray:
-			return GL_TEXTURE_2D_ARRAY;
+			return sampleCount > 1 ? GL_TEXTURE_2D_MULTISAMPLE_ARRAY : GL_TEXTURE_2D_ARRAY;
 		case RHI::ERHITextureType::TextureCubeArray:
 			return GL_TEXTURE_CUBE_MAP_ARRAY;
 		default:

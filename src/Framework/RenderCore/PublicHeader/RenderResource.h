@@ -252,6 +252,7 @@ struct RENDERCORE_API PoolRenderTargetDesc
         desc.ArraySize = static_cast<uint16_t>(inDesc.ArraySize);
         desc.MipLevels = static_cast<uint8_t>(inDesc.MipLevels);
         desc.SampleCount = static_cast<uint8_t>(inDesc.SampleCount);
+        desc.Type = inDesc.Type;
         desc.Format = inDesc.Format;  // 假设 ERHIFormat 与 EPixelFormat 可映射
         desc.Usage = inDesc.Usage;
 

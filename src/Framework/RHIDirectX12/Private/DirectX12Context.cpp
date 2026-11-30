@@ -964,6 +964,22 @@ namespace RHIDirectX12
                 continue;
             }
 
+            if (colorAttachment.ResolveTarget)
+            {
+                auto* resolveTexture = static_cast<DirectX12Texture*>(colorAttachment.ResolveTarget);
+                D3D12_FEATURE_DATA_FORMAT_SUPPORT formatSupport{};
+                formatSupport.Format = texture->GetNativeFormat();
+                auto* device = _queue->GetDevice()->GetNativeDevice();
+                CheckDX12(device->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &formatSupport, sizeof(formatSupport)),
+                    "Query multisample resolve format support");
+                if (!(formatSupport.Support1 & D3D12_FORMAT_SUPPORT1_MULTISAMPLE_RESOLVE))
+                {
+                    throw std::runtime_error("DirectX12 does not support multisample resolve for this color format");
+                }
+                RequireAccess(resolveTexture, RHI::ERHIResourceAccess::RenderTargetView,
+                    colorAttachment.MipIndex + colorAttachment.ArraySlice * resolveTexture->GetDesc().MipLevels);
+            }
+
             RequireAccess(texture, RHI::ERHIResourceAccess::RenderTargetView,
                           colorAttachment.MipIndex + colorAttachment.ArraySlice * texture->GetDesc().MipLevels);
             auto rtvHandle = texture->GetRTV(colorAttachment.MipIndex, colorAttachment.ArraySlice);
@@ -1035,6 +1051,7 @@ namespace RHIDirectX12
         _commandList->OMSetRenderTargets(static_cast<UINT>(rtvHandles.size()),
                                         rtvHandles.empty() ? nullptr : rtvHandles.data(), FALSE,
                                         hasDepthStencil ? &dsvHandle : nullptr);
+        m_RenderPassInfo = renderPassInfo;
 #else
         (void)renderPassInfo;
 #endif
@@ -1049,6 +1066,49 @@ namespace RHIDirectX12
         }
 
         _commandList->OMSetRenderTargets(0, nullptr, FALSE, nullptr);
+
+        const auto& targets = m_RenderPassInfo.RenderTargets;
+        const auto& area = m_RenderPassInfo.RenderArea;
+        for (uint32_t index = 0; index < targets.NumColorAttachments; ++index)
+        {
+            const auto& color = targets.ColorAttachments[index];
+            if (!color.ResolveTarget)
+            {
+                continue;
+            }
+
+            auto* source = static_cast<DirectX12Texture*>(color.Texture);
+            auto* destination = static_cast<DirectX12Texture*>(color.ResolveTarget);
+            const UINT sourceSubresource = color.MipIndex + color.ArraySlice * source->GetDesc().MipLevels;
+            const UINT destinationSubresource = color.MipIndex + color.ArraySlice * destination->GetDesc().MipLevels;
+            const auto format = source->GetNativeFormat();
+            const auto& size = source->GetMipSize(color.MipIndex);
+            const bool fullArea = area.X == 0 && area.Y == 0 && area.Width == uint32_t(size.X) && area.Height == uint32_t(size.Y);
+
+            Microsoft::WRL::ComPtr<ID3D12GraphicsCommandList1> regionCommands;
+            if (!fullArea)
+            {
+                CheckDX12(_commandList.As(&regionCommands), "Query command list for partial multisample resolve");
+            }
+
+            // The render pass declares attachment writes. Restore these states after the native resolve.
+            TransitionResource(source, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, sourceSubresource);
+            TransitionResource(destination, D3D12_RESOURCE_STATE_RESOLVE_DEST, destinationSubresource);
+            if (fullArea)
+            {
+                _commandList->ResolveSubresource(destination->GetNativeResource(), destinationSubresource,
+                    source->GetNativeResource(), sourceSubresource, format);
+            }
+            else
+            {
+                D3D12_RECT rect{area.X, area.Y, area.X + static_cast<LONG>(area.Width), area.Y + static_cast<LONG>(area.Height)};
+                regionCommands->ResolveSubresourceRegion(destination->GetNativeResource(), destinationSubresource, area.X, area.Y,
+                    source->GetNativeResource(), sourceSubresource, &rect, format, D3D12_RESOLVE_MODE_AVERAGE);
+            }
+            TransitionResource(source, D3D12_RESOURCE_STATE_RENDER_TARGET, sourceSubresource);
+            TransitionResource(destination, D3D12_RESOURCE_STATE_RENDER_TARGET, destinationSubresource);
+        }
+        m_RenderPassInfo = {};
 #endif
     }
 

@@ -10,6 +10,7 @@ namespace RHIOpenGL
             switch (target)
             {
             case GL_TEXTURE_2D_ARRAY:
+            case GL_TEXTURE_2D_MULTISAMPLE_ARRAY:
             case GL_TEXTURE_CUBE_MAP_ARRAY:
             case GL_TEXTURE_3D:
                 glFramebufferTextureLayer(GL_FRAMEBUFFER, attachment, texture, mip, slice);

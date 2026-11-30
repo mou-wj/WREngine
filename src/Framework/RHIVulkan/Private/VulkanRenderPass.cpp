@@ -23,7 +23,7 @@ namespace RHIVulkan {
         {
         case uint8_t(ERenderTargetStoreOp::DontCare): return VK_ATTACHMENT_STORE_OP_DONT_CARE;
         case uint8_t(ERenderTargetStoreOp::Store):    return VK_ATTACHMENT_STORE_OP_STORE;
-        case uint8_t(ERenderTargetStoreOp::Resolve):  return VK_ATTACHMENT_STORE_OP_STORE; // Resolve targets use a separate attachment.
+        case uint8_t(ERenderTargetStoreOp::Resolve):  return VK_ATTACHMENT_STORE_OP_DONT_CARE;
         default: return VK_ATTACHMENT_STORE_OP_DONT_CARE;
         }
     }
@@ -69,7 +69,7 @@ namespace RHIVulkan {
 
             dst.flags = 0;
             dst.format =  TransformFormatFrom(src.Format);
-            dst.samples = TransformSampleCountFrom(src.SampleCount);
+            dst.samples = TransformSampleCountFrom(desc.NumSamples);
 
             dst.loadOp = RTActionToLoadOp(src.Actions);
             dst.storeOp = RTActionToStoreOp(src.Actions);
@@ -100,7 +100,7 @@ namespace RHIVulkan {
                 VkAttachmentDescription& dst = m_AttachmentDescs[m_AttachmentDescCount];
 
                 dst.flags = 0;
-                dst.format = static_cast<VkFormat>(src.Format); // Format of the resolve target.
+                dst.format = TransformFormatFrom(src.Format);
                 dst.samples = VK_SAMPLE_COUNT_1_BIT;
                 dst.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
                 dst.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
@@ -200,6 +200,7 @@ namespace RHIVulkan {
         subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
         subpass.colorAttachmentCount = layout.GetNumColorAttachments();
         subpass.pColorAttachments = layout.GetColorAttachmentRefs();
+        subpass.pResolveAttachments = layout.GetResolveAttachmentRefs();
         if (layout.HasDepth())
             subpass.pDepthStencilAttachment = layout.GetDepthAttachmentRef();
 
@@ -209,6 +210,20 @@ namespace RHIVulkan {
         rpInfo.pAttachments = attachments;
         rpInfo.subpassCount = 1;
         rpInfo.pSubpasses = &subpass;
+
+        // Consecutive color attachment writes can keep the same layout across render passes.
+        // Use the same dependencies for MSAA PSOs with and without a resolve destination.
+        constexpr VkAccessFlags colorAccess = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        constexpr VkPipelineStageFlags colorStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        const VkSubpassDependency colorDependencies[] = {
+            {VK_SUBPASS_EXTERNAL, 0, colorStage, colorStage, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, colorAccess, VK_DEPENDENCY_BY_REGION_BIT},
+            {0, VK_SUBPASS_EXTERNAL, colorStage, colorStage, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, colorAccess, VK_DEPENDENCY_BY_REGION_BIT}
+        };
+        if (subpass.colorAttachmentCount > 0 && attachments[0].samples != VK_SAMPLE_COUNT_1_BIT)
+        {
+            rpInfo.dependencyCount = 2;
+            rpInfo.pDependencies = colorDependencies;
+        }
 
         bool result = VKFunc::CreateRenderPass(m_Device->GetHandle(), &rpInfo, &m_RenderPass);
         assert(result == true);
@@ -232,10 +247,9 @@ namespace RHIVulkan {
         m_Extent.width = dimens.X;
         m_Extent.height = dimens.Y;
 
-        std::vector<VkImageView> vkViews;
-		VkImageViewCreateInfo viewInfo{};
-        vkViews.resize(m_NumColorAttachments + (targetInfo.HasDepth() ? 1 : 0));
-        m_AttachmentViews.resize(m_NumColorAttachments + (targetInfo.HasDepth() ? 1 : 0));
+        const auto& layout = renderPass->GetLayout();
+        std::vector<VkImageView> vkViews(layout.GetAttachmentDescriptionCount());
+        m_AttachmentViews.resize(vkViews.size());
         // Create views for color attachments.
         for (uint32_t i = 0; i < m_NumColorAttachments; ++i)
         {
@@ -261,6 +275,26 @@ namespace RHIVulkan {
             vkViews[i] = view.View;
         }
 
+        if (const auto* resolveRefs = layout.GetResolveAttachmentRefs())
+        {
+            for (uint32_t i = 0; i < m_NumColorAttachments; ++i)
+            {
+                const uint32_t attachmentIndex = resolveRefs[i].attachment;
+                if (attachmentIndex == VK_ATTACHMENT_UNUSED)
+                {
+                    continue;
+                }
+
+                const auto& color = targetInfo.ColorAttachments[i];
+                auto* texture = static_cast<VulkanTexture*>(color.ResolveTarget);
+                m_ColorImages.push_back(texture->GetImage()); // Also invalidate cached framebuffers when a resolve image is deleted.
+                auto& view = m_AttachmentViews[attachmentIndex];
+                view.Create(m_Device, texture->GetImage(), VK_IMAGE_VIEW_TYPE_2D, VK_IMAGE_ASPECT_COLOR_BIT,
+                    texture->GetFormat(), color.MipIndex, 1, color.ArraySlice, 1, true);
+                vkViews[attachmentIndex] = view.View;
+            }
+        }
+
         // DepthStencil
         if (targetInfo.HasDepth())
         {
@@ -268,7 +302,8 @@ namespace RHIVulkan {
             assert(depthTex);
 
             m_DepthImage = depthTex->GetImage();
-            VulkanTextureView& view = m_AttachmentViews[m_NumColorAttachments];
+            const uint32_t attachmentIndex = layout.GetDepthAttachmentRef()->attachment;
+            VulkanTextureView& view = m_AttachmentViews[attachmentIndex];
             view.Create(
                 m_Device,
                 depthTex->GetImage(),
@@ -282,7 +317,7 @@ namespace RHIVulkan {
                 true
             );
 
-            vkViews[m_NumColorAttachments] = view.View;
+            vkViews[attachmentIndex] = view.View;
         }
 
         // Create the Vulkan framebuffer.
@@ -353,9 +388,9 @@ namespace RHIVulkan {
         m_FramebufferCache[hash] = fb;
         return fb;
     }
-    std::vector<VkClearValue> GenerateClearValues(const RHIBoundRenderTargets& renderTargets)
+    std::vector<VkClearValue> GenerateClearValues(const RHIBoundRenderTargets& renderTargets, const VulkanRenderTargetLayout& layout)
     {
-        std::vector<VkClearValue> clearValues;
+        std::vector<VkClearValue> clearValues(layout.GetAttachmentDescriptionCount());
 
         // Collect clear values for color attachments.
         for (uint8_t i = 0; i < renderTargets.NumColorAttachments; ++i)
@@ -379,7 +414,7 @@ namespace RHIVulkan {
                 clearValue.color.float32[3] = 0.f;
             }
 
-            clearValues.push_back(clearValue);
+            clearValues[i] = clearValue;
         }
 
         // 2. Depth / Stencil attachment
@@ -396,7 +431,10 @@ namespace RHIVulkan {
             dsClear.depthStencil.stencil = 0;
         }
 
-        clearValues.push_back(dsClear);
+        if (const auto* depth = layout.GetDepthAttachmentRef())
+        {
+            clearValues[depth->attachment] = dsClear;
+        }
 
         return clearValues;
     }
@@ -421,6 +459,8 @@ namespace RHIVulkan {
                 // 从物理纹理资源中提取静态属性
                 desc.ColorAttachments[i].Format = srcAtt.Texture->GetDesc().Format;
                 desc.ColorAttachments[i].Actions = srcAtt.Actions;
+                desc.ColorAttachments[i].SampleCount = srcAtt.Texture->GetDesc().SampleCount;
+                desc.ColorAttachments[i].bEnableResolve = srcAtt.ResolveTarget != nullptr;
 
                 // 记录并追踪第一个有效纹理的采样数
                 if (!bSampleCountSet)
@@ -506,8 +546,8 @@ namespace RHIVulkan {
         renderPassBeginInfo.framebuffer = frameBuffer->GetHandle();
         renderPassBeginInfo.renderArea.offset = { renderPassInfo.RenderArea.X, renderPassInfo.RenderArea.Y };
         renderPassBeginInfo.renderArea.extent = { renderPassInfo.RenderArea.Width, renderPassInfo.RenderArea.Height };
-        renderPassBeginInfo.clearValueCount = renderTargrtInfo.GetAttachmentDescriptionCount();
-		auto clearValues = GenerateClearValues(renderPassInfo.RenderTargets);
+        auto clearValues = GenerateClearValues(renderPassInfo.RenderTargets, renderTargrtInfo);
+        renderPassBeginInfo.clearValueCount = static_cast<uint32_t>(clearValues.size());
         renderPassBeginInfo.pClearValues = clearValues.data();
 
         VKFunc::CmdBeginRenderPass(cmdBuffer->GetHandle(),&renderPassBeginInfo, VK_SUBPASS_CONTENTS_INLINE);

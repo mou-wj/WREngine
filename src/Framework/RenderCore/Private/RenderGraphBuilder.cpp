@@ -1032,6 +1032,9 @@ namespace RenderCore {
                         intent.RequiredAccess = ERHIResourceAccess::RenderTargetView;
 
                         pass->AddTextureIntent(intent);
+                        if (binding.ResolveTexture) {
+                            pass->AddTextureIntent({binding.ResolveTexture, ERHIResourceAccess::RenderTargetView, RHISubresourceRange{}});
+                        }
                     }
                     
                     };

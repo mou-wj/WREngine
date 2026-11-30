@@ -169,6 +169,8 @@ RHIContextBase
 
 `DrawIndexedIndirect` 是现有图形命令链的扩展。它从带 Indirect 用途的缓冲中读取一个 RHIDrawIndexedIndirectArguments，索引/参数分别使用 VertexOrIndexBuffer / IndirectArgs 访问语义，不改变队列或资源体系。Vulkan、D3D12、OpenGL 映射和完成点约束见[间接绘制实现](../../key_implemetion/performance/02-rhi-queues-and-sync.md#索引间接绘制与-gpu-生成参数)。
 
+`RHIBoundRenderTargets::ColorAttachment::ResolveTarget` 在图形 RenderPass 内将多采样颜色附件解析到单采样纹理。资源访问声明、各后端的记录位置和格式约束见 [颜色附件 Resolve](../../key_implemetion/performance/03-rdg-execution-and-state.md#颜色附件-resolve)。
+
 ## 6. 资源视图与同步机制
 
 ### 6.1 视图

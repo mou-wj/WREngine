@@ -110,6 +110,22 @@ MarkBegin/MarkEnd 用 atomic.exchange 保证各阶段首次触发；这只约束
 
 Vulkan 中即使还存在 ImageLayoutManager 相关代码，也不能将其当成当前主链自动维护布局的依据。项目显式 RHITransition 与 Tracker 约定仍由实际访问方维护；不能为跑通路径擅自重新接入另一套隐式布局管理。
 
+## 颜色附件 Resolve
+
+`RenderTargetBinding::ResolveTexture` 声明当前图形 Pass 的单采样输出。`SetupPassInternal` 将它和 MSAA 源一起记录为 `RenderTargetView`，沿用附件的整资源粒度，因此瞬态输出会分配物理纹理，后续读取也会形成依赖，并由原有提交点更新 Fence。`GetBoundRenderTarget` 将物理纹理交给 `ColorAttachment::ResolveTarget`。直接使用 RHI 的调用者应先显式转换两个附件到 `RenderTargetView`。 [Builder](../../../src/Framework/RenderCore/Private/RenderGraphBuilder.cpp) · [参数绑定](../../../src/Framework/RenderCore/PublicHeader/ShaderParameter.h)
+
+`RHIGraphicCommandList::BeginRenderPass` 记录命令，由 `RHICommandBeginRenderPass::Execute` 在分发给后端前校验。源为多采样，目标为单采样，二者须有相同的归一化或浮点颜色格式、相同的附件尺寸及有效的 `RenderArea`。源和目标沿用相同的 Mip 0 及数组层，支持 2D 和 2D Array。颜色槽填了目标即执行解析。`Store` 保留源，`Resolve` 要求目标且不保证保留源。同一子资源只能作为一次解析的目标。深度、模板与整数颜色格式当前不支持这套解析语义。 [公共校验](../../../src/Framework/RHI/Private/RHICommandList.cpp)
+
+- Vulkan 使用 subpass 的 `pResolveAttachments`，缺少目标的槽使用 `VK_ATTACHMENT_UNUSED`。Framebuffer 和 ClearValue 采用 layout 的真实附件索引。源和目标由显式转换进入颜色附件布局。MSAA 颜色 Pass 使用一致的颜色附件外部依赖，对布局相同的连续写入进行同步，供带或不带解析附件的单 subpass 兼容。缓存 framebuffer 同时记录解析图像以便随图像删除而失效。 [VulkanRenderPass](../../../src/Framework/RHIVulkan/Private/VulkanRenderPass.cpp)
+- OpenGL 在持有上下文的 worker 中分配真正的多采样纹理，依次选择各个源颜色槽并通过单采样 FBO 完成 `glBlitNamedFramebuffer`。每个有解析的 Pass 建一个临时目标 FBO，依次挂接该 Pass 的所有解析目标，结束时在同一线程删除。 [OpenGLResource](../../../src/Framework/RHIOpenGL/Private/OpenGLResource.cpp) · [OpenGLContext](../../../src/Framework/RHIOpenGL/Private/OpenGLContext.cpp)
+- DirectX12 在解除 OM 绑定后，把对应子资源暂时转换到原生 `RESOLVE_SOURCE`、`RESOLVE_DEST`。整幅使用 `ResolveSubresource`，子区域使用 `ResolveSubresourceRegion`。命令记录随后恢复两个原生 RenderTarget 状态，供上层原有访问声明继续使用。 [DirectX12Context](../../../src/Framework/RHIDirectX12/Private/DirectX12Context.cpp)
+
+解析与绘制在同一图形命令流中完成，沿用既有资源所有权及提交 Fence。Vulkan 的 framebuffer 与 image view 使用原有缓存和延迟销毁，OpenGL 的临时对象和 DirectX12 的状态转换都不增加 GPU 等待。 [队列与完成点](02-rhi-queues-and-sync.md)
+
+验证入口为 `Tests.exe -test=RHIResolveTargetTest -rhi=Vulkan`，可将后端改为 `OpenGL` 或 `DirectX12`。 [回归用例](../../../src/Tests/RHIResolveTargetTest.cpp)
+
+Windows Debug 三后端均通过。用例读回第 1 个数组层的 4× RGBA8 解析结果，覆盖三槽中两槽解析、深度附件共存、局部解析保留矩形之外的输出，以及瞬态目标的后续读取。三角形边缘读回的部分覆盖像素数分别为 Vulkan 35、OpenGL 34、DirectX12 35。测试要求边缘同时存在部分覆盖像素和栅格内部的全覆盖像素，样本位置由后端决定。 [故障与复测记录](../../dev/bugfix/故障与修复记录-2026-11-30.md#resolvetarget-未进入附件执行路径)
+
 ## CPU arena 与已知释放问题
 
 RenderGraphAllocator 复用页面，按对齐分配；Allocate<T> 记录非平凡对象析构，Reset 逆序析构后重置页游标，析构再 free 页面。对齐在页内处理，并不等价于为任意过大/过度对齐请求提供专门页面。

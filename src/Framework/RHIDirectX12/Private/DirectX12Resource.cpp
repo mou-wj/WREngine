@@ -832,8 +832,19 @@ namespace RHIDirectX12
         D3D12_RENDER_TARGET_VIEW_DESC desc{};
         desc.Format = m_NativeFormat;
         if (GetDesc().SampleCount > 1)
-            desc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DMS;
-        else if (GetDesc().ArraySize > 1)
+        {
+            if (GetDesc().Type == RHI::ERHITextureType::Texture2DArray)
+            {
+                desc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
+                desc.Texture2DMSArray.FirstArraySlice = slice;
+                desc.Texture2DMSArray.ArraySize = 1;
+            }
+            else
+            {
+                desc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DMS;
+            }
+        }
+        else if (GetDesc().ArraySize > 1 || GetDesc().Type == RHI::ERHITextureType::Texture2DArray)
         {
             desc.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DARRAY;
             desc.Texture2DArray.MipSlice = mip;
@@ -859,7 +870,18 @@ namespace RHIDirectX12
         D3D12_DEPTH_STENCIL_VIEW_DESC desc{};
         desc.Format = m_NativeFormat;
         if (GetDesc().SampleCount > 1)
-            desc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DMS;
+        {
+            if (GetDesc().Type == RHI::ERHITextureType::Texture2DArray)
+            {
+                desc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
+                desc.Texture2DMSArray.FirstArraySlice = slice;
+                desc.Texture2DMSArray.ArraySize = 1;
+            }
+            else
+            {
+                desc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DMS;
+            }
+        }
         else if (GetDesc().ArraySize > 1)
         {
             desc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;

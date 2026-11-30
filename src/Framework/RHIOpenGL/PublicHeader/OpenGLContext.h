@@ -313,6 +313,7 @@ namespace RHIOpenGL
         RHI::RHIBuffer* m_BoundVertexBuffers[8] = {};
         uint32_t m_BoundVertexBufferOffsets[8] = {};
         OpenGLFramebuffer* m_CurrentFramebuffer;
+        RHI::RHIRenderPassInfo m_RenderPassInfo;
         GLuint m_CurrentVertexArray = 0;
         GLenum m_CurrentPrimitiveTopology = GL_TRIANGLES;
         bool m_bVertexLayoutDirty = true;

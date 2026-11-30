@@ -646,6 +646,7 @@ struct RHIBoundRenderTargets
     struct ColorAttachment
     {
         RHITexture* Texture = nullptr;
+        // Optional single-sample color attachment. Uses the same mip and array slice as Texture.
         RHITexture* ResolveTarget = nullptr;
 
         uint8_t  MipIndex = 0;

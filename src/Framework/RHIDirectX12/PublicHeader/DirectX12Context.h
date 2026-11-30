@@ -149,6 +149,7 @@ namespace RHIDirectX12
     private:
 #if defined(_WIN32)
         Microsoft::WRL::ComPtr<ID3D12CommandSignature> m_IndexedIndirectSignature;
+        RHI::RHIRenderPassInfo m_RenderPassInfo;
 #endif
     };
 } // namespace RHIDirectX12

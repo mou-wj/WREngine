@@ -1,9 +1,91 @@
 #include "RHICommandList.h"
 #include "RHICommandContex.h"
 #include "RHIApi.h"
+#include <bit>
 #include <stdexcept>
 
 namespace RHI {
+
+namespace
+{
+    bool IsResolveAction(ERenderTargetActions actions)
+    {
+        return (static_cast<uint8_t>(actions) & static_cast<uint8_t>(ERenderTargetActions::StoreOpMask)) ==
+            static_cast<uint8_t>(ERenderTargetStoreOp::Resolve);
+    }
+
+    bool IsColorResolveView(const RHITextureDesc& desc, uint32_t mip, int32_t slice)
+    {
+        return (desc.Type == ERHITextureType::Texture2DArray ||
+                (desc.Type == ERHITextureType::Texture2D && slice == 0)) &&
+            mip < desc.MipLevels && slice >= 0 && static_cast<uint32_t>(slice) < desc.ArraySize &&
+            EnumHasAnyFlags(desc.Usage, ERHITextureCreateFlag::RenderTarget);
+    }
+
+    void ValidateRenderPassResolveTargets(const RHIRenderPassInfo& info)
+    {
+        const auto& targets = info.RenderTargets;
+        if (targets.DepthStencil.ResolveTarget || IsResolveAction(targets.DepthStencil.Actions))
+        {
+            throw std::invalid_argument("Depth/stencil attachment resolve is not supported");
+        }
+
+        for (uint32_t index = 0; index < targets.NumColorAttachments; ++index)
+        {
+            const auto& color = targets.ColorAttachments[index];
+            if (!color.ResolveTarget)
+            {
+                if (IsResolveAction(color.Actions))
+                {
+                    throw std::invalid_argument("Color attachment resolve store action requires a ResolveTarget");
+                }
+                continue;
+            }
+            if (!color.Texture)
+            {
+                throw std::invalid_argument("Color ResolveTarget requires a source attachment");
+            }
+
+            const auto& source = color.Texture->GetDesc();
+            const auto& destination = color.ResolveTarget->GetDesc();
+            const auto format = GFormatInfoMap.find(source.Format);
+            if (source.Format != destination.Format || format == GFormatInfoMap.end() || format->second.bIsDepth ||
+                format->second.bIsStencil || source.Format == ERHIFormat::R16_UInt ||
+                source.Format == ERHIFormat::R32_UInt || source.Format == ERHIFormat::R32G32_UInt)
+            {
+                throw std::invalid_argument("Color resolve requires matching normalized or floating-point formats");
+            }
+            if (source.SampleCount <= 1 || source.SampleCount > 64 || !std::has_single_bit(source.SampleCount) ||
+                destination.SampleCount != 1 || color.MipIndex != 0 ||
+                !IsColorResolveView(source, color.MipIndex, color.ArraySlice) ||
+                !IsColorResolveView(destination, color.MipIndex, color.ArraySlice))
+            {
+                throw std::invalid_argument("Color resolve requires matching 2D attachment views with a multisample source and single-sample target");
+            }
+
+            const auto& sourceSize = color.Texture->GetMipSize(color.MipIndex);
+            const auto& destinationSize = color.ResolveTarget->GetMipSize(color.MipIndex);
+            const auto& area = info.RenderArea;
+            if (sourceSize.X != destinationSize.X || sourceSize.Y != destinationSize.Y ||
+                area.X < 0 || area.Y < 0 || !area.Width || !area.Height ||
+                uint64_t(area.X) + area.Width > uint64_t(sourceSize.X) ||
+                uint64_t(area.Y) + area.Height > uint64_t(sourceSize.Y))
+            {
+                throw std::invalid_argument("Color resolve requires equal attachment extents and a valid render area");
+            }
+
+            for (uint32_t otherIndex = 0; otherIndex < index; ++otherIndex)
+            {
+                const auto& other = targets.ColorAttachments[otherIndex];
+                if (other.ResolveTarget == color.ResolveTarget && other.MipIndex == color.MipIndex &&
+                    other.ArraySlice == color.ArraySlice)
+                {
+                    throw std::invalid_argument("Color attachments cannot resolve to the same subresource");
+                }
+            }
+        }
+    }
+}
 
 RHICommandDispatch::RHICommandDispatch(uint32_t x, uint32_t y, uint32_t z)
     : X(x), Y(y), Z(z) {}
@@ -270,6 +352,7 @@ RHICommandBeginRenderPass::RHICommandBeginRenderPass(const RHIRenderPassInfo& re
 
 void RHICommandBeginRenderPass::Execute(RHICommandListBase& cmdList)
 {
+    ValidateRenderPassResolveTargets(RenderPassInfo);
     auto* graphicContext = dynamic_cast<RHIGraphicContex*>(cmdList.GetContext());
     if (graphicContext)
     {
