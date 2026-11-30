@@ -11,7 +11,7 @@
       }
     },
     "Editor": {
-      "modules": ["RHIVulkan", "Engine", "Renderer", "SlateRHIRenderer", "SceneEditor", "AssetEditor", "MaterialEditor", "NodeEditor", "MeshViewer", "TextureViewer", "VirtualGeometryViewer", "GIViewer", "VolumeViewer", "Editor"],
+      "modules": ["RHIVulkan", "Engine", "Renderer", "SlateRHIRenderer", "SceneEditor", "AssetEditor", "MaterialEditor", "NodeEditor", "MeshViewer", "TextureViewer", "VirtualGeometryViewer", "GIViewer", "VolumeViewer", "RenderGraphViewer", "Editor"],
       "dependencies": {
         "Engine": ["RHIVulkan"],
         "Renderer": ["Engine"],
@@ -25,7 +25,8 @@
         "VirtualGeometryViewer": ["Engine", "Renderer"],
         "GIViewer": ["Engine", "Renderer"],
         "VolumeViewer": ["Engine", "Renderer"],
-        "Editor": ["Engine", "SlateRHIRenderer", "SceneEditor", "AssetEditor", "MaterialEditor", "NodeEditor", "MeshViewer", "TextureViewer", "VirtualGeometryViewer", "GIViewer", "VolumeViewer"]
+        "RenderGraphViewer": [],
+        "Editor": ["Engine", "SlateRHIRenderer", "SceneEditor", "AssetEditor", "MaterialEditor", "NodeEditor", "MeshViewer", "TextureViewer", "VirtualGeometryViewer", "GIViewer", "VolumeViewer", "RenderGraphViewer"]
       }
     }
   }

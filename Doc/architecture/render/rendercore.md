@@ -64,6 +64,8 @@ public:
 - transition / barrier
 - 资源复用和状态同步
 
+RenderCore 提供按帧捕获渲染图的调试接口。快照从现有分析和执行结果取得 Pass、资源、依赖及逻辑 Barrier。编辑器用于设置捕获边界，RenderCore 不依赖界面模块。 [采集与线程交接](../../key_implemetion/performance/03-rdg-execution-and-state.md#只读调试快照)
+
 ---
 
 ## 4. Pass 体系：`RenderGraphPass`

@@ -2,7 +2,7 @@
 
 ## 模块和边界
 
-`src/Editor/CMakeLists.txt` 纳入 SceneEditor、AssetEditor、MaterialEditor、NodeEditor、MeshViewer、TextureViewer、VirtualGeometryViewer、GIViewer、Editor 九个独立 DLL。Editor 与原 Application 都提供 ApplicationBase 实现，由 Launcher 选择其一；Editor 负责工程生命周期、菜单与应用组装，功能面板由各自模块实现。
+`src/Editor/CMakeLists.txt` 构建 Editor 及各独立功能 DLL。Editor 与原 Application 都提供 ApplicationBase 实现，由 Launcher 选择其一。Editor 负责工程生命周期、菜单与应用组装，功能面板由各自模块实现。
 
 | 实现 | 职责 |
 | --- | --- |
@@ -20,6 +20,7 @@
 | [TextureViewer / EditorTextureViewer](../../../src/Editor/TextureViewer/PublicHeader/EditorTextureViewer.h) | 多来源纹理列表、二维画布、Mip/立方体面/数组层检查，来源由宿主回调提供 |
 | [GIViewer / EditorGIViewer](../../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) | 独立 Lumen 阶段预览和可视化；通过 Renderer 的 GIViewerRenderer 构图，不接入主场景绘制 |
 | [VolumeViewer / EditorVolumeViewer](../../../src/Editor/VolumeViewer/PublicHeader/EditorVolumeViewer.h) | 独立的参与介质测试窗口，拥有预览场景、相机和颜色目标 |
+| [RenderGraphViewer](../../../src/Editor/RenderGraphViewer/PublicHeader/RenderGraphViewer.h) | View 页的独立调试窗口，按编辑器帧读取 RenderCore 导出的渲染图快照 |
 
 ## 依赖和模块协作
 
@@ -53,6 +54,9 @@ flowchart LR
     ImGuiSlate --> TextureViewer
     RenderCore --> TextureViewer
     TextureViewer --> Editor
+    RenderCore --> RenderGraphViewer
+    ImGuiSlate --> RenderGraphViewer
+    RenderGraphViewer --> Editor
     SlateRHIRenderer --> Editor
 ```
 
@@ -63,6 +67,8 @@ AssetEditor 不再保存 EditorScene 引用：打开网格时调用 SetOnMeshOpe
 MaterialEditor 不再引用场景模块或资产面板类型。公共 MaterialEditorCallbacks 只包含查询当前组件、材质、纹理及通知变更的函数；EditorApplication 用 lambda 将这些接口连接到 SceneEditor/AssetEditor。Draw 时查询当前选择，避免额外缓存或固定一帧前的选择状态。函数在 UI 线程同步执行，组件指针只在当前调用中借用；没有异步回调或新资源管理器。
 
 各功能模块均通过既有 ModuleManager 注册并提供启动/关闭状态。功能模块不全局持有窗口、场景或面板，EditorApplication 显式拥有其实例；先销毁窗口、面板和场景，再关闭功能模块。模块实例存在，不代表应该为它创建新的全局业务单例。
+
+EditorApplication 为 RenderGraphViewer 标记每个编辑器绘制帧的捕获边界。采集由 RenderCore 完成，窗口只持有已发布的只读数据，独立预览沿用各自的构图和绘制入口。 [操作说明](../../specification/rendergraphviewer_spec.md)
 
 ### 光源节点与场景提示绘制
 

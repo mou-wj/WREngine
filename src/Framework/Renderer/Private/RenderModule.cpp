@@ -7,6 +7,7 @@
 #include "SceneInterface.h"
 #include "Viewport.h"
 #include "RenderResource.h"
+#include "RenderGraphDebug.h"
 #include "MeshMaterialShader.h"
 #include "MateiralShader.h"
 #include "GlobalShader.h"
@@ -253,7 +254,21 @@ namespace Renderer {
         }
         LocalVertexFactoryInstanceManager::Get().UpdateGPUResources();
         sceneRenderer->Scene->UpdateGlobalDistanceFieldIfNeeded();
-        builder.Execute();
+        if (IsRenderGraphCaptureActive())
+        {
+            std::vector<RenderGraphDebugView> debugViews;
+            debugViews.reserve(sourceViews->GetViews().size());
+            for (const auto& view : sourceViews->GetViews())
+            {
+                const auto& rect = view.Viewport;
+                debugViews.push_back({view.FrameIndex, rect.X, rect.Y, rect.Width, rect.Height});
+            }
+            builder.Execute(debugViews);
+        }
+        else
+        {
+            builder.Execute();
+        }
         poolDepthTarget->MarkUsed(false);
         poolDepthPyramidTarget->MarkUsed(false);
         for (auto gTarget : gbufferTargets) {

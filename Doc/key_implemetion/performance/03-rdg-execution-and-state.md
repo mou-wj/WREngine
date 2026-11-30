@@ -72,6 +72,20 @@ AddUploadBuffer 在构图线程将数据复制进 Builder arena，PendingBufferU
 
 图的 begin/end 是逻辑 Pass 序号，不是跨帧、跨队列的物理内存可复用证明。
 
+## 只读调试快照
+
+[RenderGraphDebug.h](../../../src/Framework/RenderCore/PublicHeader/RenderGraphDebug.h) 定义了 Frame、Graph、Pass、Resource、Access、Dependency 和 Barrier 的值类型。Frame 保存编辑器帧序号及这一捕获窗口内提交完成的各个 Graph。各 Graph 保留独立编号空间，Pass 和 Resource 的 ID 是各自数组下标。公共场景绘制入口为 Graph 附上原 SceneViewFamily 的视口矩形及每个 View 自身的帧字段。未提供 View 元数据的图仍作为独立 Graph 显示。 [Renderer 接入](../../../src/Framework/Renderer/Private/RenderModule.cpp)
+
+[RenderGraphBuilder::Execute](../../../src/Framework/RenderCore/Private/RenderGraphBuilder.cpp) 读取原子捕获标记。未激活时只经过条件判断，不分配快照，也不锁调试状态。激活时在 AnalyzeUpload 之后登记 Pass 和已声明资源，因此内部上传 Pass 同样能纳入捕获。在 AnalyzePasses 添加 begin barrier 及 LastVisitor 依赖边的原位置复制数据。显式依赖来自进入分析前的 producer 列表。RAW、WAR、WAW 是对实际成边访问对的分类，UAV 具有读写语义，可同时得到多个标记。只读排序边和首次从 Unknown 进入有效状态的 Barrier 可以没有 Hazard。
+
+Execute 完成命令录制、提交和 ApplyFinalStates 后，[DebugCapture::Finish](../../../src/Framework/RenderCore/Private/RenderGraphDebug.cpp) 按现有拓扑组次序抄录 Pass 列表和声明的访问意图。每个组内可横跨逻辑队列，顺序是 Viewer 中的逻辑序号。资源访问史按此顺序排列，分析期给分配器使用的声明序号另外保留。Barrier 直接复制交给 BarrierBatchBegin 的前后状态及范围。Process 只绑定实物资源，随后按原流程在组开始合并和提交。后端生成的原生 Barrier、实际 GPU 时间和 Queue Ownership 都超出此接口的观察范围。
+
+构图、采集与 UI 各自使用值数据。[EditorApplication::TickFrame](../../../src/Editor/Editor/Private/EditorApplication.cpp) 在各预览 Tick 和窗口 Draw 之前开始捕获，在 Draw 返回后取得完整帧。现有场景图和预览图在它们各自的调用端同步执行，Execute 内的录制任务沿用既有 CPU WaitAll。每个 Graph 都在 Execute 调用线程构造局部记录，发布时持有短时 CPU 互斥锁。Begin 与 End 用同一把锁移交帧所有权，发布方用捕获序号验证仍属当前帧。超出边界的异步图会被丢弃，采集不会等待 GPU 或额外等待渲染工作线程。异常未完成的图不会发布。窗口关闭或清空会结束并丢弃在途捕获，正常关闭保留最后一份已完成快照供重新打开时查看。
+
+RHI 对象地址只用作 Execute 内的临时映射键，离开捕获代码时只剩图内对象编号。快照不持有 Pass、逻辑资源、RHI 句柄或所有权引用，也不会延长它们的生命周期。编号相等表示同一快照中的同一个 RHI 对象。原生分配占用、不同对象间底层内存别名、跨帧池复用与显存用量均未导出。纹理逻辑字节估算按描述的每层像素数、格式字节数、数组层数和采样数求和，缓冲区使用描述中的字节数。统计会分别计入每个逻辑资源。
+
+主动捕获的开销来自复制名称、访问、边、Barrier 和每图整理，以及资源按名称排序。窗口只保留最近一帧，连续捕获时最多另有一帧正在构造。图节点布局只在相应页面绘制时进行。 [Viewer 操作](../../specification/rendergraphviewer_spec.md) · [RenderCore 架构](../../architecture/render/rendercore.md#3-渲染图核心rendergraphbuilder)
+
 ## 分配、录制和提交
 
 仅为实际使用的图内资源向 GTransientResourceAllocator 申请资源，创建视图使用相应 ViewCache。外部对象跳过物理分配。allocator 和 backend 复用条件见 [内存专题](04-memory-and-transient-resources.md)。

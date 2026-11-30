@@ -9,6 +9,7 @@
 #include "EditorTextureViewer.h"
 #include "EditorGIViewer.h"
 #include "EditorVolumeViewer.h"
+#include "RenderGraphViewer.h"
 #include "Widgets/ImFileDialogWidget.h"
 #include "AssetManager.h"
 #include "StaticMeshAsset.h"
@@ -246,6 +247,8 @@ namespace Editor
         m_ViewToolbar->SetOnOpenGIViewer([this] { m_GIViewer->Open(); });
         m_VolumeViewer = std::make_unique<EditorVolumeViewer>();
         m_ViewToolbar->SetOnOpenVolumeViewer([this] { m_VolumeViewer->Open(); });
+        m_RenderGraphViewer = std::make_unique<RenderGraphViewer>();
+        m_ViewToolbar->SetOnOpenRenderGraphViewer([this] { m_RenderGraphViewer->Open(); });
         m_ViewToolbar->SetOnOpenMeshViewer([this] {
             std::string selected;
             for (const auto& object:m_Scene->GetObjects())
@@ -290,6 +293,7 @@ namespace Editor
         m_Window->AddWidget(m_TextureViewer.get(),{});
         m_Window->AddWidget(m_GIViewer.get(), {});
         m_Window->AddWidget(m_VolumeViewer.get(), {});
+        m_Window->AddWidget(m_RenderGraphViewer.get(), {});
         m_Window->Show();
         std::cout << "[Editor] Initialized Scene / Assets / Material panels" << std::endl;
         return true;
@@ -305,6 +309,7 @@ namespace Editor
         m_TextureViewer.reset();
         m_GIViewer.reset();
         m_VolumeViewer.reset();
+        m_RenderGraphViewer.reset();
         m_ProjectDialog.reset(); m_MenuWidget.reset(); m_NodePanel.reset();
         m_LeftSplitter.reset();
         m_RightSplitter.reset();
@@ -389,10 +394,12 @@ namespace Editor
             // Resize before this frame records viewport texture references.
             m_Window->UpdateLayout();
         }
+        m_RenderGraphViewer->BeginFrame();
         m_MeshViewer->Tick();
         m_VirtualGeometryViewer->Tick();
         m_TextureViewer->Tick();
         m_Window->Draw();
+        m_RenderGraphViewer->EndFrame();
         const auto& io = ImGui::GetIO();
         if (!m_Window->HasMouseCapture() &&
             (io.WantCaptureMouse || !m_ViewportWidget->HitTest(io.MousePos.x,io.MousePos.y)))

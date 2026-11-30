@@ -4,11 +4,13 @@
 #include "RenderGraphPass.h"
 #include "RenderResource.h"
 #include <list>
+#include <span>
 #include <vector>
 #include <unordered_map>
 
 namespace RenderCore {
 
+struct RenderGraphDebugView;
 
 
 /**
@@ -193,8 +195,10 @@ public:
 
     // Execution
     void Execute(); // Executes all added passes
+    void Execute(std::span<const RenderGraphDebugView> debugViews);
 protected:
-    void AnalyzePasses(); // Analyzes passes and groups them for execution
+    struct DebugCapture;
+    void AnalyzePasses(DebugCapture* capture = nullptr); // Analyzes passes and groups them for execution
     void AllocateResources();
     void SetupPassInternal(
         RenderGraphPass* pass,

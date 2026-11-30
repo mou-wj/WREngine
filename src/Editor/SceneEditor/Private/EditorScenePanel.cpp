@@ -70,6 +70,10 @@ namespace Editor
     {
         m_OnOpenVolumeViewer = std::move(callback);
     }
+    void EditorViewToolbar::SetOnOpenRenderGraphViewer(std::function<void()> callback)
+    {
+        m_OnOpenRenderGraphViewer = std::move(callback);
+    }
     void EditorViewToolbar::Draw()
     {
         const auto& geometry = GetGeometry();
@@ -143,6 +147,13 @@ namespace Editor
                     if (ImGui::Button("Volume\nviewer", {86, 44}))
                     {
                         m_OnOpenVolumeViewer();
+                    }
+                    ImGui::EndDisabled();
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(!m_OnOpenRenderGraphViewer);
+                    if (ImGui::Button("Render graph\nviewer", {108, 44}))
+                    {
+                        m_OnOpenRenderGraphViewer();
                     }
                     ImGui::EndDisabled();
                     ImGui::EndGroup();

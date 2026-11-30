@@ -3,6 +3,7 @@
 #endif // !NOMINMAX
 
 #include "RenderGraphBuilder.h"
+#include "RenderGraphDebugCapture.h"
 #include "RHIApi.h"
 #include "RenderGraphResource.h"
 #include "TaskPool.h"
@@ -13,7 +14,6 @@
 using namespace RHI;
 
 namespace RenderCore {
-
 
     RenderGraphBuilder::RenderGraphBuilder() : m_TransientAllocator(&GTransientResourceAllocator)
     {
@@ -314,15 +314,31 @@ namespace RenderCore {
 
     void RenderGraphBuilder::Execute()
     {
+        Execute({});
+    }
+
+    void RenderGraphBuilder::Execute(std::span<const RenderGraphDebugView> debugViews)
+    {
+        const uint64_t captureTicket = GetRenderGraphCaptureTicket();
         AnalyzeUpload();
-        AnalyzePasses();
+        std::optional<DebugCapture> capture;
+        if (captureTicket && GRHIApi)
+        {
+            capture.emplace(*this, debugViews);
+        }
+        AnalyzePasses(capture ? &*capture : nullptr);
         AllocateResources();
         ExecutaPasses();
         ApplyFinalStates();
+        if (capture)
+        {
+            capture->Finish(*this);
+            PublishRenderGraphDebugGraph(captureTicket, std::move(capture->Graph));
+        }
         m_TransientAllocator->GarbageCollect();
     }
 
-    void RenderGraphBuilder::AnalyzePasses()
+    void RenderGraphBuilder::AnalyzePasses(DebugCapture* capture)
     {
         // =========================================
             // 清理旧数据
@@ -461,13 +477,20 @@ namespace RenderCore {
                     static_cast<RHI::RHISubresourceRange>(transition) = intent.SubresourceRange;
 
                     pass->_beginBarrier.AddTransition(intent.Texture, transition);
-
-
+                    if (capture)
+                    {
+                        capture->AddBarrier(pass, intent.Texture, transition, intent.SubresourceRange);
+                    }
                 }
                 if (state.LastVisitor && state.LastVisitor != pass)
                 {
                     state.LastVisitor->_passConsumers.push_back(pass);
                     pass->_passProducers.push_back(state.LastVisitor);
+                    if (capture)
+                    {
+                        capture->AddDependency(state.LastVisitor, pass, intent.Texture, intent.SubresourceRange,
+                            state.LastAccess, intent.RequiredAccess);
+                    }
                 }
 
                 state.LastVisitor = pass;
@@ -514,11 +537,19 @@ namespace RenderCore {
                     transition.AccessAfter = intent.RequiredAccess;
 
                     pass->_beginBarrier.AddTransition(intent.Buffer, transition);
+                    if (capture)
+                    {
+                        capture->AddBarrier(pass, intent.Buffer, transition, {});
+                    }
                 }
                 if (state.LastVisitor && state.LastVisitor != pass)
                 {
                     state.LastVisitor->_passConsumers.push_back(pass);
                     pass->_passProducers.push_back(state.LastVisitor);
+                    if (capture)
+                    {
+                        capture->AddDependency(state.LastVisitor, pass, intent.Buffer, {}, state.LastAccess, intent.RequiredAccess);
+                    }
                 }
 
                 state.LastVisitor = pass;
