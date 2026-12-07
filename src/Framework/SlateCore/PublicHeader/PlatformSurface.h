@@ -15,11 +15,7 @@ namespace SlateCore
     class SLATECORE_API PlatformSurface
     {
     public:
-        PlatformSurface(
-            int width,
-            int height,
-            std::string title,
-            PlatformSurfaceOwner* owner);
+        PlatformSurface(int width, int height, std::string title, PlatformSurfaceOwner* owner);
 
         virtual ~PlatformSurface() = default;
 

@@ -36,20 +36,12 @@ namespace SlateCore
 
         virtual void Draw() = 0;
 
-        virtual void Resize(
-            float width,
-            float height)
+        virtual void Resize(float width, float height)
         {
-            SetGeometry(
-                _geometry.X,
-                _geometry.Y,
-                width,
-                height);
+            SetGeometry(_geometry.X, _geometry.Y, width, height);
         }
 
-        virtual bool HitTest(
-            float x,
-            float y) const
+        virtual bool HitTest(float x, float y) const
         {
             if (_visibility !=
                 EVisibility::Visible)
@@ -57,8 +49,7 @@ namespace SlateCore
                 return false;
             }
 
-            const auto& g =
-                _geometry;
+            const auto& g = _geometry;
 
             return
                 x >= g.X &&
@@ -68,11 +59,7 @@ namespace SlateCore
         }
 
     public:
-        void SetGeometry(
-            float x,
-            float y,
-            float width,
-            float height)
+        void SetGeometry(float x, float y, float width, float height)
         {
             bool posChanged = false;
             if (x != _geometry.X || y != _geometry.Y) {
@@ -103,13 +90,11 @@ namespace SlateCore
             return _geometry;
         }
 
-        void SetVisibility(
-            EVisibility visibility)
+        void SetVisibility(EVisibility visibility)
         {
             if (_visibility == visibility)
                 return;
-            _visibility =
-                visibility;
+            _visibility = visibility;
             OnVisibilityChanged();
         }
 
@@ -122,8 +107,7 @@ namespace SlateCore
     protected:
         WidgetGeometry _geometry;
 
-        EVisibility _visibility =
-            EVisibility::Visible;
+        EVisibility _visibility = EVisibility::Visible;
         virtual void OnVisibilityChanged()
         {
         }

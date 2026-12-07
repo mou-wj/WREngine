@@ -11,11 +11,7 @@ namespace SlateCore
     class SLATECORE_API Win32Surface : public PlatformSurface
     {
     public:
-        Win32Surface(
-            int width,
-            int height,
-            const std::string& title,
-            PlatformSurfaceOwner* owner);
+        Win32Surface(int width, int height, const std::string& title, PlatformSurfaceOwner* owner);
 
         ~Win32Surface() override = default;
 
@@ -36,25 +32,13 @@ namespace SlateCore
         Core::Int2 GetFramebufferSize() const override;
 
     private:
-        static LRESULT CALLBACK WndProcSetup(
-            HWND hwnd,
-            UINT msg,
-            WPARAM wParam,
-            LPARAM lParam);
+        static LRESULT CALLBACK WndProcSetup(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-        LRESULT WndProc(
-            HWND hwnd,
-            UINT msg,
-            WPARAM wParam,
-            LPARAM lParam);
+        LRESULT WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
-        bool RouteInputMessage(
-            UINT msg,
-            WPARAM wParam,
-            LPARAM lParam);
+        bool RouteInputMessage(UINT msg, WPARAM wParam, LPARAM lParam);
 
-        EKey TranslateKey(
-            WPARAM key) const;
+        EKey TranslateKey(WPARAM key) const;
 
     private:
         HWND m_HWnd = nullptr;

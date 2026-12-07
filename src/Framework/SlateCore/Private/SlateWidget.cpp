@@ -40,9 +40,7 @@ namespace SlateCore
         }
     }
 
-    bool SlateWidget::OnResize(
-        uint32_t width,
-        uint32_t height)
+    bool SlateWidget::OnResize(uint32_t width, uint32_t height)
     {
 
 
@@ -74,8 +72,7 @@ namespace SlateCore
         return m_ViewportChild->OnFocusLost();
     }
 
-    bool SlateWidget::OnMouseMove(
-        const MouseMoveEvent& event)
+    bool SlateWidget::OnMouseMove(const MouseMoveEvent& event)
     {
         if (!m_ViewportChild)
         {
@@ -85,8 +82,7 @@ namespace SlateCore
         return m_ViewportChild->OnMouseMove(event);
     }
 
-    bool SlateWidget::OnMouseButton(
-        const MouseButtonEvent& event)
+    bool SlateWidget::OnMouseButton(const MouseButtonEvent& event)
     {
         if (!m_ViewportChild)
         {
@@ -96,8 +92,7 @@ namespace SlateCore
         return m_ViewportChild->OnMouseButton(event);
     }
 
-    bool SlateWidget::OnMouseWheel(
-        const MouseWheelEvent& event)
+    bool SlateWidget::OnMouseWheel(const MouseWheelEvent& event)
     {
         if (!m_ViewportChild)
         {
@@ -107,8 +102,7 @@ namespace SlateCore
         return m_ViewportChild->OnMouseWheel(event);
     }
 
-    bool SlateWidget::OnKeyDown(
-        const KeyEvent& event)
+    bool SlateWidget::OnKeyDown(const KeyEvent& event)
     {
         if (!m_ViewportChild)
         {
@@ -118,8 +112,7 @@ namespace SlateCore
         return m_ViewportChild->OnKeyDown(event);
     }
 
-    bool SlateWidget::OnKeyUp(
-        const KeyEvent& event)
+    bool SlateWidget::OnKeyUp(const KeyEvent& event)
     {
         if (!m_ViewportChild)
         {

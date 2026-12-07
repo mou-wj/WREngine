@@ -3,11 +3,7 @@
 
 namespace SlateCore
 {
-    PlatformSurface::PlatformSurface(
-        int width,
-        int height,
-        std::string title,
-        PlatformSurfaceOwner* owner)
+    PlatformSurface::PlatformSurface(int width, int height, std::string title, PlatformSurfaceOwner* owner)
         : _width(width)
         , _height(height)
         , _title(std::move(title))
@@ -15,9 +11,7 @@ namespace SlateCore
     {
     }
 
-    void PlatformSurfaceOwner::SetPosition(
-        int x,
-        int y)
+    void PlatformSurfaceOwner::SetPosition(int x, int y)
     {
         auto* surface = GetOwnedSurface();
         if (!surface)
@@ -28,9 +22,7 @@ namespace SlateCore
         surface->SetPosition(x, y);
     }
 
-    void PlatformSurfaceOwner::SetSize(
-        int width,
-        int height)
+    void PlatformSurfaceOwner::SetSize(int width, int height)
     {
         auto* surface = GetOwnedSurface();
         if (!surface)
@@ -59,9 +51,7 @@ namespace SlateCore
         }
     }
 
-    bool PlatformSurfaceOwner::OnResize(
-        uint32_t,
-        uint32_t)
+    bool PlatformSurfaceOwner::OnResize(uint32_t, uint32_t)
     {
         return false;
     }
@@ -76,32 +66,27 @@ namespace SlateCore
         return false;
     }
 
-    bool PlatformSurfaceOwner::OnMouseMove(
-        const MouseMoveEvent&)
+    bool PlatformSurfaceOwner::OnMouseMove(const MouseMoveEvent&)
     {
         return false;
     }
 
-    bool PlatformSurfaceOwner::OnMouseButton(
-        const MouseButtonEvent&)
+    bool PlatformSurfaceOwner::OnMouseButton(const MouseButtonEvent&)
     {
         return false;
     }
 
-    bool PlatformSurfaceOwner::OnMouseWheel(
-        const MouseWheelEvent&)
+    bool PlatformSurfaceOwner::OnMouseWheel(const MouseWheelEvent&)
     {
         return false;
     }
 
-    bool PlatformSurfaceOwner::OnKeyDown(
-        const KeyEvent&)
+    bool PlatformSurfaceOwner::OnKeyDown(const KeyEvent&)
     {
         return false;
     }
 
-    bool PlatformSurfaceOwner::OnKeyUp(
-        const KeyEvent&)
+    bool PlatformSurfaceOwner::OnKeyUp(const KeyEvent&)
     {
         return false;
     }

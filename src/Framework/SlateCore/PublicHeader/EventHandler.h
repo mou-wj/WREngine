@@ -122,20 +122,15 @@ namespace SlateCore
         virtual ~EventHandler();
 
     public:
-        virtual bool OnMouseMove(
-            const MouseMoveEvent& event);
+        virtual bool OnMouseMove(const MouseMoveEvent& event);
 
-        virtual bool OnMouseButton(
-            const MouseButtonEvent& event);
+        virtual bool OnMouseButton(const MouseButtonEvent& event);
 
-        virtual bool OnMouseWheel(
-            const MouseWheelEvent& event);
+        virtual bool OnMouseWheel(const MouseWheelEvent& event);
 
-        virtual bool OnKeyDown(
-            const KeyEvent& event);
+        virtual bool OnKeyDown(const KeyEvent& event);
 
-        virtual bool OnKeyUp(
-            const KeyEvent& event);
+        virtual bool OnKeyUp(const KeyEvent& event);
 
         // UTF-16 code units from the platform; default handlers ignore text.
         virtual bool OnTextInput(uint16_t character) { return false; }
@@ -145,8 +140,6 @@ namespace SlateCore
 
         virtual bool OnFocusLost();
 
-        virtual bool OnResize(
-            uint32_t width,
-            uint32_t height);
+        virtual bool OnResize(uint32_t width, uint32_t height);
     };
 }

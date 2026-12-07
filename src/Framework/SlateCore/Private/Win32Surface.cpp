@@ -8,11 +8,7 @@
 
 namespace SlateCore
 {
-    Win32Surface::Win32Surface(
-        int width,
-        int height,
-        const std::string& title,
-        PlatformSurfaceOwner* owner)
+    Win32Surface::Win32Surface(int width, int height, const std::string& title, PlatformSurfaceOwner* owner)
         : PlatformSurface(width, height, title, owner)
     {
     }
@@ -154,14 +150,7 @@ namespace SlateCore
             return;
         }
 
-        ::SetWindowPos(
-            m_HWnd,
-            nullptr,
-            x,
-            y,
-            0,
-            0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ::SetWindowPos(m_HWnd, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     void Win32Surface::SetSize(int width, int height)
@@ -174,14 +163,7 @@ namespace SlateCore
             return;
         }
 
-        ::SetWindowPos(
-            m_HWnd,
-            nullptr,
-            0,
-            0,
-            width,
-            height,
-            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        ::SetWindowPos(m_HWnd, nullptr, 0, 0, width, height, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     void* Win32Surface::GetNativeHandle() const
@@ -207,8 +189,7 @@ namespace SlateCore
         if (user32)
         {
             using GetDpiForWindowFunc = UINT(WINAPI*)(HWND);
-            auto pGetDpiForWindow = reinterpret_cast<GetDpiForWindowFunc>(
-                GetProcAddress(user32, "GetDpiForWindow"));
+            auto pGetDpiForWindow = reinterpret_cast<GetDpiForWindowFunc>(GetProcAddress(user32, "GetDpiForWindow"));
             if (pGetDpiForWindow)
             {
                 dpiX = pGetDpiForWindow(hwnd);
@@ -221,11 +202,7 @@ namespace SlateCore
         return { fbWidth, fbHeight };
     }
 
-    LRESULT CALLBACK Win32Surface::WndProcSetup(
-        HWND hwnd,
-        UINT msg,
-        WPARAM wParam,
-        LPARAM lParam)
+    LRESULT CALLBACK Win32Surface::WndProcSetup(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     {
         Win32Surface* surface = nullptr;
 
@@ -248,11 +225,7 @@ namespace SlateCore
         return ::DefWindowProcW(hwnd, msg, wParam, lParam);
     }
 
-    LRESULT Win32Surface::WndProc(
-        HWND hwnd,
-        UINT msg,
-        WPARAM wParam,
-        LPARAM lParam)
+    LRESULT Win32Surface::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     {
         switch (msg)
         {
@@ -373,10 +346,7 @@ namespace SlateCore
         }
     }
 
-    bool Win32Surface::RouteInputMessage(
-        UINT msg,
-        WPARAM wParam,
-        LPARAM lParam)
+    bool Win32Surface::RouteInputMessage(UINT msg, WPARAM wParam, LPARAM lParam)
     {
         if (!_owner)
         {

@@ -4,32 +4,27 @@ namespace SlateCore
 {
     EventHandler::~EventHandler() = default;
 
-    bool EventHandler::OnMouseMove(
-        const MouseMoveEvent&)
+    bool EventHandler::OnMouseMove(const MouseMoveEvent&)
     {
         return false;
     }
 
-    bool EventHandler::OnMouseButton(
-        const MouseButtonEvent&)
+    bool EventHandler::OnMouseButton(const MouseButtonEvent&)
     {
         return false;
     }
 
-    bool EventHandler::OnMouseWheel(
-        const MouseWheelEvent&)
+    bool EventHandler::OnMouseWheel(const MouseWheelEvent&)
     {
         return false;
     }
 
-    bool EventHandler::OnKeyDown(
-        const KeyEvent&)
+    bool EventHandler::OnKeyDown(const KeyEvent&)
     {
         return false;
     }
 
-    bool EventHandler::OnKeyUp(
-        const KeyEvent&)
+    bool EventHandler::OnKeyUp(const KeyEvent&)
     {
         return false;
     }
@@ -44,9 +39,7 @@ namespace SlateCore
         return false;
     }
 
-    bool EventHandler::OnResize(
-        uint32_t,
-        uint32_t)
+    bool EventHandler::OnResize(uint32_t, uint32_t)
     {
         return false;
     }

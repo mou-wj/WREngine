@@ -7,10 +7,7 @@
 
 namespace SlateCore {
 
-    Window::Window(
-        int width,
-        int height,
-        const std::string& title)
+    Window::Window(int width, int height, const std::string& title)
         : _width(width)
         , _height(height)
         , _title(title)
@@ -30,11 +27,7 @@ namespace SlateCore {
         }
 
 #ifdef _WIN32
-        _surface = std::make_unique<Win32Surface>(
-            _width,
-            _height,
-            _title,
-            this);
+        _surface = std::make_unique<Win32Surface>(_width, _height, _title, this);
         return _surface->Initialize();
 #else
         return false;
