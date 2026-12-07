@@ -141,8 +141,7 @@ public:
 
     virtual ~RHIRayTracingGeometry() = default;
 
-    virtual void SetGeometryDesc(
-        const RHIRayTracingGeometryDesc& desc) = 0;
+    virtual void SetGeometryDesc(const RHIRayTracingGeometryDesc& desc) = 0;
 
     const RHIRayTracingGeometryDesc& GetGeometryDesc() const
     {
@@ -180,8 +179,7 @@ public:
 
     virtual ~RHIRayTracingInstance() = default;
 
-    virtual void SetInstancesDesc(
-        const RHIRayTracingInstancesDesc& instances) = 0;
+    virtual void SetInstancesDesc(const RHIRayTracingInstancesDesc& instances) = 0;
 
     const RHIRayTracingInstancesDesc& GetInstancesDesc() const
     {
@@ -701,8 +699,7 @@ struct RHIBoundRenderTargets
        att.ArraySlice = 0;
        att.Actions = colorActions;
        // Clear binding
-       att.ClearBinding.Binding =
-           RHIClearValueBinding::ClearValueBinding::Color;
+       att.ClearBinding.Binding = RHIClearValueBinding::ClearValueBinding::Color;
 
         
 
@@ -716,8 +713,7 @@ struct RHIBoundRenderTargets
         DepthStencil.MipIndex = 0;
         DepthStencil.ArraySlice = 0;
         DepthStencil.Actions = depthActions;
-        DepthStencil.ClearBinding.Binding =
-            RHIClearValueBinding::ClearValueBinding::DepthStencil;
+        DepthStencil.ClearBinding.Binding = RHIClearValueBinding::ClearValueBinding::DepthStencil;
 
         DepthStencil.ClearBinding.Depth = 1.0f;
         DepthStencil.ClearBinding.Stencil = 0;

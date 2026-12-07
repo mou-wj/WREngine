@@ -812,10 +812,7 @@ enum class ERHIShaderFrequency
 
         RHISubresourceRange() = default;
 
-        RHISubresourceRange(
-            uint32_t inMipIndex,
-            uint32_t inArraySlice,
-            uint32_t inPlaneSlice)
+        RHISubresourceRange(uint32_t inMipIndex, uint32_t inArraySlice, uint32_t inPlaneSlice)
             : MipIndex(inMipIndex)
             , ArraySlice(inArraySlice)
             , PlaneSlice(inPlaneSlice)
