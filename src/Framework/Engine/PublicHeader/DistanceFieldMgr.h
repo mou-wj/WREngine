@@ -56,8 +56,7 @@ namespace Engine
         void Release();
 
 
-        void BuildMeshDistanceField(
-            StaticMeshRenderData& mesh);
+        void BuildMeshDistanceField(StaticMeshRenderData& mesh);
         void ReleaseMeshDistanceField(StaticMeshRenderData& mesh);
 
 		const DistanceFieldAtlas& GetAtlas() { return m_Atlas; }
@@ -69,22 +68,15 @@ namespace Engine
 
 
 
-        bool BuildTriangles(
-            const LODResource& lod,
-            std::vector<DistanceFieldTriangle>& outTriangles);
+        bool BuildTriangles(const LODResource& lod, std::vector<DistanceFieldTriangle>& outTriangles);
 
 
 
-        bool GenerateDistanceCPU(
-            DistanceFieldData& data,
-            const DistanceFieldBVH& bvh);
+        bool GenerateDistanceCPU(DistanceFieldData& data, const DistanceFieldBVH& bvh);
 
 
 
-        void GenerateDistanceSlice(
-            DistanceFieldData& data,
-            uint32_t z,
-            const DistanceFieldBVH& bvh);
+        void GenerateDistanceSlice(DistanceFieldData& data, uint32_t z, const DistanceFieldBVH& bvh);
 
         RenderCore::RenderTextureSP BuildSurfaceMaskTexture(const Core::BoxSphereBounds& bounds, const LODResource& lod);
 

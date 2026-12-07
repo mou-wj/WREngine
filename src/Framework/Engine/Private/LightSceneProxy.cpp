@@ -5,8 +5,7 @@ namespace Engine
 {
 
     LightSceneProxy::
-        LightSceneProxy(
-            const LightComponent* component) : _component(component)
+        LightSceneProxy(const LightComponent* component) : _component(component)
     {
         
     }
@@ -17,16 +16,12 @@ namespace Engine
         if (_position != _component->GetWorldLocation()) {
             bUpdateCastShadow = true;
         }
-        _position =
-            _component->GetWorldLocation();
-        _color =
-            _component->GetColor();
+        _position = _component->GetWorldLocation();
+        _color = _component->GetColor();
 
-        _intensity =
-            _component->GetIntensity();
+        _intensity = _component->GetIntensity();
 
-        _bCastShadow =
-            _component->IsCastShadow();
+        _bCastShadow = _component->IsCastShadow();
     }
 
     const Core::Float3&
@@ -56,9 +51,7 @@ namespace Engine
         return _bCastShadow;
     }
     DirectionalLightSceneProxy::
-        DirectionalLightSceneProxy(
-            const DirectionalLightComponent*
-            component)
+        DirectionalLightSceneProxy(const DirectionalLightComponent* component)
         :
         LightSceneProxy(component)
     {
@@ -93,14 +86,11 @@ namespace Engine
     }
 
     LocalLightSceneProxy::
-        LocalLightSceneProxy(
-            const LocalLightComponent*
-            component)
+        LocalLightSceneProxy(const LocalLightComponent* component)
         :
         LightSceneProxy(component)
     {
-        _attenuationRadius =
-            component->GetAttenuationRadius();
+        _attenuationRadius = component->GetAttenuationRadius();
     }
 
     void LocalLightSceneProxy::
@@ -127,12 +117,9 @@ namespace Engine
     }
 
     PointLightSceneProxy::
-        PointLightSceneProxy(
-            const PointLightComponent*
-            component)
+        PointLightSceneProxy(const PointLightComponent* component)
         :
-        LocalLightSceneProxy(
-            component)
+        LocalLightSceneProxy(component)
     {
         UpdateFromComponent();
     }
@@ -145,12 +132,9 @@ namespace Engine
     }
 
     SpotLightSceneProxy::
-        SpotLightSceneProxy(
-            const SpotLightComponent*
-            component)
+        SpotLightSceneProxy(const SpotLightComponent* component)
         :
-        LocalLightSceneProxy(
-            component)
+        LocalLightSceneProxy(component)
     {
 
         _innerConeAngle =
@@ -178,11 +162,9 @@ namespace Engine
             const SpotLightComponent*>(
                 _component);
 
-        _innerConeAngle =
-            spot->GetInnerConeAngle();
+        _innerConeAngle = spot->GetInnerConeAngle();
 
-        _outerConeAngle =
-            spot->GetOuterConeAngle();
+        _outerConeAngle = spot->GetOuterConeAngle();
         _direction = spot->GetDirection();
     }
 
@@ -213,9 +195,7 @@ namespace Engine
     }
 
     SkyLightSceneProxy::
-        SkyLightSceneProxy(
-            const SkyLightComponent*
-            component)
+        SkyLightSceneProxy(const SkyLightComponent* component)
         :
         LightSceneProxy(component)
     {

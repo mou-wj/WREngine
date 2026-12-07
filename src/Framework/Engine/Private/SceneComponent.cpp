@@ -59,17 +59,14 @@ namespace Engine
         }
     }
 
-    void SceneComponent::AttachTo(
-        SceneComponent* parent,
-        bool keepWorldTransform)
+    void SceneComponent::AttachTo(SceneComponent* parent, bool keepWorldTransform)
     {
         if (_parent == parent)
         {
             return;
         }
 
-        Core::Mat4 worldTransform =
-            GetComponentTransform();
+        Core::Mat4 worldTransform = GetComponentTransform();
 
         Detach(false);
 
@@ -82,69 +79,47 @@ namespace Engine
 
         if (keepWorldTransform)
         {
-            Core::Mat4 localTransform =
-                worldTransform;
+            Core::Mat4 localTransform = worldTransform;
 
             if (_parent)
             {
                 localTransform =
-                    Core::Inverse(
-                        _parent->GetComponentTransform())
+                    Core::Inverse(_parent->GetComponentTransform())
                     * worldTransform;
             }
 
-            _localLocation =
-                Core::GetTranslation(
-                    localTransform);
+            _localLocation = Core::GetTranslation(localTransform);
 
-            _localRotation =
-                Core::GetEulerRotation(
-                    localTransform);
+            _localRotation = Core::GetEulerRotation(localTransform);
 
-            _localScale =
-                Core::GetScale(
-                    localTransform);
+            _localScale = Core::GetScale(localTransform);
         }
 
         MarkTransformDirty();
     }
 
-    void SceneComponent::Detach(
-        bool keepWorldTransform)
+    void SceneComponent::Detach(bool keepWorldTransform)
     {
         if (!_parent)
         {
             return;
         }
 
-        Core::Mat4 worldTransform =
-            GetComponentTransform();
+        Core::Mat4 worldTransform = GetComponentTransform();
 
-        auto& siblings =
-            _parent->_children;
+        auto& siblings = _parent->_children;
 
-        siblings.erase(
-            std::remove(
-                siblings.begin(),
-                siblings.end(),
-                this),
-            siblings.end());
+        siblings.erase(std::remove(siblings.begin(), siblings.end(), this), siblings.end());
 
         _parent = nullptr;
 
         if (keepWorldTransform)
         {
-            _localLocation =
-                Core::GetTranslation(
-                    worldTransform);
+            _localLocation = Core::GetTranslation(worldTransform);
 
-            _localRotation =
-                Core::GetEulerRotation(
-                    worldTransform);
+            _localRotation = Core::GetEulerRotation(worldTransform);
 
-            _localScale =
-                Core::GetScale(
-                    worldTransform);
+            _localScale = Core::GetScale(worldTransform);
         }
 
         MarkTransformDirty();
@@ -182,29 +157,25 @@ namespace Engine
         return nullptr;
     }
 
-    void SceneComponent::SetLocalLocation(
-        const Core::Float3& location)
+    void SceneComponent::SetLocalLocation(const Core::Float3& location)
     {
         _localLocation = location;
         MarkTransformDirty();
     }
 
-    void SceneComponent::SetLocalRotation(
-        const Core::Float3& rotation)
+    void SceneComponent::SetLocalRotation(const Core::Float3& rotation)
     {
         _localRotation = rotation;
         MarkTransformDirty();
     }
 
-    void SceneComponent::SetLocalScale(
-        const Core::Float3& scale)
+    void SceneComponent::SetLocalScale(const Core::Float3& scale)
     {
         _localScale = scale;
         MarkTransformDirty();
     }
 
-    void SceneComponent::SetWorldLocation(
-        const Core::Float3& location)
+    void SceneComponent::SetWorldLocation(const Core::Float3& location)
     {
         if (!_parent)
         {
@@ -212,28 +183,21 @@ namespace Engine
         }
         else
         {
-            Core::Mat4 parentInverse =
-                Core::Inverse(
-                    _parent->GetComponentTransform());
+            Core::Mat4 parentInverse = Core::Inverse(_parent->GetComponentTransform());
 
-            _localLocation =
-                Core::TransformPoint(
-                    parentInverse,
-                    location);
+            _localLocation = Core::TransformPoint(parentInverse, location);
         }
 
         MarkTransformDirty();
     }
 
-    void SceneComponent::SetWorldRotation(
-        const Core::Float3& rotation)
+    void SceneComponent::SetWorldRotation(const Core::Float3& rotation)
     {
         _localRotation = rotation;
         MarkTransformDirty();
     }
 
-    void SceneComponent::SetWorldScale(
-        const Core::Float3& scale)
+    void SceneComponent::SetWorldScale(const Core::Float3& scale)
     {
         _localScale = scale;
         MarkTransformDirty();
@@ -262,8 +226,7 @@ namespace Engine
     {
         UpdateTransformIfDirty();
 
-        return Core::GetTranslation(
-            _worldTransform);
+        return Core::GetTranslation(_worldTransform);
     }
 
     Core::Float3
@@ -271,8 +234,7 @@ namespace Engine
     {
         UpdateTransformIfDirty();
 
-        return Core::GetEulerRotation(
-            _worldTransform);
+        return Core::GetEulerRotation(_worldTransform);
     }
 
     Core::Float3
@@ -280,8 +242,7 @@ namespace Engine
     {
         UpdateTransformIfDirty();
 
-        return Core::GetScale(
-            _worldTransform);
+        return Core::GetScale(_worldTransform);
     }
 
     const Core::Mat4&
@@ -297,13 +258,7 @@ namespace Engine
     {
         UpdateTransformIfDirty();
 
-        return Core::Normalize(
-            Core::TransformVector(
-                _worldTransform,
-                Core::Float3(
-                    1.0f,
-                    0.0f,
-                    0.0f)));
+        return Core::Normalize(Core::TransformVector(_worldTransform, Core::Float3(1.0f, 0.0f, 0.0f)));
     }
 
     Core::Float3
@@ -311,13 +266,7 @@ namespace Engine
     {
         UpdateTransformIfDirty();
 
-        return Core::Normalize(
-            Core::TransformVector(
-                _worldTransform,
-                Core::Float3(
-                    0.0f,
-                    1.0f,
-                    0.0f)));
+        return Core::Normalize(Core::TransformVector(_worldTransform, Core::Float3(0.0f, 1.0f, 0.0f)));
     }
 
     Core::Float3
@@ -325,13 +274,7 @@ namespace Engine
     {
         UpdateTransformIfDirty();
 
-        return Core::Normalize(
-            Core::TransformVector(
-                _worldTransform,
-                Core::Float3(
-                    0.0f,
-                    0.0f,
-                    1.0f)));
+        return Core::Normalize(Core::TransformVector(_worldTransform, Core::Float3(0.0f, 0.0f, 1.0f)));
     }
 
     void SceneComponent::MarkRenderStateDirty()
@@ -372,11 +315,7 @@ namespace Engine
 
     void SceneComponent::UpdateWorldTransform() const
     {
-        Core::Mat4 localTransform =
-            Core::MakeTransformMatrix(
-                _localLocation,
-                _localRotation,
-                _localScale);
+        Core::Mat4 localTransform = Core::MakeTransformMatrix(_localLocation, _localRotation, _localScale);
 
         if (_parent)
         {
@@ -386,11 +325,9 @@ namespace Engine
         }
         else
         {
-            _worldTransform =
-                localTransform;
+            _worldTransform = localTransform;
         }
 
-        _bTransformDirty =
-            false;
+        _bTransformDirty = false;
     }
 }

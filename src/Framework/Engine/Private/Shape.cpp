@@ -50,10 +50,7 @@ static void ComputeBoundsFromPositions(Core::BoxSphereBounds& outBounds, const s
 
     const size_t vertexCount = positions.size() / 3;
     for (size_t index = 0; index < vertexCount; ++index) {
-        Core::Float3 position(
-            positions[index * 3 + 0],
-            positions[index * 3 + 1],
-            positions[index * 3 + 2]);
+        Core::Float3 position(positions[index * 3 + 0], positions[index * 3 + 1], positions[index * 3 + 2]);
         bounds.ExpandBy(position);
     }
 

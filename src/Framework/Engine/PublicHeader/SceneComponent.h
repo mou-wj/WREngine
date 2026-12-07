@@ -22,12 +22,9 @@ namespace Engine
         // Append typed property descriptions. Derived components extend or filter
         // these descriptions; UI implementations select controls from metadata.
         virtual void DescribeProperties(std::vector<ComponentProperty>& properties);
-        void AttachTo(
-            SceneComponent* parent,
-            bool keepWorldTransform = false);
+        void AttachTo(SceneComponent* parent, bool keepWorldTransform = false);
 
-        void Detach(
-            bool keepWorldTransform = false);
+        void Detach(bool keepWorldTransform = false);
 
         SceneComponent* GetAttachParent() const;
 
@@ -36,23 +33,17 @@ namespace Engine
 
         void SetSceneOwner(SceneInterface* owner);
         SceneInterface* GetSceneOwner() const;
-        void SetLocalLocation(
-            const Core::Float3& location);
+        void SetLocalLocation(const Core::Float3& location);
 
-        void SetLocalRotation(
-            const Core::Float3& rotation);
+        void SetLocalRotation(const Core::Float3& rotation);
 
-        void SetLocalScale(
-            const Core::Float3& scale);
+        void SetLocalScale(const Core::Float3& scale);
 
-        void SetWorldLocation(
-            const Core::Float3& location);
+        void SetWorldLocation(const Core::Float3& location);
 
-        void SetWorldRotation(
-            const Core::Float3& rotation);
+        void SetWorldRotation(const Core::Float3& rotation);
 
-        void SetWorldScale(
-            const Core::Float3& scale);
+        void SetWorldScale(const Core::Float3& scale);
 
         SceneInterface* OwnerScene;         // scene this component is registered with
     public:
@@ -91,24 +82,18 @@ namespace Engine
 
     protected:
         bool _bVisible = true;
-        Core::Float3 _localLocation =
-            Core::Float3(0.0f, 0.0f, 0.0f);
+        Core::Float3 _localLocation = Core::Float3(0.0f, 0.0f, 0.0f);
 
-        Core::Float3 _localRotation =
-            Core::Float3(0.0f, 0.0f, 0.0f);
+        Core::Float3 _localRotation = Core::Float3(0.0f, 0.0f, 0.0f);
 
-        Core::Float3 _localScale =
-            Core::Float3(1.0f, 1.0f, 1.0f);
+        Core::Float3 _localScale = Core::Float3(1.0f, 1.0f, 1.0f);
 
-        mutable Core::Mat4 _worldTransform =
-            Core::Mat4::Identity();
+        mutable Core::Mat4 _worldTransform = Core::Mat4::Identity();
 
-        mutable bool _bTransformDirty =
-            true;
+        mutable bool _bTransformDirty = true;
 
     protected:
-        SceneComponent* _parent =
-            nullptr;
+        SceneComponent* _parent = nullptr;
 
         std::vector<SceneComponent*>
             _children;

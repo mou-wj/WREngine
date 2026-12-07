@@ -90,8 +90,7 @@ namespace Engine
         const Core::BoxSphereBounds& GetBounds() const override;
 
     private:
-        Core::BoxSphereBounds CalcBounds(
-            const Core::Mat4& localToWorld) override;
+        Core::BoxSphereBounds CalcBounds(const Core::Mat4& localToWorld) override;
         // CPU-side mesh asset reference
         std::shared_ptr<StaticMeshAsset> m_MeshAsset;
         StaticMesh* m_Mesh = nullptr;

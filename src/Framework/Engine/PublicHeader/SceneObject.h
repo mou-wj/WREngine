@@ -40,9 +40,7 @@ namespace Engine
     template<typename T>
     T* SceneObject::GetRootComponent()
     {
-        static_assert(
-            std::is_base_of_v<SceneComponent, T>,
-            "T must derive from SceneComponent");
+        static_assert(std::is_base_of_v<SceneComponent, T>, "T must derive from SceneComponent");
 
         return m_RootComponent
             ? m_RootComponent->template Cast<T>()
@@ -52,9 +50,7 @@ namespace Engine
     template<typename T>
     const T* SceneObject::GetRootComponent() const
     {
-        static_assert(
-            std::is_base_of_v<SceneComponent, T>,
-            "T must derive from SceneComponent");
+        static_assert(std::is_base_of_v<SceneComponent, T>, "T must derive from SceneComponent");
 
         return m_RootComponent
             ? m_RootComponent->template Cast<T>()

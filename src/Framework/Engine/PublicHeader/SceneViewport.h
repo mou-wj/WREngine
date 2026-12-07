@@ -7,10 +7,7 @@ namespace Engine {
     class ENGINE_API SceneViewport final : public Viewport,public SlateCore::SlateViewport
     {
     public:
-        SceneViewport(
-            ViewportClient* inClient,
-            Core::Int2 inSize
-        );
+        SceneViewport(ViewportClient* inClient, Core::Int2 inSize);
 
         virtual ~SceneViewport();
 
@@ -27,25 +24,15 @@ namespace Engine {
         void ReleaseRHIResource();
     public:
         // Input
-        bool OnMouseMove(
-            const SlateCore::MouseMoveEvent&
-            event) override;
+        bool OnMouseMove(const SlateCore::MouseMoveEvent& event) override;
 
-        bool OnMouseButton(
-            const SlateCore::MouseButtonEvent&
-            event) override;
+        bool OnMouseButton(const SlateCore::MouseButtonEvent& event) override;
 
-        bool OnMouseWheel(
-            const SlateCore::MouseWheelEvent&
-            event) override;
+        bool OnMouseWheel(const SlateCore::MouseWheelEvent& event) override;
 
-        bool OnKeyDown(
-            const SlateCore::KeyEvent&
-            event) override;
+        bool OnKeyDown(const SlateCore::KeyEvent& event) override;
 
-        bool OnKeyUp(
-            const SlateCore::KeyEvent&
-            event) override;
+        bool OnKeyUp(const SlateCore::KeyEvent& event) override;
 
         bool OnFocusReceived()
             override;
@@ -53,9 +40,7 @@ namespace Engine {
         bool OnFocusLost()
             override;
 
-        bool OnResize(
-            uint32_t width,
-            uint32_t height)
+        bool OnResize(uint32_t width, uint32_t height)
             override;
     private:
 

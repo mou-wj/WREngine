@@ -14,8 +14,7 @@ namespace Engine
         //
         // Build the vertex layout.
         //
-        void LocalVertexFactory::SetData(
-            const LocalVertexFactoryData& inData)
+        void LocalVertexFactory::SetData(const LocalVertexFactoryData& inData)
     {
         m_Data = inData;
 
@@ -34,10 +33,7 @@ namespace Engine
         //
         auto assignComponent = [&elements,this](const RenderCore::VertexStreamComponent& component, uint32_t& location) {
             if (component.Buffer != nullptr) {
-                elements.push_back(
-                    AccessStreamComponent(
-                        component,
-                        location));
+                elements.push_back(AccessStreamComponent(component, location));
                 location++;
             }
 
@@ -82,10 +78,7 @@ namespace Engine
         instanceComponent.Format = RHI::ERHIFormat::R32_UInt;
         instanceComponent.Stride = sizeof(uint32_t);
         m_InstanceLocation = optionalLocation;
-        elements.push_back(
-            AccessStreamComponent(
-                instanceComponent,
-                optionalLocation));
+        elements.push_back(AccessStreamComponent(instanceComponent, optionalLocation));
         //
         // Initialize the instanced vertex input declaration.
         //
@@ -104,8 +97,7 @@ namespace Engine
     //
     // Shader Permutation
     //
-    bool LocalVertexFactory::ShouldCompilePermutation(
-        const VertexFactoryShaderPermutationParameters& parameters)
+    bool LocalVertexFactory::ShouldCompilePermutation(const VertexFactoryShaderPermutationParameters& parameters)
     {
         LocalVertexFactoryFeatureFlags flags = {};
         flags.PackedFlags = parameters.VertexFactoryFlags;
@@ -147,21 +139,13 @@ namespace Engine
         ===========================================================================
         */
 
-        outEnvironment.SetDefine(
-            "VF_SUPPORTS_TEXCOORD",
-            flags.SupportsTexCoord);
+        outEnvironment.SetDefine("VF_SUPPORTS_TEXCOORD", flags.SupportsTexCoord);
 
-        outEnvironment.SetDefine(
-            "VF_SUPPORTS_NORMAL",
-            flags.SupportsNormal);
+        outEnvironment.SetDefine("VF_SUPPORTS_NORMAL", flags.SupportsNormal);
 
-        outEnvironment.SetDefine(
-            "VF_SUPPORTS_TANGENT",
-            flags.SupportsTangent);
+        outEnvironment.SetDefine("VF_SUPPORTS_TANGENT", flags.SupportsTangent);
 
-        outEnvironment.SetDefine(
-            "VF_SUPPORTS_VERTEX_COLOR",
-            flags.SupportsVertexColor);
+        outEnvironment.SetDefine("VF_SUPPORTS_VERTEX_COLOR", flags.SupportsVertexColor);
 
         /*
         ===========================================================================
@@ -169,9 +153,7 @@ namespace Engine
         ===========================================================================
         */
 
-        outEnvironment.SetDefine(
-            "VF_SUPPORTS_INSTANCE",
-            flags.SupportsInstanceData);
+        outEnvironment.SetDefine("VF_SUPPORTS_INSTANCE", flags.SupportsInstanceData);
 
     }
 

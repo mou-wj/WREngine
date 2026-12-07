@@ -19,66 +19,41 @@ namespace Engine
 
         // ---------- Surface ----------
 
-        SHADER_PARAMETER(
-            Core::Float4,
-            BaseColor)
+        SHADER_PARAMETER(Core::Float4, BaseColor)
 
-        SHADER_PARAMETER(
-            Core::Float3,
-            EmissiveColor)
+        SHADER_PARAMETER(Core::Float3, EmissiveColor)
 
-        SHADER_PARAMETER(
-            float,
-            Opacity)
+        SHADER_PARAMETER(float, Opacity)
 
-        SHADER_PARAMETER(
-            float,
-            OpacityMask)
+        SHADER_PARAMETER(float, OpacityMask)
 
         // ---------- PBR ----------
 
-        SHADER_PARAMETER(
-            float,
-            Metallic)
+        SHADER_PARAMETER(float, Metallic)
 
-        SHADER_PARAMETER(
-            float,
-            Roughness)
+        SHADER_PARAMETER(float, Roughness)
 
-        SHADER_PARAMETER(
-            float,
-            Specular)
+        SHADER_PARAMETER(float, Specular)
 
-        SHADER_PARAMETER(
-            float,
-            AmbientOcclusion)
+        SHADER_PARAMETER(float, AmbientOcclusion)
 
         // ---------- Normal ----------
 
-        SHADER_PARAMETER(
-            float,
-            NormalIntensity)
+        SHADER_PARAMETER(float, NormalIntensity)
 
         // ---------- UV ----------
 
-        SHADER_PARAMETER(
-            Core::Float2,
-            UVTiling)
+        SHADER_PARAMETER(Core::Float2, UVTiling)
 
-        SHADER_PARAMETER(
-            Core::Float2,
-            UVOffset)
+        SHADER_PARAMETER(Core::Float2, UVOffset)
 
         // ---------- Misc ----------
 
-        SHADER_PARAMETER(
-            float,
-            AlphaCutoff)
+        SHADER_PARAMETER(float, AlphaCutoff)
 
         SHADER_PARAMETER(Core::Float4, ShadingModelData)
 
-    END_SHADER_PARAMETER_STRUCT(
-    MaterialUniformData)
+    END_SHADER_PARAMETER_STRUCT(MaterialUniformData)
 
 
 
@@ -87,12 +62,9 @@ namespace Engine
         // Descriptor bindings
         // ============================================================================
 
-    BEGIN_SHADER_PARAMETER_STRUCT(
-        MaterialTextureParameters)
+    BEGIN_SHADER_PARAMETER_STRUCT(MaterialTextureParameters)
         // 激活纹理mask
-		SHADER_PARAMETER(
-			uint32_t,
-			TextureMask)
+		SHADER_PARAMETER(uint32_t, TextureMask)
 
 
         // ---------- Surface ----------
@@ -116,8 +88,7 @@ namespace Engine
 
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D, EmissiveTexture)
 
-    END_SHADER_PARAMETER_STRUCT(
-    MaterialTextureParameters)
+    END_SHADER_PARAMETER_STRUCT(MaterialTextureParameters)
 
 
 
@@ -125,14 +96,11 @@ namespace Engine
         // Material Samplers
         // ============================================================================
 
-    BEGIN_SHADER_PARAMETER_STRUCT(
-        MaterialSamplerParameters)
+    BEGIN_SHADER_PARAMETER_STRUCT(MaterialSamplerParameters)
 
-        SHADER_PARAMETER_SAMPLER(
-            LinearWrapSampler)
+        SHADER_PARAMETER_SAMPLER(LinearWrapSampler)
 
-    END_SHADER_PARAMETER_STRUCT(
-    MaterialSamplerParameters)
+    END_SHADER_PARAMETER_STRUCT(MaterialSamplerParameters)
 
 
 
@@ -141,23 +109,15 @@ namespace Engine
         // Final material binding
         // ============================================================================
 
-    BEGIN_SHADER_PARAMETER_STRUCT(
-        MaterialShaderParameters)
+    BEGIN_SHADER_PARAMETER_STRUCT(MaterialShaderParameters)
 
-        SHADER_PARAMETER_STRUCT_INCLUDE(
-            MaterialUniformData,
-            UniformData)
+        SHADER_PARAMETER_STRUCT_INCLUDE(MaterialUniformData, UniformData)
 
-        SHADER_PARAMETER_STRUCT_INCLUDE(
-            MaterialTextureParameters,
-            TextureData)
+        SHADER_PARAMETER_STRUCT_INCLUDE(MaterialTextureParameters, TextureData)
 
-        SHADER_PARAMETER_STRUCT_INCLUDE(
-            MaterialSamplerParameters,
-            SamplerData)
+        SHADER_PARAMETER_STRUCT_INCLUDE(MaterialSamplerParameters, SamplerData)
 
-    END_SHADER_PARAMETER_STRUCT(
-    MaterialShaderParameters)
+    END_SHADER_PARAMETER_STRUCT(MaterialShaderParameters)
 
    class MaterialRenderProxy;
     

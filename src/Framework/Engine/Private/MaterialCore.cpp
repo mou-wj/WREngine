@@ -61,9 +61,7 @@ namespace Engine {
         const MaterialPermutationParameters& parameters,
         RenderCore::ShaderCompilerEnvironment& outEnvironment) {
 
-        outEnvironment.SetDefine(
-            "MATERIAL_SHADING_MODEL",
-            static_cast<int32_t>(parameters.ShadingModel));
+        outEnvironment.SetDefine("MATERIAL_SHADING_MODEL", static_cast<int32_t>(parameters.ShadingModel));
     }
 
     void MeshMaterialShaderMap::Initialize() {
@@ -90,9 +88,7 @@ namespace Engine {
     void MeshMaterialShaderMap::Clear() {
         m_ShaderMap.clear();
     }
-    RenderCore::Shader* MeshMaterialShaderMap::GetShader(
-        const MeshMaterialShaderKey& key
-    ) {
+    RenderCore::Shader* MeshMaterialShaderMap::GetShader(const MeshMaterialShaderKey& key) {
         m_LastError.clear();
         auto it = m_ShaderMap.find(key);
         if (it != m_ShaderMap.end()) {
@@ -103,8 +99,7 @@ namespace Engine {
 
     RenderCore::Shader* MeshMaterialShaderMap::CompileShader(const MeshMaterialShaderKey& key)
     {
-        auto* st =
-            key.ShaderType;
+        auto* st = key.ShaderType;
 
         if (!st)
         {
@@ -112,8 +107,7 @@ namespace Engine {
             return nullptr;
         }
 
-        RHI::ERHIShaderPlatform platform =
-            key.Platform;
+        RHI::ERHIShaderPlatform platform = key.Platform;
         auto vfType = key.VF;
 
 
@@ -226,9 +220,7 @@ namespace Engine {
     void MaterialShaderMap::Clear() {
         m_ShaderMap.clear();
     }
-    RenderCore::Shader* MaterialShaderMap::GetShader(
-        const MaterialShaderKey& key
-    ) {
+    RenderCore::Shader* MaterialShaderMap::GetShader(const MaterialShaderKey& key) {
         m_LastError.clear();
         auto it = m_ShaderMap.find(key);
         if (it != m_ShaderMap.end()) {
@@ -239,8 +231,7 @@ namespace Engine {
 
     RenderCore::Shader* MaterialShaderMap::CompileShader(const MaterialShaderKey& key)
     {
-        auto* st =
-            key.ShaderType;
+        auto* st = key.ShaderType;
 
         if (!st)
         {
@@ -248,8 +239,7 @@ namespace Engine {
             return nullptr;
         }
 
-        RHI::ERHIShaderPlatform platform =
-            key.Platform;
+        RHI::ERHIShaderPlatform platform = key.Platform;
 
 
         // 2. 遍历该 ShaderType 的所有变体组合 (由 IMPLEMENT_SHADER_TYPE 宏自动提取)

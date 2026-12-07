@@ -33,14 +33,11 @@ namespace Engine
         bool IsEnabled() const { return _bEnabled; }
         void SetEnabled(bool enabled);
 
-        void SetColor(
-            const Core::Float3& color);
+        void SetColor(const Core::Float3& color);
 
-        void SetIntensity(
-            float intensity);
+        void SetIntensity(float intensity);
 
-        void SetCastShadow(
-            bool castShadow);
+        void SetCastShadow(bool castShadow);
 
     public:
         const Core::Float3&
@@ -54,17 +51,11 @@ namespace Engine
 
     protected:
         bool _bEnabled = true;
-        Core::Float3 _color =
-            Core::Float3(
-                1.0f,
-                1.0f,
-                1.0f);
+        Core::Float3 _color = Core::Float3(1.0f, 1.0f, 1.0f);
 
-        float _intensity =
-            1.0f;
+        float _intensity = 1.0f;
 
-        bool _bCastShadow =
-            true;
+        bool _bCastShadow = true;
     };
 
     class ENGINE_API DirectionalLightComponent
@@ -78,8 +69,7 @@ namespace Engine
             const override;
 
     public:
-        void SetDirection(
-            const Core::Float3& direction);
+        void SetDirection(const Core::Float3& direction);
 
         const Core::Float3&
             GetDirection() const;
@@ -87,25 +77,19 @@ namespace Engine
     protected:
         void OnTransformChanged() override;
 
-        Core::Float3 _direction =
-            Core::Float3(
-                0.0f,
-                -1.0f,
-                0.0f);
+        Core::Float3 _direction = Core::Float3(0.0f, -1.0f, 0.0f);
     };
 
     class ENGINE_API LocalLightComponent
         : public LightComponent
     {
     public:
-        void SetAttenuationRadius(
-            float radius);
+        void SetAttenuationRadius(float radius);
 
         float GetAttenuationRadius()
             const;
     protected:
-        float _attenuationRadius =
-            1000.0f;
+        float _attenuationRadius = 1000.0f;
     };
 
     class ENGINE_API PointLightComponent
@@ -130,11 +114,9 @@ namespace Engine
             const override;
 
     public:
-        void SetInnerConeAngle(
-            float angle);
+        void SetInnerConeAngle(float angle);
 
-        void SetOuterConeAngle(
-            float angle);
+        void SetOuterConeAngle(float angle);
 
         float GetInnerConeAngle()
             const;
@@ -142,8 +124,7 @@ namespace Engine
         float GetOuterConeAngle()
             const;
 
-        void SetDirection(
-            const Core::Float3& direction);
+        void SetDirection(const Core::Float3& direction);
 
         const Core::Float3&
             GetDirection() const;
@@ -151,17 +132,11 @@ namespace Engine
     protected:
         void OnTransformChanged() override;
 
-        float _innerConeAngle =
-            Core::DegToRad(20.0f);
+        float _innerConeAngle = Core::DegToRad(20.0f);
 
-        float _outerConeAngle =
-            Core::DegToRad(45.0f);
+        float _outerConeAngle = Core::DegToRad(45.0f);
 
-        Core::Float3 _direction =
-            Core::Float3(
-                0.0f,
-                -1.0f,
-                0.0f);
+        Core::Float3 _direction = Core::Float3(0.0f, -1.0f, 0.0f);
     };
 
     class ENGINE_API SkyLightComponent

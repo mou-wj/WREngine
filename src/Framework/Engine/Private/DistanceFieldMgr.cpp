@@ -10,11 +10,7 @@ namespace Engine
 {
     DistanceFieldManager GDistanceFieldMgr;
 
-    Float3 ClosestPointOnTriangle(
-        const Float3& p,
-        const Float3& a,
-        const Float3& b,
-        const Float3& c)
+    Float3 ClosestPointOnTriangle(const Float3& p, const Float3& a, const Float3& b, const Float3& c)
     {
         Float3 ab = b - a;
         Float3 ac = c - a;
@@ -346,16 +342,10 @@ namespace Engine
             Core::Float3 size = bounds.Max - bounds.Min;
 
 
-            outData.Volume.VoxelSize = Core::Float3(
-                size.X / resolution,
-                size.Y / resolution,
-                size.Z / resolution);
+            outData.Volume.VoxelSize = Core::Float3(size.X / resolution, size.Y / resolution, size.Z / resolution);
 
 
-            outData.Resize(
-                resolution,
-                resolution,
-                resolution);
+            outData.Resize(resolution, resolution, resolution);
 
             std::vector<DistanceFieldTriangle> triangles;
 
@@ -373,9 +363,7 @@ namespace Engine
 
 
 
-            res &= GenerateDistanceCPU(
-                outData,
-                bvh);
+            res &= GenerateDistanceCPU(outData, bvh);
         }
 
         return res;
@@ -412,22 +400,13 @@ namespace Engine
             DistanceFieldTriangle triangle;
 
 
-            triangle.V0 = Core::Float3(
-                positions[i0 * 3],
-                positions[i0 * 3 + 1],
-                positions[i0 * 3 + 2]);
+            triangle.V0 = Core::Float3(positions[i0 * 3], positions[i0 * 3 + 1], positions[i0 * 3 + 2]);
 
 
-            triangle.V1 = Core::Float3(
-                positions[i1 * 3],
-                positions[i1 * 3 + 1],
-                positions[i1 * 3 + 2]);
+            triangle.V1 = Core::Float3(positions[i1 * 3], positions[i1 * 3 + 1], positions[i1 * 3 + 2]);
 
 
-            triangle.V2 = Core::Float3(
-                positions[i2 * 3],
-                positions[i2 * 3 + 1],
-                positions[i2 * 3 + 2]);
+            triangle.V2 = Core::Float3(positions[i2 * 3], positions[i2 * 3 + 1], positions[i2 * 3 + 2]);
 
 
             outTriangles.push_back(triangle);
@@ -608,15 +587,10 @@ namespace Engine
         volume.MaxBounds = bounds.Box.Max;
 
 
-        Core::Float3 size =
-            bounds.Box.Max - bounds.Box.Min;
+        Core::Float3 size = bounds.Box.Max - bounds.Box.Min;
 
 
-        volume.VoxelSize =
-            Core::Float3(
-                size.X / resolution,
-                size.Y / resolution,
-                size.Z / resolution);
+        volume.VoxelSize = Core::Float3(size.X / resolution, size.Y / resolution, size.Z / resolution);
 
 
 
@@ -660,9 +634,7 @@ namespace Engine
                 std::set<uint32_t> primitiveIds;
 
 
-                bvh.GetPrimitiveIdsInsideBounds(
-                    queryBounds,
-                    primitiveIds);
+                bvh.GetPrimitiveIdsInsideBounds(queryBounds, primitiveIds);
 
 
 
@@ -678,24 +650,16 @@ namespace Engine
                         for (uint32_t x = startX; x < endX; x++)
                         {
 
-                            Core::AABB voxelBounds =
-                                GetVoxelBounds(
-                                    volume,
-                                    x, y, z);
+                            Core::AABB voxelBounds = GetVoxelBounds(volume, x, y, z);
 
 
-                            uint32_t index =
-                                z * resolution * resolution +
-                                y * resolution +
-                                x;
+                            uint32_t index = z * resolution * resolution + y * resolution + x;
 
 
                             for (uint32_t primitiveId : primitiveIds)
                             {
 
-                                const auto& triangle =
-                                    bvh.GetPrimitive(
-                                        primitiveId);
+                                const auto& triangle = bvh.GetPrimitive(primitiveId);
 
 
 
@@ -724,8 +688,7 @@ namespace Engine
 
 
 
-        uint32_t blockCount =
-            (resolution + blockSize - 1) / blockSize;
+        uint32_t blockCount = (resolution + blockSize - 1) / blockSize;
 
 
 

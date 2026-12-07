@@ -30,15 +30,11 @@ std::shared_ptr<StaticMeshAsset> StaticMeshAsset::Create(const std::string& name
     namespace
     {
         template<typename T>
-        const T* GetBufferData(
-            const tinygltf::Model& model,
-            const tinygltf::Accessor& accessor)
+        const T* GetBufferData(const tinygltf::Model& model, const tinygltf::Accessor& accessor)
         {
-            const auto& bufferView =
-                model.bufferViews[accessor.bufferView];
+            const auto& bufferView = model.bufferViews[accessor.bufferView];
 
-            const auto& buffer =
-                model.buffers[bufferView.buffer];
+            const auto& buffer = model.buffers[bufferView.buffer];
 
             const uint8_t* data =
                 buffer.data.data()
@@ -48,28 +44,21 @@ std::shared_ptr<StaticMeshAsset> StaticMeshAsset::Create(const std::string& name
             return reinterpret_cast<const T*>(data);
         }
 
-        void ReadVec3Attribute(
-            const tinygltf::Model& model,
-            int accessorIndex,
-            VertexBuffer& outBuffer)
+        void ReadVec3Attribute(const tinygltf::Model& model, int accessorIndex, VertexBuffer& outBuffer)
         {
             if (accessorIndex < 0)
             {
                 return;
             }
 
-            const auto& accessor =
-                model.accessors[accessorIndex];
+            const auto& accessor = model.accessors[accessorIndex];
 
-            const float* data =
-                GetBufferData<float>(model, accessor);
+            const float* data = GetBufferData<float>(model, accessor);
 
             outBuffer.NumComponents = 3;
             outBuffer.bValid = true;
 
-            outBuffer.Vertices.reserve(
-                outBuffer.Vertices.size()
-                + accessor.count * 3);
+            outBuffer.Vertices.reserve(outBuffer.Vertices.size() + accessor.count * 3);
 
             for (size_t i = 0; i < accessor.count; ++i)
             {
@@ -79,28 +68,21 @@ std::shared_ptr<StaticMeshAsset> StaticMeshAsset::Create(const std::string& name
             }
         }
 
-        void ReadVec2Attribute(
-            const tinygltf::Model& model,
-            int accessorIndex,
-            VertexBuffer& outBuffer)
+        void ReadVec2Attribute(const tinygltf::Model& model, int accessorIndex, VertexBuffer& outBuffer)
         {
             if (accessorIndex < 0)
             {
                 return;
             }
 
-            const auto& accessor =
-                model.accessors[accessorIndex];
+            const auto& accessor = model.accessors[accessorIndex];
 
-            const float* data =
-                GetBufferData<float>(model, accessor);
+            const float* data = GetBufferData<float>(model, accessor);
 
             outBuffer.NumComponents = 2;
             outBuffer.bValid = true;
 
-            outBuffer.Vertices.reserve(
-                outBuffer.Vertices.size()
-                + accessor.count * 2);
+            outBuffer.Vertices.reserve(outBuffer.Vertices.size() + accessor.count * 2);
 
             for (size_t i = 0; i < accessor.count; ++i)
             {
@@ -158,8 +140,7 @@ std::shared_ptr<StaticMeshAsset> StaticMeshAsset::Create(const std::string& name
             if (mat.alphaMode == "OPAQUE") m->SetBlendMode(EBlendMode::Opaque);
             else if (mat.alphaMode == "MASK") m->SetBlendMode(EBlendMode::Masked);
             else if (mat.alphaMode == "BLEND") m->SetBlendMode(EBlendMode::Translucent);
-            materials.push_back(MaterialAsset::Create(
-                path + "#material/" + std::to_string(i), mat.name, std::move(m)));
+            materials.push_back(MaterialAsset::Create(path + "#material/" + std::to_string(i), mat.name, std::move(m)));
         }
         // Missing primitive material references explicitly depend on the default asset.
         int defaultMaterialIndex = -1;

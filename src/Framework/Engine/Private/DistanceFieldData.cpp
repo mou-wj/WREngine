@@ -45,29 +45,21 @@ namespace Engine
 
 
 
-        m_BlockCountX =
-            m_AtlasResolutionX / m_BlockResolution;
+        m_BlockCountX = m_AtlasResolutionX / m_BlockResolution;
 
 
-        m_BlockCountY =
-            m_AtlasResolutionY / m_BlockResolution;
+        m_BlockCountY = m_AtlasResolutionY / m_BlockResolution;
 
 
-        m_BlockCountZ =
-            m_AtlasResolutionZ / m_BlockResolution;
+        m_BlockCountZ = m_AtlasResolutionZ / m_BlockResolution;
 
 
 
-        uint32_t totalBlocks =
-            m_BlockCountX *
-            m_BlockCountY *
-            m_BlockCountZ;
+        uint32_t totalBlocks = m_BlockCountX * m_BlockCountY * m_BlockCountZ;
 
 
 
-        m_AllocationMap.resize(
-            totalBlocks,
-            0);
+        m_AllocationMap.resize(totalBlocks, 0);
 
 
 
@@ -101,10 +93,7 @@ namespace Engine
 
 
 
-    uint32_t DistanceFieldAtlas::CalculateIndex(
-        uint32_t x,
-        uint32_t y,
-        uint32_t z) const
+    uint32_t DistanceFieldAtlas::CalculateIndex(uint32_t x, uint32_t y, uint32_t z) const
     {
         return x +
             y * m_BlockCountX +
@@ -113,8 +102,7 @@ namespace Engine
 
 
 
-    bool DistanceFieldAtlas::Allocate(
-        DistanceFieldAllocation& outAllocation)
+    bool DistanceFieldAtlas::Allocate(DistanceFieldAllocation& outAllocation)
     {
         for (uint32_t z = 0; z < m_BlockCountZ; z++)
         {
@@ -122,11 +110,7 @@ namespace Engine
             {
                 for (uint32_t x = 0; x < m_BlockCountX; x++)
                 {
-                    uint32_t index =
-                        CalculateIndex(
-                            x,
-                            y,
-                            z);
+                    uint32_t index = CalculateIndex(x, y, z);
 
 
 
@@ -141,34 +125,27 @@ namespace Engine
 
 
 
-                    outAllocation.Id =
-                        m_NextAllocationId++;
+                    outAllocation.Id = m_NextAllocationId++;
 
 
 
-                    outAllocation.X =
-                        x * m_BlockResolution;
+                    outAllocation.X = x * m_BlockResolution;
 
 
-                    outAllocation.Y =
-                        y * m_BlockResolution;
+                    outAllocation.Y = y * m_BlockResolution;
 
 
-                    outAllocation.Z =
-                        z * m_BlockResolution;
+                    outAllocation.Z = z * m_BlockResolution;
 
 
 
-                    outAllocation.SizeX =
-                        m_BlockResolution;
+                    outAllocation.SizeX = m_BlockResolution;
 
 
-                    outAllocation.SizeY =
-                        m_BlockResolution;
+                    outAllocation.SizeY = m_BlockResolution;
 
 
-                    outAllocation.SizeZ =
-                        m_BlockResolution;
+                    outAllocation.SizeZ = m_BlockResolution;
 
 
 
@@ -183,8 +160,7 @@ namespace Engine
 
 
 
-    void DistanceFieldAtlas::Free(
-        const DistanceFieldAllocation& allocation)
+    void DistanceFieldAtlas::Free(const DistanceFieldAllocation& allocation)
     {
         if (!allocation.IsValid())
         {
@@ -193,16 +169,13 @@ namespace Engine
 
 
 
-        uint32_t x =
-            allocation.X / m_BlockResolution;
+        uint32_t x = allocation.X / m_BlockResolution;
 
 
-        uint32_t y =
-            allocation.Y / m_BlockResolution;
+        uint32_t y = allocation.Y / m_BlockResolution;
 
 
-        uint32_t z =
-            allocation.Z / m_BlockResolution;
+        uint32_t z = allocation.Z / m_BlockResolution;
 
 
 
@@ -215,11 +188,7 @@ namespace Engine
 
 
 
-        uint32_t index =
-            CalculateIndex(
-                x,
-                y,
-                z);
+        uint32_t index = CalculateIndex(x, y, z);
 
 
 
@@ -228,8 +197,7 @@ namespace Engine
 
 
 
-    bool DistanceFieldAtlas::IsAllocated(
-        uint32_t id) const
+    bool DistanceFieldAtlas::IsAllocated(uint32_t id) const
     {
         /*
          * 当前版本:
@@ -244,9 +212,7 @@ namespace Engine
 
         return id != InvalidDistanceFieldAllocation;
     }
-    void DistanceFieldAtlas::UploadData(
-        const DistanceFieldAllocation& allocation,
-        const float* data) {
+    void DistanceFieldAtlas::UploadData(const DistanceFieldAllocation& allocation, const float* data) {
         RHI::RHIUpdateTextureRegion uploadReion;
         uploadReion.XOffset = allocation.X;
         uploadReion.YOffset = allocation.Y;

@@ -7,10 +7,7 @@ using namespace RHI;
 using namespace RenderCore;
 namespace Engine{
     // Engine/SceneViewport.cpp
-    SceneViewport::SceneViewport(
-        ViewportClient* inClient,
-        Core::Int2 inSize
-    )
+    SceneViewport::SceneViewport(ViewportClient* inClient, Core::Int2 inSize)
         : Viewport(inClient)
         , m_Width(inSize.X)
         , m_Height(inSize.Y)
@@ -102,9 +99,7 @@ namespace Engine{
 
         //RenderTarget = nullptr;
     }
-    bool SceneViewport::OnMouseMove(
-        const SlateCore::MouseMoveEvent&
-        event)
+    bool SceneViewport::OnMouseMove(const SlateCore::MouseMoveEvent& event)
     {
         return _client
             ? _client->OnMouseMove(
@@ -112,9 +107,7 @@ namespace Engine{
             : false;
     }
 
-    bool SceneViewport::OnMouseButton(
-        const SlateCore::MouseButtonEvent&
-        event)
+    bool SceneViewport::OnMouseButton(const SlateCore::MouseButtonEvent& event)
     {
         return _client
             ? _client->OnMouseButton(
@@ -122,9 +115,7 @@ namespace Engine{
             : false;
     }
 
-    bool SceneViewport::OnMouseWheel(
-        const SlateCore::MouseWheelEvent&
-        event)
+    bool SceneViewport::OnMouseWheel(const SlateCore::MouseWheelEvent& event)
     {
         return _client
             ? _client->OnMouseWheel(
@@ -132,9 +123,7 @@ namespace Engine{
             : false;
     }
 
-    bool SceneViewport::OnKeyDown(
-        const SlateCore::KeyEvent&
-        event)
+    bool SceneViewport::OnKeyDown(const SlateCore::KeyEvent& event)
     {
         return _client
             ? _client->OnKeyDown(
@@ -142,9 +131,7 @@ namespace Engine{
             : false;
     }
 
-    bool SceneViewport::OnKeyUp(
-        const SlateCore::KeyEvent&
-        event)
+    bool SceneViewport::OnKeyUp(const SlateCore::KeyEvent& event)
     {
         return _client
             ? _client->OnKeyUp(
@@ -170,15 +157,9 @@ namespace Engine{
             : false;
     }
 
-    bool SceneViewport::OnResize(
-        uint32_t width,
-        uint32_t height)
+    bool SceneViewport::OnResize(uint32_t width, uint32_t height)
     {
-        Resize(
-            static_cast<int>(
-                width),
-            static_cast<int>(
-                height));
+        Resize(static_cast<int>(width), static_cast<int>(height));
 
         return _client
             ? _client->OnResize(

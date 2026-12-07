@@ -44,20 +44,16 @@ namespace Engine {
             createVertexBuffer(VertexBuffers.PositionBuffer.Vertices, "PositionBuffer");
 
         // UV
-        VertexBuffers.UVBuffer.Buffer =
-            createVertexBuffer(VertexBuffers.UVBuffer.Vertices, "UVBuffer");
+        VertexBuffers.UVBuffer.Buffer = createVertexBuffer(VertexBuffers.UVBuffer.Vertices, "UVBuffer");
 
         // Normal
-        VertexBuffers.NormalBuffer.Buffer =
-            createVertexBuffer(VertexBuffers.NormalBuffer.Vertices, "NormalBuffer");
+        VertexBuffers.NormalBuffer.Buffer = createVertexBuffer(VertexBuffers.NormalBuffer.Vertices, "NormalBuffer");
 
         // Tangent
-        VertexBuffers.TangentBuffer.Buffer =
-            createVertexBuffer(VertexBuffers.TangentBuffer.Vertices, "TangentBuffer");
+        VertexBuffers.TangentBuffer.Buffer = createVertexBuffer(VertexBuffers.TangentBuffer.Vertices, "TangentBuffer");
 
         // Color
-        VertexBuffers.ColorBuffer.Buffer =
-            createVertexBuffer(VertexBuffers.ColorBuffer.Vertices, "ColorBuffer");
+        VertexBuffers.ColorBuffer.Buffer = createVertexBuffer(VertexBuffers.ColorBuffer.Vertices, "ColorBuffer");
 
         // -----------------------------
         // 2. Index Buffer
@@ -74,10 +70,7 @@ namespace Engine {
             IndexBuffer.Buffer = std::make_unique<RenderCore::RenderBuffer>(desc);
             IndexBuffer.Buffer->InitRHIResource();
 
-            IndexBuffer.Buffer->UploadData(
-                IndexBuffer.Indices.data(),
-                desc.Size
-            );
+            IndexBuffer.Buffer->UploadData(IndexBuffer.Indices.data(), desc.Size);
             RenderCore::TransitionBufferImmediate(RHI::GRHIApi, IndexBuffer.Buffer.get(), RHI::ERHIResourceAccess::VertexOrIndexBuffer, RHI::EQueueType::Graphics);
         }
 

@@ -8,8 +8,7 @@ namespace Engine
     class ENGINE_API LightSceneProxy
     {
     public:
-        explicit LightSceneProxy(
-            const LightComponent* component);
+        explicit LightSceneProxy(const LightComponent* component);
 
         virtual ~LightSceneProxy() = default;
 
@@ -34,25 +33,15 @@ namespace Engine
             const;
         bool bUpdateCastShadow = false;
     protected:
-        Core::Float3 _position =
-            Core::Float3(
-                0.0f,
-                0.0f,
-                0.0f);
+        Core::Float3 _position = Core::Float3(0.0f, 0.0f, 0.0f);
 
         // Direction is light-type specific (directional/spot)
 
-        Core::Float3 _color =
-            Core::Float3(
-                1.0f,
-                1.0f,
-                1.0f);
+        Core::Float3 _color = Core::Float3(1.0f, 1.0f, 1.0f);
 
-        float _intensity =
-            1.0f;
+        float _intensity = 1.0f;
 
-        bool _bCastShadow =
-            true;
+        bool _bCastShadow = true;
         const LightComponent* _component = nullptr;
     };
 
@@ -60,9 +49,7 @@ namespace Engine
         : public LightSceneProxy
     {
     public:
-        explicit DirectionalLightSceneProxy(
-            const DirectionalLightComponent*
-            component);
+        explicit DirectionalLightSceneProxy(const DirectionalLightComponent* component);
 
     public:
         void UpdateFromComponent() override;
@@ -82,9 +69,7 @@ namespace Engine
         : public LightSceneProxy
     {
     public:
-        explicit LocalLightSceneProxy(
-            const LocalLightComponent*
-            component);
+        explicit LocalLightSceneProxy(const LocalLightComponent* component);
 
     public:
         void UpdateFromComponent()
@@ -95,17 +80,14 @@ namespace Engine
             const;
 
     protected:
-        float _attenuationRadius =
-            1000.0f;
+        float _attenuationRadius = 1000.0f;
     };
 
     class ENGINE_API PointLightSceneProxy
         : public LocalLightSceneProxy
     {
     public:
-        explicit PointLightSceneProxy(
-            const PointLightComponent*
-            component);
+        explicit PointLightSceneProxy(const PointLightComponent* component);
 
     public:
         ELightType GetLightType()
@@ -116,9 +98,7 @@ namespace Engine
         : public LocalLightSceneProxy
     {
     public:
-        explicit SpotLightSceneProxy(
-            const SpotLightComponent*
-            component);
+        explicit SpotLightSceneProxy(const SpotLightComponent* component);
 
     public:
         void UpdateFromComponent()
@@ -138,11 +118,9 @@ namespace Engine
             const;
 
     protected:
-        float _innerConeAngle =
-            20.0f;
+        float _innerConeAngle = 20.0f;
 
-        float _outerConeAngle =
-            45.0f;
+        float _outerConeAngle = 45.0f;
 
         Core::Float3 _direction = Core::Float3(0.0f, -1.0f, 0.0f);
     };
@@ -151,9 +129,7 @@ namespace Engine
         : public LightSceneProxy
     {
     public:
-        explicit SkyLightSceneProxy(
-            const SkyLightComponent*
-            component);
+        explicit SkyLightSceneProxy(const SkyLightComponent* component);
     public:
         void UpdateFromComponent() override;
 

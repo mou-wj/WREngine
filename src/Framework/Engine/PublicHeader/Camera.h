@@ -33,14 +33,11 @@ public:
     // Transform
     // -------------------------------------------------
 
-    void SetPosition(
-        const Core::Float3& position);
+    void SetPosition(const Core::Float3& position);
 
-    void SetTarget(
-        const Core::Float3& target);
+    void SetTarget(const Core::Float3& target);
 
-    void SetUp(
-        const Core::Float3& up);
+    void SetUp(const Core::Float3& up);
 
     const Core::Float3&
         GetPosition() const;
@@ -55,17 +52,9 @@ public:
     // Projection
     // -------------------------------------------------
 
-    void SetPerspective(
-        float fovYRadians,
-        float aspect,
-        float nearPlane,
-        float farPlane);
+    void SetPerspective(float fovYRadians, float aspect, float nearPlane, float farPlane);
 
-    void SetOrthographic(
-        float width,
-        float height,
-        float nearPlane,
-        float farPlane);
+    void SetOrthographic(float width, float height, float nearPlane, float farPlane);
 
     ProjectionType
         GetProjectionType() const;
@@ -96,11 +85,9 @@ public:
     // Coordinate Conversion
     // -------------------------------------------------
 
-    Core::Float4 WorldToClip(
-        const Core::Float3& worldPos) const;
+    Core::Float4 WorldToClip(const Core::Float3& worldPos) const;
 
-    Core::Float3 WorldToNdc(
-        const Core::Float3& worldPos) const;
+    Core::Float3 WorldToNdc(const Core::Float3& worldPos) const;
 
     float GetNearPlane() const;
     float GetFarPlane() const;

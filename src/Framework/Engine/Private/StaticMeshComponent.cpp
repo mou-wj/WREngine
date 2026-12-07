@@ -47,9 +47,7 @@ namespace Engine
         MarkRenderStateDirty();
     }
 
-    void StaticMeshComponent::SetMaterial(
-        uint32_t slotIndex,
-        MaterialInterface* material)
+    void StaticMeshComponent::SetMaterial(uint32_t slotIndex, MaterialInterface* material)
     {
         auto asset = material ? material->GetAsset() : nullptr;
         if (material && (!asset || material != asset->GetMaterial()))
@@ -119,8 +117,7 @@ namespace Engine
         return _bounds;
     }
     Core::BoxSphereBounds
-        StaticMeshComponent::CalcBounds(
-            const Core::Mat4& localToWorld)
+        StaticMeshComponent::CalcBounds(const Core::Mat4& localToWorld)
     {
         if (!m_Mesh)
         {

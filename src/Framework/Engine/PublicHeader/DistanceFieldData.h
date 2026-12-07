@@ -172,29 +172,24 @@ namespace Engine
         /**
          * 分配一个Block空间
          */
-        bool Allocate(
-            DistanceFieldAllocation& outAllocation);
+        bool Allocate(DistanceFieldAllocation& outAllocation);
 
 
 
         /**
          * 释放空间
          */
-        void Free(
-            const DistanceFieldAllocation& allocation);
+        void Free(const DistanceFieldAllocation& allocation);
 
 
 
         /**
          * 查询Allocation是否有效
          */
-        bool IsAllocated(
-            uint32_t id) const;
+        bool IsAllocated(uint32_t id) const;
 
 
-		void UploadData(
-			const DistanceFieldAllocation& allocation,
-			const float* data);
+		void UploadData(const DistanceFieldAllocation& allocation, const float* data);
 
     public:
 
@@ -231,10 +226,7 @@ namespace Engine
     private:
 
 
-        uint32_t CalculateIndex(
-            uint32_t x,
-            uint32_t y,
-            uint32_t z) const;
+        uint32_t CalculateIndex(uint32_t x, uint32_t y, uint32_t z) const;
 
 
 

@@ -114,24 +114,21 @@ namespace Engine
         }
     }
 
-    void LightComponent::SetColor(
-        const Core::Float3& color)
+    void LightComponent::SetColor(const Core::Float3& color)
     {
         _color = color;
 
         MarkRenderStateDirty();
     }
 
-    void LightComponent::SetIntensity(
-        float intensity)
+    void LightComponent::SetIntensity(float intensity)
     {
         _intensity = intensity;
 
         MarkRenderStateDirty();
     }
 
-    void LightComponent::SetCastShadow(
-        bool castShadow)
+    void LightComponent::SetCastShadow(bool castShadow)
     {
         _bCastShadow = castShadow;
 
@@ -173,8 +170,7 @@ namespace Engine
     }
 
     void DirectionalLightComponent::
-        SetDirection(
-            const Core::Float3& direction)
+        SetDirection(const Core::Float3& direction)
     {
         SetLightDirection(*this,direction);
     }
@@ -193,8 +189,7 @@ namespace Engine
     }
 
     void LocalLightComponent::
-        SetAttenuationRadius(
-            float radius)
+        SetAttenuationRadius(float radius)
     {
         _attenuationRadius = radius;
 
@@ -244,8 +239,7 @@ namespace Engine
     }
 
     void SpotLightComponent::
-        SetInnerConeAngle(
-            float angle)
+        SetInnerConeAngle(float angle)
     {
         _innerConeAngle = Core::DegToRad(angle);
 
@@ -253,8 +247,7 @@ namespace Engine
     }
 
     void SpotLightComponent::
-        SetOuterConeAngle(
-            float angle)
+        SetOuterConeAngle(float angle)
     {
         _outerConeAngle = Core::DegToRad(angle);
 
@@ -274,8 +267,7 @@ namespace Engine
     }
 
     void SpotLightComponent::
-        SetDirection(
-            const Core::Float3& direction)
+        SetDirection(const Core::Float3& direction)
     {
         SetLightDirection(*this,direction);
     }

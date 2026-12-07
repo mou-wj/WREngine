@@ -139,11 +139,7 @@ namespace Engine {
         outUniforms.CameraPos.Z = CameraWorldPos.Z;
         outUniforms.CameraPos.W = 1.0f; // 常规齐次坐标预留
     }
-    static Core::Float3 UnprojectFromNDC(
-        const Core::Float4x4& invVP,
-        float x,
-        float y,
-        float z)
+    static Core::Float3 UnprojectFromNDC(const Core::Float4x4& invVP, float x, float y, float z)
     {
         Core::Float4 p(x, y, z, 1.0f);
 
@@ -185,13 +181,9 @@ namespace Engine {
         //----------------------------------------
         // 2. Convert depth -> ratio
         //----------------------------------------
-        float nearRatio =
-            (nearDepth - NearClip) /
-            (FarClip - NearClip);
+        float nearRatio = (nearDepth - NearClip) / (FarClip - NearClip);
 
-        float farRatio =
-            (farDepth - NearClip) /
-            (FarClip - NearClip);
+        float farRatio = (farDepth - NearClip) / (FarClip - NearClip);
 
         nearRatio = std::clamp(nearRatio, 0.0f, 1.0f);
         farRatio = std::clamp(farRatio, 0.0f, 1.0f);
@@ -206,11 +198,9 @@ namespace Engine {
 
             Core::Float3 ray = farCorner - nearCorner;
 
-            corners[i] =
-                nearCorner + ray * nearRatio;
+            corners[i] = nearCorner + ray * nearRatio;
 
-            corners[i + 4] =
-                nearCorner + ray * farRatio;
+            corners[i + 4] = nearCorner + ray * farRatio;
         }
 
         return corners;
@@ -225,16 +215,11 @@ namespace Engine {
             //构建每个cascade深度
             float p = float(i) / 4.0f;
 
-            float logSplit =
-                NearClip *
-                std::pow(FarClip / NearClip, p);
+            float logSplit = NearClip * std::pow(FarClip / NearClip, p);
 
-            float linearSplit =
-                NearClip +
-                (FarClip - NearClip) * p;
+            float linearSplit = NearClip + (FarClip - NearClip) * p;
 
-            SplitDepths[i] =
-                Core::Lerp(linearSplit, logSplit, lambda);
+            SplitDepths[i] = Core::Lerp(linearSplit, logSplit, lambda);
         }
     }
 
