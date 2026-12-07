@@ -1,6 +1,7 @@
 #pragma once
 #include "Matrix.hpp"
 #include "Math.hpp"
+#include "Quaternion.hpp"
 namespace Core{
 
     // LookAt (right-handed) 看向z轴负方向
@@ -216,6 +217,62 @@ namespace Core{
         rz(1, 1) = cy;
 
         return rz * ry * rx;
+    }
+
+    template<typename T>
+    Matrix<T, 4, 4> MakeRotationMatrix(const Quaternion<T>& rotation)
+    {
+        const auto q = rotation.Normalized();
+        const T xx = q.X * q.X, yy = q.Y * q.Y, zz = q.Z * q.Z;
+        const T xy = q.X * q.Y, xz = q.X * q.Z, yz = q.Y * q.Z;
+        const T wx = q.W * q.X, wy = q.W * q.Y, wz = q.W * q.Z;
+
+        auto matrix = Matrix<T, 4, 4>::Identity();
+        matrix(0, 0) = T(1) - T(2) * (yy + zz);
+        matrix(0, 1) = T(2) * (xy - wz);
+        matrix(0, 2) = T(2) * (xz + wy);
+        matrix(1, 0) = T(2) * (xy + wz);
+        matrix(1, 1) = T(1) - T(2) * (xx + zz);
+        matrix(1, 2) = T(2) * (yz - wx);
+        matrix(2, 0) = T(2) * (xz - wy);
+        matrix(2, 1) = T(2) * (yz + wx);
+        matrix(2, 2) = T(1) - T(2) * (xx + yy);
+        return matrix;
+    }
+
+    // The upper-left 3x3 must be a proper rotation. A 4x4 matrix's last row and column are ignored.
+    template<typename T, std::size_t N>
+        requires ((N == 3 || N == 4) && std::is_floating_point_v<T>)
+    Quaternion<T> GetQuaternionRotation(const Matrix<T, N, N>& matrix)
+    {
+        const Vec3<T> x(matrix(0, 0), matrix(1, 0), matrix(2, 0));
+        const Vec3<T> y(matrix(0, 1), matrix(1, 1), matrix(2, 1));
+        const Vec3<T> z(matrix(0, 2), matrix(1, 2), matrix(2, 2));
+
+        // Near a half turn, W approaches zero. Recover the largest vector component first in that case.
+        const T trace = x.X + y.Y + z.Z;
+        Quaternion<T> q;
+        if (trace > T(0))
+        {
+            const T s = T(2) * std::sqrt(T(1) + trace);
+            q = {(y.Z - z.Y) / s, (z.X - x.Z) / s, (x.Y - y.X) / s, s / T(4)};
+        }
+        else if (x.X >= y.Y && x.X >= z.Z)
+        {
+            const T s = T(2) * std::sqrt(T(1) + x.X - y.Y - z.Z);
+            q = {s / T(4), (y.X + x.Y) / s, (z.X + x.Z) / s, (y.Z - z.Y) / s};
+        }
+        else if (y.Y >= z.Z)
+        {
+            const T s = T(2) * std::sqrt(T(1) + y.Y - x.X - z.Z);
+            q = {(y.X + x.Y) / s, s / T(4), (z.Y + y.Z) / s, (z.X - x.Z) / s};
+        }
+        else
+        {
+            const T s = T(2) * std::sqrt(T(1) + z.Z - x.X - y.Y);
+            q = {(z.X + x.Z) / s, (z.Y + y.Z) / s, s / T(4), (x.Y - y.X) / s};
+        }
+        return q.Normalized();
     }
 
     template<typename T>

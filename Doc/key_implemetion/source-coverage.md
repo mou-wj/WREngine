@@ -287,7 +287,7 @@
 | --- | ---: | --- | --- |
 | [src/Framework/CMakeLists.txt](../../src/Framework/CMakeLists.txt) | 11 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
-## src/Framework/Core（24 个文件）
+## src/Framework/Core（26 个文件）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -304,17 +304,19 @@
 | [src/Framework/Core/PublicHeader/Flags.h](../../src/Framework/Core/PublicHeader/Flags.h) | 82 | 接口/配置/基础辅助 | [架构：core](../architecture/core.md) |
 | [src/Framework/Core/PublicHeader/HashHelper.hpp](../../src/Framework/Core/PublicHeader/HashHelper.hpp) | 19 | 接口/配置/基础辅助 | [架构：core](../architecture/core.md) |
 | [src/Framework/Core/PublicHeader/Log.h](../../src/Framework/Core/PublicHeader/Log.h) | 96 | 并发 | [架构：core](../architecture/core.md) |
-| [src/Framework/Core/PublicHeader/Math.hpp](../../src/Framework/Core/PublicHeader/Math.hpp) | 541 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
+| [src/Framework/Core/PublicHeader/Math.hpp](../../src/Framework/Core/PublicHeader/Math.hpp) | 76 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [src/Framework/Core/PublicHeader/Matrix.hpp](../../src/Framework/Core/PublicHeader/Matrix.hpp) | 375 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [src/Framework/Core/PublicHeader/Module.h](../../src/Framework/Core/PublicHeader/Module.h) | 210 | 并发 | [架构：core](../architecture/core.md) |
 | [src/Framework/Core/PublicHeader/Octree.hpp](../../src/Framework/Core/PublicHeader/Octree.hpp) | 519 | 算法 | [02-bvh-octree-and-scene-query](algorithm/02-bvh-octree-and-scene-query.md) |
 | [src/Framework/Core/PublicHeader/PathInfo.h](../../src/Framework/Core/PublicHeader/PathInfo.h) | 67 | 渲染 | [架构：core](../architecture/core.md) |
+| [src/Framework/Core/PublicHeader/Quaternion.hpp](../../src/Framework/Core/PublicHeader/Quaternion.hpp) | 47 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [src/Framework/Core/PublicHeader/Singleton.hpp](../../src/Framework/Core/PublicHeader/Singleton.hpp) | 17 | 接口/配置/基础辅助 | [架构：core](../architecture/core.md) |
 | [src/Framework/Core/PublicHeader/TaskPool.h](../../src/Framework/Core/PublicHeader/TaskPool.h) | 82 | 并发 | [01-task-and-render-threads](performance/01-task-and-render-threads.md) |
 | [src/Framework/Core/PublicHeader/ThreadInfo.h](../../src/Framework/Core/PublicHeader/ThreadInfo.h) | 10 | 接口/配置/基础辅助 | [01-task-and-render-threads](performance/01-task-and-render-threads.md) |
 | [src/Framework/Core/PublicHeader/Timer.h](../../src/Framework/Core/PublicHeader/Timer.h) | 15 | 接口/配置/基础辅助 | [架构：core](../architecture/core.md) |
-| [src/Framework/Core/PublicHeader/Transform.hpp](../../src/Framework/Core/PublicHeader/Transform.hpp) | 355 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
+| [src/Framework/Core/PublicHeader/Transform.hpp](../../src/Framework/Core/PublicHeader/Transform.hpp) | 412 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [src/Framework/Core/PublicHeader/TypeIDCast.h](../../src/Framework/Core/PublicHeader/TypeIDCast.h) | 115 | 接口/配置/基础辅助 | [架构：core](../architecture/core.md) |
+| [src/Framework/Core/PublicHeader/Vector.hpp](../../src/Framework/Core/PublicHeader/Vector.hpp) | 475 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 
 ## src/Framework/Engine（80 个文件）
 
@@ -731,7 +733,7 @@
 | [src/Tests/main.cpp](../../src/Tests/main.cpp) | 145 | 内存、渲染 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [src/Tests/MaterialBindingTest.cpp](../../src/Tests/MaterialBindingTest.cpp) | 163 | 渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Tests/MaterialContractTest.cpp](../../src/Tests/MaterialContractTest.cpp) | 146 | 渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
-| [src/Tests/MathTest.cpp](../../src/Tests/MathTest.cpp) | 266 | 接口/配置/基础辅助 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
+| [src/Tests/MathTest.cpp](../../src/Tests/MathTest.cpp) | 326 | 接口/配置/基础辅助 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [src/Tests/RenderGraphBuildTest.cpp](../../src/Tests/RenderGraphBuildTest.cpp) | 361 | 内存、渲染 | [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
 | [src/Tests/RenderGraphSnapshotTest.cpp](../../src/Tests/RenderGraphSnapshotTest.cpp) | 204 | 并发、渲染验证 | [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md#只读调试快照) |
 | [src/Tests/RHIRayTracingTest.cpp](../../src/Tests/RHIRayTracingTest.cpp) | 590 | 并发、内存、算法、渲染 | [07-ray-tracing-as-and-sbt](performance/07-ray-tracing-as-and-sbt.md) |

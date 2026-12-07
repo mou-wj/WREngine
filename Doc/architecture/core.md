@@ -23,6 +23,6 @@ ModuleManager 的注册、查找、启动和关闭使用 recursive_mutex；AddMo
 
 ## 数学与空间索引
 
-Math、Matrix、Transform 提供向量、矩阵与变换；BoxSphereBounds 提供 AABB/球界；BVH 和 Octree 为借用图元数组的模板索引。这些类型的具体公式、剪枝行为和退化条件归入 [算法索引](../key_implemetion/README.md)，不在架构说明中重复。
+Vector、Matrix、Quaternion 和 Transform 提供向量、矩阵、四元数与变换。`Vector.hpp` 定义 `Vec2`、`Vec3`、`Vec4` 及其别名，`Math.hpp` 汇入向量与矩阵头并提供通用数学函数。四元数和旋转矩阵的转换入口位于 Transform。BoxSphereBounds 提供 AABB/球界；BVH 和 Octree 为借用图元数组的模板索引。这些类型的具体公式、剪枝行为和退化条件归入 [算法索引](../key_implemetion/README.md)，不在架构说明中重复。
 
 当前 CPU BVH、Renderer 的场景 BVH，以及 Vulkan/DXR 的硬件加速结构是不同实现，不能把它们的构建、精确性或所有权约定混用。

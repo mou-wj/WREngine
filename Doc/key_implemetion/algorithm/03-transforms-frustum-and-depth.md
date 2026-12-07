@@ -1,6 +1,6 @@
 # 矩阵、坐标变换、视锥与深度约定
 
-源码：[Matrix.hpp](../../../src/Framework/Core/PublicHeader/Matrix.hpp)、[Transform.hpp](../../../src/Framework/Core/PublicHeader/Transform.hpp)、[BoxSphereBounds.h](../../../src/Framework/Core/PublicHeader/BoxSphereBounds.h)、[SceneView.cpp](../../../src/Framework/Engine/Private/SceneView.cpp)、[Camera.cpp](../../../src/Framework/Engine/Private/Camera.cpp)、[GBufferParametersHelper.sf](../../../shaders/core/GBufferParametersHelper.sf)。
+源码：[Vector.hpp](../../../src/Framework/Core/PublicHeader/Vector.hpp)、[Matrix.hpp](../../../src/Framework/Core/PublicHeader/Matrix.hpp)、[Transform.hpp](../../../src/Framework/Core/PublicHeader/Transform.hpp)、[BoxSphereBounds.h](../../../src/Framework/Core/PublicHeader/BoxSphereBounds.h)、[SceneView.cpp](../../../src/Framework/Engine/Private/SceneView.cpp)、[Camera.cpp](../../../src/Framework/Engine/Private/Camera.cpp)、[GBufferParametersHelper.sf](../../../shaders/core/GBufferParametersHelper.sf)。
 
 ## 内存顺序与乘法约定分开理解
 
@@ -17,6 +17,18 @@ MakeTransformMatrix 当前为 T×R×S，MakeRotationMatrix 接收角度制，rot
 [SceneComponent.cpp](../../../src/Framework/Engine/Private/SceneComponent.cpp) 按 parentWorld×local 递推世界矩阵，dirty 后再更新。AttachTo(keepWorldTransform=true) 计算 newLocal=inverse(parentWorld)×oldWorld，再提取平移、欧拉角和缩放，意图保持世界变换。
 
 矩阵列长度提取缩放会丢失负尺度符号，一般带 shear 的矩阵也不能无损表示为该 TRS；欧拉角存在奇异姿态。SetWorldLocation 使用父逆矩阵转换，而当前 SetWorldRotation/SetWorldScale 直接写入 local 字段，不能根据函数名声称有父节点时也完成了严格世界空间赋值。AttachTo 对层级环的防护也应单独核查，否则递归 dirty/更新可能无法终止。
+
+## 四元数与旋转矩阵
+
+`Quaternion<T>` 以 `(X, Y, Z, W)` 保存三个虚部和一个实部，默认值 `(0, 0, 0, 1)` 表示单位旋转。`Quat` 为 float 版本，`Quatd` 为 double 版本。轴角旋转的四元数为 `q=(axis·sin(θ/2),cos(θ/2))`，其中 axis 为单位向量，θ 使用弧度。两个相反符号的单位四元数表示同一个旋转。[Quaternion.hpp](../../../src/Framework/Core/PublicHeader/Quaternion.hpp)
+
+`MakeRotationMatrix(q)` 先以最大绝对分量缩放，再归一化，避免有限分量过大或过小时直接平方导致溢出或下溢。零或非有限四元数按单位旋转处理。对单位四元数 `q=(u,w)`，用 `q·(v,0)·conjugate(q)` 旋转向量，展开得到 `R = (w²-u·u)I + 2uuᵀ + 2w[u]×`，其中 `[u]×v=u×v`。代码将该式展开到 4×4 矩阵的左上角。保持既有列向量约定，绕 +Z 正转 90° 将 +X 变成 +Y。
+
+`GetQuaternionRotation(matrix)` 接收 3×3 或 4×4，读取左上 3×3 并直接返回 `Quaternion<T>`。输入的旋转块应由有限的单位正交基组成，行列式为 +1。需要从带缩放的变换提取旋转时，由调用方先分离缩放并提供有效旋转块。4×4 的平移不参与运算。
+
+提取时由上式可得 `1+trace(R)=4w²`。迹为正时先求 w，再用反对称元素差求 x、y、z，例如 `R21-R12=4wx`。接近 180° 时 w 接近零，改由最大对角元素求相应虚部，例如 `1+R00-R11-R22=4x²`，再用 `R01+R10=4xy` 等关系整理其他分量。最终结果再次归一化。两种转换都是常数复杂度，无堆分配。[转换实现](../../../src/Framework/Core/PublicHeader/Transform.hpp)
+
+`Tests.exe -test=MathTest` 包含单位旋转、正交轴方向、三个半转分支、组合旋转与平移、极大分量及无效四元数回退检查。
 
 ## LookAtRH 的推导
 
