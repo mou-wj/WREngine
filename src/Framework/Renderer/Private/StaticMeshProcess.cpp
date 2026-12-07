@@ -80,9 +80,7 @@ namespace Renderer {
     std::unordered_map<MeshBatchKey,std::unordered_map<MeshElementKey,std::set<uint32_t>>>  GMeshBatchElementMap;
     std::unordered_map<size_t,Core::Mat4> GTransformMap;
 
-    bool IsSameInstanceSet(
-        const std::vector<uint32_t>& lhs,
-        const std::set<uint32_t>& rhs)
+    bool IsSameInstanceSet(const std::vector<uint32_t>& lhs, const std::set<uint32_t>& rhs)
     {
         if (lhs.size() != rhs.size())
         {
@@ -138,8 +136,7 @@ namespace Renderer {
                 const MeshElementKey& elementKey = elementPair.first;
                 const std::set<uint32_t>& instanceIds = elementPair.second;
 
-                MeshBatchElement& element =
-                    batch.Elements.emplace_back();
+                MeshBatchElement& element = batch.Elements.emplace_back();
 
                 element.FirstIndex = elementKey.FirstIndex;
                 element.NumIndices = elementKey.NumIndices;
@@ -147,18 +144,14 @@ namespace Renderer {
 
                 if (bFirstElement)
                 {
-                    batch.InstanceDataIds.assign(
-                        instanceIds.begin(),
-                        instanceIds.end());
+                    batch.InstanceDataIds.assign(instanceIds.begin(), instanceIds.end());
 
                     bFirstElement = false;
 					batch.LocalToWorld = GTransformMap[*instanceIds.begin()];
                 }
                 else
                 {
-                    assert(IsSameInstanceSet(
-                        batch.InstanceDataIds,
-                        instanceIds));
+                    assert(IsSameInstanceSet(batch.InstanceDataIds, instanceIds));
                 }
             }
 
@@ -232,8 +225,7 @@ namespace Renderer {
             // TODO: 根据距离选择LOD
             const uint32_t lodIndex = 0;
 
-            const LODResource& lod =
-                renderData->GetLODResource(lodIndex);
+            const LODResource& lod = renderData->GetLODResource(lodIndex);
 
             if (!lod.VertexFactory)
             {
@@ -242,8 +234,7 @@ namespace Renderer {
 
             for (const SectionInfo& section : lod.Sections)
             {
-                auto* material =
-                    mesh->GetStaticMeshComponent()->GetMaterial(section.MaterialIndex);
+                auto* material = mesh->GetStaticMeshComponent()->GetMaterial(section.MaterialIndex);
 
                 if (!material || IsTransparentBlend(material->GetBlendMode()))
                 {

@@ -42,10 +42,7 @@ namespace Renderer {
     //====================================================
 
     PrimitiveSceneInfo::
-        PrimitiveSceneInfo(
-            std::unique_ptr<
-            Engine::PrimitiveSceneProxy>
-            inProxy)
+        PrimitiveSceneInfo(std::unique_ptr< Engine::PrimitiveSceneProxy> inProxy)
         :
         m_Proxy(std::move(inProxy))
     {
@@ -57,10 +54,7 @@ namespace Renderer {
     //====================================================
 
     LightSceneInfo::
-        LightSceneInfo(
-            std::unique_ptr<
-            Engine::LightSceneProxy>
-            inProxy)
+        LightSceneInfo(std::unique_ptr< Engine::LightSceneProxy> inProxy)
         :
         m_Proxy(std::move(inProxy))
     {
@@ -311,9 +305,7 @@ namespace Renderer {
     }
 
 
-    void Scene::AddPrimitive(
-        Engine::PrimitiveComponent*
-        component)
+    void Scene::AddPrimitive(Engine::PrimitiveComponent* component)
     {
         if (!component)
         {
@@ -323,9 +315,7 @@ namespace Renderer {
             return;
         }
         component->SetSceneOwner(this);
-        auto proxy =
-            std::unique_ptr<Engine::PrimitiveSceneProxy>(component
-            ->CreateSceneProxy());
+        auto proxy = std::unique_ptr<Engine::PrimitiveSceneProxy>(component ->CreateSceneProxy());
 
         if (!proxy)
         {
@@ -338,22 +328,16 @@ namespace Renderer {
             ESceneCommandType
             ::AddPrimitive;
 
-        command.PrimitiveComponent =
-            component;
+        command.PrimitiveComponent = component;
 
-        command.PrimitiveProxy =
-            std::move(proxy);
+        command.PrimitiveProxy = std::move(proxy);
 
-        std::scoped_lock lock(
-            m_PendingCommandMutex);
+        std::scoped_lock lock(m_PendingCommandMutex);
 
-        m_PendingCommands.push_back(
-            std::move(command));
+        m_PendingCommands.push_back(std::move(command));
     }
 
-    void Scene::RemovePrimitive(
-        Engine::PrimitiveComponent*
-        component)
+    void Scene::RemovePrimitive(Engine::PrimitiveComponent* component)
     {
         if (m_PrimitiveInfos.find(component) == m_PrimitiveInfos.end()) {
             return;
@@ -365,19 +349,14 @@ namespace Renderer {
             ESceneCommandType
             ::RemovePrimitive;
 
-        command.PrimitiveComponent =
-            component;
+        command.PrimitiveComponent = component;
 
-        std::scoped_lock lock(
-            m_PendingCommandMutex);
+        std::scoped_lock lock(m_PendingCommandMutex);
 
-        m_PendingCommands.push_back(
-            std::move(command));
+        m_PendingCommands.push_back(std::move(command));
     }
 
-    void Scene::AddLight(
-        Engine::LightComponent*
-        component)
+    void Scene::AddLight(Engine::LightComponent* component)
     {
         if (!component)
         {
@@ -405,9 +384,7 @@ namespace Renderer {
             if (sky) throw std::invalid_argument("A scene can only have one enabled sky light; remove the current sky light before adding another");
         }
         component->SetSceneOwner(this);
-        auto proxy =
-            std::unique_ptr<Engine::LightSceneProxy>(component
-            ->CreateSceneProxy());
+        auto proxy = std::unique_ptr<Engine::LightSceneProxy>(component ->CreateSceneProxy());
 
         if (!proxy)
         {
@@ -420,19 +397,14 @@ namespace Renderer {
             ESceneCommandType
             ::AddLight;
 
-        command.LightComponent =
-            component;
+        command.LightComponent = component;
 
-        command.LightProxy =
-            std::move(proxy);
+        command.LightProxy = std::move(proxy);
 
-        m_PendingCommands.push_back(
-            std::move(command));
+        m_PendingCommands.push_back(std::move(command));
     }
 
-    void Scene::RemoveLight(
-        Engine::LightComponent*
-        component)
+    void Scene::RemoveLight(Engine::LightComponent* component)
     {
         if (GetSceneSetting().LightHintTarget == component) {
             GetSceneSetting().LightHintTarget = nullptr;
@@ -447,14 +419,11 @@ namespace Renderer {
             ESceneCommandType
             ::RemoveLight;
 
-        command.LightComponent =
-            component;
+        command.LightComponent = component;
 
-        std::scoped_lock lock(
-            m_PendingCommandMutex);
+        std::scoped_lock lock(m_PendingCommandMutex);
 
-        m_PendingCommands.push_back(
-            std::move(command));
+        m_PendingCommands.push_back(std::move(command));
     }
 
     void Scene::FlushPendingUpdates()
@@ -464,11 +433,9 @@ namespace Renderer {
             commands;
 
         {
-            std::scoped_lock lock(
-                m_PendingCommandMutex);
+            std::scoped_lock lock(m_PendingCommandMutex);
 
-            commands.swap(
-                m_PendingCommands);
+            commands.swap(m_PendingCommands);
         }
         if (!commands.empty() && m_SuperResolution)
         {
@@ -493,10 +460,7 @@ namespace Renderer {
                             .PrimitiveComponent]
                         =
                         std::make_unique<
-                        PrimitiveSceneInfo>(
-                            std::move(
-                                command
-                                .PrimitiveProxy));
+                        PrimitiveSceneInfo>(std::move(command .PrimitiveProxy));
 
                     PrimitiveSceneInfo* addedInfo = m_PrimitiveInfos[command.PrimitiveComponent].get();
                     m_GPUResourceInfo.DirtyFlags |=
@@ -510,9 +474,7 @@ namespace Renderer {
                 {
                     auto existingIt = m_PrimitiveInfos.find(command.PrimitiveComponent);
 
-                    m_PrimitiveInfos.erase(
-                        command
-                        .PrimitiveComponent);
+                    m_PrimitiveInfos.erase(command .PrimitiveComponent);
 
                     m_GPUResourceInfo.DirtyFlags |=
                         ESceneGPUResourceDirty
@@ -530,10 +492,7 @@ namespace Renderer {
                             .LightComponent]
                         =
                         std::make_unique<
-                        LightSceneInfo>(
-                            std::move(
-                                command
-                                .LightProxy));
+                        LightSceneInfo>(std::move(command .LightProxy));
                     m_LightInfos[command.LightComponent]->bEnabled=command.LightComponent->IsEnabled();
                     
                     break;
@@ -555,9 +514,7 @@ namespace Renderer {
                         }
                         m_LightIndexs.erase(proxy);
                     }
-                    m_LightInfos.erase(
-                        command
-                        .LightComponent);
+                    m_LightInfos.erase(command .LightComponent);
                     
                     break;
                 }
@@ -708,45 +665,35 @@ namespace Renderer {
         return false;
     }
 
-    void Scene::ForEachPrimitive(
-        std::function<void(
-            Engine::PrimitiveSceneProxy*)>
-        visitor)
+    void Scene::ForEachPrimitive(std::function<void(Engine::PrimitiveSceneProxy*)> visitor)
     {
         for (auto& pair
             : m_PrimitiveInfos)
         {
-            auto* info =
-                pair.second.get();
+            auto* info = pair.second.get();
 
             if (!info->bVisible)
             {
                 continue;
             }
 
-            visitor(
-                info->GetProxy());
+            visitor(info->GetProxy());
         }
     }
 
-    void Scene::ForEachLight(
-        std::function<void(
-            Engine::LightSceneProxy*)>
-        visitor)
+    void Scene::ForEachLight(std::function<void(Engine::LightSceneProxy*)> visitor)
     {
         for (auto& pair
             : m_LightInfos)
         {
-            auto* info =
-                pair.second.get();
+            auto* info = pair.second.get();
 
             if (!info->bEnabled)
             {
                 continue;
             }
 
-            visitor(
-                info->GetProxy());
+            visitor(info->GetProxy());
         }
     }
 
@@ -1035,8 +982,7 @@ namespace Renderer {
                 lightIndex++;
                 auto dirProxy = dynamic_cast<DirectionalLightSceneProxy*>(proxy);
                 data.Direction = dirProxy ? dirProxy->GetDirection() : Core::Float3(0.0f, -1.0f, 0.0f);
-                gpuData.emplace_back(
-                    data);
+                gpuData.emplace_back(data);
                 
             }
 
@@ -1095,13 +1041,10 @@ namespace Renderer {
                 auto pointLightProxy = dynamic_cast<PointLightSceneProxy*>(proxy);
                 data.Radius = pointLightProxy->GetAttenuationRadius();
 
-                gpuData.emplace_back(
-                    data);
+                gpuData.emplace_back(data);
             }
 
-            lightRes.PointLightCount =
-                static_cast<uint32_t>(
-                    gpuData.size());
+            lightRes.PointLightCount = static_cast<uint32_t>(gpuData.size());
             RHI::RHIBufferDesc desc;
             desc.Size = gpuData.size() * sizeof(PointLightData);
             if (desc.Size == 0) {
@@ -1160,13 +1103,10 @@ namespace Renderer {
                 data.InnerConeCos = std::cos(spotLightProxy->GetInnerConeAngle());
                 data.OuterConeCos = std::cos(spotLightProxy->GetOuterConeAngle());
 
-                gpuData.emplace_back(
-                    data);
+                gpuData.emplace_back(data);
             }
 
-            lightRes.SpotLightCount =
-                static_cast<uint32_t>(
-                    gpuData.size());
+            lightRes.SpotLightCount = static_cast<uint32_t>(gpuData.size());
             RHI::RHIBufferDesc desc;
             desc.Size = gpuData.size() * sizeof(SpotLightData);
             if (desc.Size == 0) {

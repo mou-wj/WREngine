@@ -14,8 +14,7 @@ namespace Renderer
     ===============================================================================
     */
 
-    bool StaticMeshMaterialShaderVS::ShouldCompilePermutation(
-        const RenderCore::ShaderPermutationParameters& parameters)
+    bool StaticMeshMaterialShaderVS::ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters)
     {
         const MeshMaterialShaderPermutationParameters& meshParams =
             static_cast<const MeshMaterialShaderPermutationParameters&>(parameters);
@@ -204,8 +203,7 @@ namespace Renderer
      ===============================================================================
      */
 
-    bool PositionOnlyVS::ShouldCompilePermutation(
-        const RenderCore::ShaderPermutationParameters& parameters)
+    bool PositionOnlyVS::ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters)
     {
         return true;
     }
@@ -242,8 +240,7 @@ namespace Renderer
      ===============================================================================
      */
     
-    bool DepthShadowPassPS::ShouldCompilePermutation(
-        const RenderCore::ShaderPermutationParameters& parameters)
+    bool DepthShadowPassPS::ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters)
     {
         const MeshMaterialShaderPermutationParameters& meshParams =
             static_cast<const MeshMaterialShaderPermutationParameters&>(parameters);

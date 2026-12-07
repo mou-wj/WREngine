@@ -114,9 +114,7 @@ namespace Renderer {
         return projected;
     }
 
-    bool ExecuteHZBOcclusionTestPass(
-        const HZBOcclusionTestInput& input,
-        std::vector<uint32_t>& outVisibilityFlags)
+    bool ExecuteHZBOcclusionTestPass(const HZBOcclusionTestInput& input, std::vector<uint32_t>& outVisibilityFlags)
     {
         outVisibilityFlags.clear();
 

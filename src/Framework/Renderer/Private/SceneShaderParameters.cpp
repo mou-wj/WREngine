@@ -5,12 +5,7 @@
 namespace Renderer {
 
 
-    void BuildShaderParameters(
-        Scene*
-        scene,
-        RenderCore::RenderGraphBuilder& builder,
-        SceneShaderParameters&
-        out) {
+    void BuildShaderParameters(Scene* scene, RenderCore::RenderGraphBuilder& builder, SceneShaderParameters& out) {
         const auto& sceneLightResourceInfo = scene->GetGPUResourceInfo().LightResourceInfo;
         out.LightParameters.PointLightCount = sceneLightResourceInfo.PointLightCount;
         out.LightParameters.SpotLightCount = sceneLightResourceInfo.SpotLightCount;

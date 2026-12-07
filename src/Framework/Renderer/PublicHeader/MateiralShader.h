@@ -43,8 +43,7 @@ namespace Renderer
         /*
             Whether this shader should compile for the given material.
         */
-        static bool ShouldCompilePermutation(
-            const RenderCore::ShaderPermutationParameters& parameters)
+        static bool ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters)
         {
             return true;
         }

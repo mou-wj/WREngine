@@ -44,10 +44,7 @@ namespace Renderer {
     {
     public:
 
-        explicit PrimitiveSceneInfo(
-            std::unique_ptr<
-            Engine::PrimitiveSceneProxy>
-            inProxy);
+        explicit PrimitiveSceneInfo(std::unique_ptr< Engine::PrimitiveSceneProxy> inProxy);
 
         Engine::PrimitiveSceneProxy*
             GetProxy() const
@@ -78,10 +75,7 @@ namespace Renderer {
     {
     public:
 
-        explicit LightSceneInfo(
-            std::unique_ptr<
-            Engine::LightSceneProxy>
-            inProxy);
+        explicit LightSceneInfo(std::unique_ptr< Engine::LightSceneProxy> inProxy);
 
         Engine::LightSceneProxy*
             GetProxy() const

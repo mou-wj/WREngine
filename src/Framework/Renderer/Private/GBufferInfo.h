@@ -62,11 +62,7 @@ namespace Renderer
             ChannelCount = 0;
         }
 
-        FGBufferItem(
-            EGBufferSlot inSlot,
-            int inTargetIndex,
-            uint8_t inChannelStart,
-            uint8_t inChannelCount)
+        FGBufferItem(EGBufferSlot inSlot, int inTargetIndex, uint8_t inChannelStart, uint8_t inChannelCount)
         {
             bIsValid = true;
             BufferSlot = inSlot;
@@ -103,10 +99,7 @@ namespace Renderer
             bIsShaderResource = true;
         }
 
-        FGBufferTarget(
-            RHI::ERHIFormat inType,
-            const std::string& inName,
-            bool bInIsSrgb = false)
+        FGBufferTarget(RHI::ERHIFormat inType, const std::string& inName, bool bInIsSrgb = false)
         {
             TargetFormat = inType;
             TargetName = inName;
@@ -193,13 +186,9 @@ namespace Renderer
 
     FGBufferInfo CreateGBufferInfo(const FGBufferParams& params);
 
-    const FGBufferItem* FindGBufferSlot(
-        const FGBufferInfo& gBufferInfo,
-        EGBufferSlot slot);
+    const FGBufferItem* FindGBufferSlot(const FGBufferInfo& gBufferInfo, EGBufferSlot slot);
 
-    const FGBufferTarget* FindGBufferTargetByName(
-        const FGBufferInfo& gBufferInfo,
-        const std::string& name);
+    const FGBufferTarget* FindGBufferTargetByName(const FGBufferInfo& gBufferInfo, const std::string& name);
 
     BEGIN_SHADER_PARAMETER_STRUCT(GBufferInputParameters)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D, GBufferA)

@@ -27,8 +27,7 @@ namespace Renderer
         DECLARE_MESH_MATERIAL_SHADER_TYPE(StaticMeshMaterialShaderVS)
 
 
-        static bool ShouldCompilePermutation(
-            const RenderCore::ShaderPermutationParameters& parameters);
+        static bool ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters);
 
         static void ModifyShaderCompilerEnvironment(
             const RenderCore::ShaderPermutationParameters& parameters,
@@ -55,8 +54,7 @@ namespace Renderer
         DECLARE_MESH_MATERIAL_SHADER_TYPE(StaticMeshMaterialShaderPS)
 
 
-        static bool ShouldCompilePermutation(
-            const RenderCore::ShaderPermutationParameters& parameters);
+        static bool ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters);
 
         static void ModifyShaderCompilerEnvironment(
             const RenderCore::ShaderPermutationParameters& parameters,
@@ -83,8 +81,7 @@ namespace Renderer
         DECLARE_MESH_MATERIAL_SHADER_TYPE(StaticMeshMaterialGBufferShaderPS)
 
 
-        static bool ShouldCompilePermutation(
-            const RenderCore::ShaderPermutationParameters& parameters);
+        static bool ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters);
 
         static void ModifyShaderCompilerEnvironment(
             const RenderCore::ShaderPermutationParameters& parameters,
@@ -176,8 +173,7 @@ namespace Renderer
         // Define the instancing permutation domain.
         using PermutationDomain = RenderCore::ShaderPermutationDomain<InstancePermutation>;
         DECLARE_GLOBAL_SHADER_TYPE(PositionOnlyVS)
-        static bool ShouldCompilePermutation(
-            const RenderCore::ShaderPermutationParameters& parameters);
+        static bool ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters);
 
         static void ModifyShaderCompilerEnvironment(
             const RenderCore::ShaderPermutationParameters& parameters,
@@ -209,8 +205,7 @@ namespace Renderer
         // Define the depth storage permutation domain.
         using PermutationDomain = RenderCore::ShaderPermutationDomain<DepthStoreModeDim>;
         DECLARE_GLOBAL_SHADER_TYPE(DepthShadowPassPS)
-        static bool ShouldCompilePermutation(
-            const RenderCore::ShaderPermutationParameters& parameters);
+        static bool ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters);
 
         static void ModifyShaderCompilerEnvironment(
             const RenderCore::ShaderPermutationParameters& parameters,

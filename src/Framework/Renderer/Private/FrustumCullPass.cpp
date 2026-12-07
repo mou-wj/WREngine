@@ -16,9 +16,7 @@ namespace Renderer {
         RHI::ERHIShaderFrequency::Compute
     );
 
-    bool ExecuteFrustumCullPass(
-        const FrustumCullPassInput& input,
-        std::vector<uint32_t>& outVisibilityFlags)
+    bool ExecuteFrustumCullPass(const FrustumCullPassInput& input, std::vector<uint32_t>& outVisibilityFlags)
     {
         outVisibilityFlags.clear();
 
@@ -151,10 +149,7 @@ namespace Renderer {
         RHI::RHIReadBufferInfo readInfo;
         readInfo.Offset = 0;
         readInfo.Size = input.PrimitiveCount * sizeof(uint32_t);
-        void* mapped = RHI::GRHIApi->MapReadBuffer(
-            readbackCmd,
-            input.VisibilityFlagsBuffer->GetRHI(),
-            readInfo);
+        void* mapped = RHI::GRHIApi->MapReadBuffer(readbackCmd, input.VisibilityFlagsBuffer->GetRHI(), readInfo);
 
         if (!mapped)
         {
@@ -166,10 +161,7 @@ namespace Renderer {
         computeQueue->WaitValue(readbackFenceValue);
 
         outVisibilityFlags.resize(input.PrimitiveCount);
-        std::memcpy(
-            outVisibilityFlags.data(),
-            mapped,
-            input.PrimitiveCount * sizeof(uint32_t));
+        std::memcpy(outVisibilityFlags.data(), mapped, input.PrimitiveCount * sizeof(uint32_t));
 
         RHI::GRHIApi->Unmap(mapped);
 

@@ -80,8 +80,7 @@ namespace Renderer {
     }
 
 
-    void RenderModule::BeginRender(
-        Engine::SceneViewFamily* views)
+    void RenderModule::BeginRender(Engine::SceneViewFamily* views)
     {
 
         const auto sceneSetting = views->Scene->GetSceneSetting();

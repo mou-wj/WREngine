@@ -110,11 +110,7 @@ namespace Renderer {
         auto skyboxEnvMap = builder.RegisterExternalTexture("SkyboxEnvMap", envMap);
         params->vsParam.View = view.ViewMatrix;
 
-        auto project = Core::PerspectiveRhNo(
-            Core::DegToRad(90.f),
-            1,
-            0.1,
-            100);
+        auto project = Core::PerspectiveRhNo(Core::DegToRad(90.f), 1, 0.1, 100);
         params->vsParam.Projection = project;
         //params->vertexFactoryParameters.LocalToWorld = meshSceneProxy->GetLocalToWorld();
         params->psParam.SkyCubemap = skyboxEnvMap;

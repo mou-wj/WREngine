@@ -202,8 +202,7 @@ namespace Renderer
 
 
 
-    bool GlobalDistanceField::Initialize(
-        float inVoxelSize)
+    bool GlobalDistanceField::Initialize(float inVoxelSize)
     {
         if (m_bIsInitialized) { return true; }
         m_bIsInitialized = true;
@@ -229,9 +228,7 @@ namespace Renderer
         m_VoxelSize = inVoxelSize;
 
 
-        m_BlockWorldSize =
-            m_Atlas->GetBlockResolution() *
-            m_VoxelSize;
+        m_BlockWorldSize = m_Atlas->GetBlockResolution() * m_VoxelSize;
 
 
         return true;
@@ -245,8 +242,7 @@ namespace Renderer
         {
             for (auto& pair : m_Blocks)
             {
-                m_Atlas->Free(
-                    pair.second.Allocation);
+                m_Atlas->Free(pair.second.Allocation);
             }
         }
 
@@ -259,15 +255,9 @@ namespace Renderer
 
 
 
-    uint32_t GlobalDistanceField::CalculateBlockId(
-        int32_t x,
-        int32_t y,
-        int32_t z) const
+    uint32_t GlobalDistanceField::CalculateBlockId(int32_t x, int32_t y, int32_t z) const
     {
-        return
-            x +
-            y * m_GridSizeX +
-            z * m_GridSizeX * m_GridSizeY;
+        return x + y * m_GridSizeX + z * m_GridSizeX * m_GridSizeY;
     }
 
 
@@ -280,54 +270,32 @@ namespace Renderer
     {
         Core::Float3 delta = position - m_Bounds.Min;
 
-        x =
-            static_cast<int32_t>(
-                std::floor(delta.X / m_BlockWorldSize));
+        x = static_cast<int32_t>(std::floor(delta.X / m_BlockWorldSize));
 
 
-        y =
-            static_cast<int32_t>(
-                std::floor(delta.Y / m_BlockWorldSize));
+        y = static_cast<int32_t>(std::floor(delta.Y / m_BlockWorldSize));
 
 
-        z =
-            static_cast<int32_t>(
-                std::floor(delta.Z / m_BlockWorldSize));
+        z = static_cast<int32_t>(std::floor(delta.Z / m_BlockWorldSize));
     }
 
 
 
-    Core::BoxSphereBounds GlobalDistanceField::CalculateBlockBounds(
-        int32_t x,
-        int32_t y,
-        int32_t z) const
+    Core::BoxSphereBounds GlobalDistanceField::CalculateBlockBounds(int32_t x, int32_t y, int32_t z) const
     {
-        Core::Float3 min(
-            x * m_BlockWorldSize,
-            y * m_BlockWorldSize,
-            z * m_BlockWorldSize);
+        Core::Float3 min(x * m_BlockWorldSize, y * m_BlockWorldSize, z * m_BlockWorldSize);
 
         min += m_Bounds.Min;
 
-        Core::Float3 max =
-            min +
-            Core::Float3(
-                m_BlockWorldSize,
-                m_BlockWorldSize,
-                m_BlockWorldSize);
+        Core::Float3 max = min + Core::Float3(m_BlockWorldSize, m_BlockWorldSize, m_BlockWorldSize);
 
 
 
-        return Core::BoxSphereBounds(
-            Core::AABB(
-                min,
-                max));
+        return Core::BoxSphereBounds(Core::AABB(min, max));
     }
 
 
-    bool GlobalDistanceField::Allocate(
-        const Core::AABB& bounds,
-        GlobalDistanceFieldBlockClipMap& outClipMap)
+    bool GlobalDistanceField::Allocate(const Core::AABB& bounds, GlobalDistanceFieldBlockClipMap& outClipMap)
     {
         if (!m_Atlas || bounds.IsEmpty())
         {
@@ -347,24 +315,15 @@ namespace Renderer
 
 
 
-        CalculateBlockCoordinate(
-            bounds.Min,
-            minX,
-            minY,
-            minZ);
+        CalculateBlockCoordinate(bounds.Min, minX, minY, minZ);
 
 
 
-        CalculateBlockCoordinate(
-            bounds.Max,
-            maxX,
-            maxY,
-            maxZ);
+        CalculateBlockCoordinate(bounds.Max, maxX, maxY, maxZ);
 
 
 
-        outClipMap.Bounds =
-            Core::BoxSphereBounds(bounds);
+        outClipMap.Bounds = Core::BoxSphereBounds(bounds);
 
 
 
@@ -374,16 +333,13 @@ namespace Renderer
 
 
 
-        outClipMap.SizeX =
-            maxX - minX + 1;
+        outClipMap.SizeX = maxX - minX + 1;
 
 
-        outClipMap.SizeY =
-            maxY - minY + 1;
+        outClipMap.SizeY = maxY - minY + 1;
 
 
-        outClipMap.SizeZ =
-            maxZ - minZ + 1;
+        outClipMap.SizeZ = maxZ - minZ + 1;
 
 
 
@@ -393,23 +349,17 @@ namespace Renderer
             {
                 for (int32_t x = minX; x <= maxX; x++)
                 {
-                    uint32_t blockId =
-                        CalculateBlockId(
-                            x,
-                            y,
-                            z);
+                    uint32_t blockId = CalculateBlockId(x, y, z);
 
 
 
-                    auto it =
-                        m_Blocks.find(blockId);
+                    auto it = m_Blocks.find(blockId);
 
 
 
                     if (it != m_Blocks.end())
                     {
-                        outClipMap.BlockIds.push_back(
-                            blockId);
+                        outClipMap.BlockIds.push_back(blockId);
 
                         continue;
                     }
@@ -425,20 +375,14 @@ namespace Renderer
                     block.GridX = x;
 
 
-                    block.GridY =
-                        y;
+                    block.GridY = y;
 
 
-                    block.GridZ =
-                        z;
+                    block.GridZ = z;
 
 
 
-                    block.Bounds =
-                        CalculateBlockBounds(
-                            x,
-                            y,
-                            z).Box;
+                    block.Bounds = CalculateBlockBounds(x, y, z).Box;
 
 
 
@@ -453,23 +397,17 @@ namespace Renderer
 
                     page.Valid = 1;
 
-                    page.AllocationX =
-                        block.Allocation.X;
+                    page.AllocationX = block.Allocation.X;
 
-                    page.AllocationY =
-                        block.Allocation.Y;
+                    page.AllocationY = block.Allocation.Y;
 
-                    page.AllocationZ =
-                        block.Allocation.Z;
+                    page.AllocationZ = block.Allocation.Z;
 
-                    m_Blocks.emplace(
-                        blockId,
-                        block);
+                    m_Blocks.emplace(blockId, block);
 
 
 
-                    outClipMap.BlockIds.push_back(
-                        blockId);
+                    outClipMap.BlockIds.push_back(blockId);
                 }
             }
         }
@@ -481,8 +419,7 @@ namespace Renderer
 
 
 
-    void GlobalDistanceField::Release(
-        const GlobalDistanceFieldBlockClipMap& clipMap)
+    void GlobalDistanceField::Release(const GlobalDistanceFieldBlockClipMap& clipMap)
     {
         if (!m_Atlas)
         {
@@ -493,8 +430,7 @@ namespace Renderer
 
         for (uint32_t blockId : clipMap.BlockIds)
         {
-            auto it =
-                m_Blocks.find(blockId);
+            auto it = m_Blocks.find(blockId);
 
 
 
@@ -505,8 +441,7 @@ namespace Renderer
 
 
 
-            m_Atlas->Free(
-                it->second.Allocation);
+            m_Atlas->Free(it->second.Allocation);
 
 
 
@@ -516,9 +451,7 @@ namespace Renderer
 
 
 
-    bool GlobalDistanceField::GetBlock(
-        const Core::Float3& position,
-        GlobalDistanceFieldBlock& outBlock) const
+    bool GlobalDistanceField::GetBlock(const Core::Float3& position, GlobalDistanceFieldBlock& outBlock) const
     {
         int32_t x;
         int32_t y;
@@ -526,24 +459,15 @@ namespace Renderer
 
 
 
-        CalculateBlockCoordinate(
-            position,
-            x,
-            y,
-            z);
+        CalculateBlockCoordinate(position, x, y, z);
 
 
 
-        uint32_t blockId =
-            CalculateBlockId(
-                x,
-                y,
-                z);
+        uint32_t blockId = CalculateBlockId(x, y, z);
 
 
 
-        auto it =
-            m_Blocks.find(blockId);
+        auto it = m_Blocks.find(blockId);
 
 
 
@@ -554,8 +478,7 @@ namespace Renderer
 
 
 
-        outBlock =
-            it->second;
+        outBlock = it->second;
 
 
         return true;
@@ -563,9 +486,7 @@ namespace Renderer
 
 
 
-    void GlobalDistanceField::GetBlocksInsideBounds(
-        const Core::AABB& bounds,
-        std::vector<uint32_t>& outBlockIds) const
+    void GlobalDistanceField::GetBlocksInsideBounds(const Core::AABB& bounds, std::vector<uint32_t>& outBlockIds) const
     {
         outBlockIds.clear();
 
@@ -582,19 +503,11 @@ namespace Renderer
 
 
 
-        CalculateBlockCoordinate(
-            bounds.Min,
-            minX,
-            minY,
-            minZ);
+        CalculateBlockCoordinate(bounds.Min, minX, minY, minZ);
 
 
 
-        CalculateBlockCoordinate(
-            bounds.Max,
-            maxX,
-            maxY,
-            maxZ);
+        CalculateBlockCoordinate(bounds.Max, maxX, maxY, maxZ);
 
 
 
@@ -604,19 +517,14 @@ namespace Renderer
             {
                 for (int32_t x = minX; x <= maxX; x++)
                 {
-                    uint32_t blockId =
-                        CalculateBlockId(
-                            x,
-                            y,
-                            z);
+                    uint32_t blockId = CalculateBlockId(x, y, z);
 
 
 
                     if (m_Blocks.find(blockId)
                         != m_Blocks.end())
                     {
-                        outBlockIds.push_back(
-                            blockId);
+                        outBlockIds.push_back(blockId);
                     }
                 }
             }
@@ -625,11 +533,9 @@ namespace Renderer
 
 
 
-    const GlobalDistanceFieldBlock* GlobalDistanceField::GetBlock(
-        uint32_t blockId) const
+    const GlobalDistanceFieldBlock* GlobalDistanceField::GetBlock(uint32_t blockId) const
     {
-        auto it =
-            m_Blocks.find(blockId);
+        auto it = m_Blocks.find(blockId);
 
 
         if (it == m_Blocks.end())
@@ -643,12 +549,9 @@ namespace Renderer
 
 
 
-    bool GlobalDistanceField::GetBlockAllocation(
-        uint32_t blockId,
-        Engine::DistanceFieldAllocation& outAllocation) const
+    bool GlobalDistanceField::GetBlockAllocation(uint32_t blockId, Engine::DistanceFieldAllocation& outAllocation) const
     {
-        auto block =
-            GetBlock(blockId);
+        auto block = GetBlock(blockId);
 
 
         if (!block)
@@ -657,8 +560,7 @@ namespace Renderer
         }
 
 
-        outAllocation =
-            block->Allocation;
+        outAllocation = block->Allocation;
 
 
         return true;

@@ -160,8 +160,7 @@ namespace Renderer
     public:
 
 
-        bool Initialize(
-            float inVoxelSize = 5/64.0);
+        bool Initialize(float inVoxelSize = 5/64.0);
 
 
 
@@ -175,43 +174,35 @@ namespace Renderer
         /**
          * 根据世界范围分配Block
          */
-        bool Allocate(
-            const Core::AABB& bounds,
-            GlobalDistanceFieldBlockClipMap& outClipMap);
+        bool Allocate(const Core::AABB& bounds, GlobalDistanceFieldBlockClipMap& outClipMap);
 
 
 
         /**
          * 释放区域对应Block
          */
-        void Release(
-            const GlobalDistanceFieldBlockClipMap& clipMap);
+        void Release(const GlobalDistanceFieldBlockClipMap& clipMap);
 
 
 
         /**
          * 根据世界位置获取Block
          */
-        bool GetBlock(
-            const Core::Float3& position,
-            GlobalDistanceFieldBlock& outBlock) const;
+        bool GetBlock(const Core::Float3& position, GlobalDistanceFieldBlock& outBlock) const;
 
 
 
         /**
          * 获取范围内所有Block
          */
-        void GetBlocksInsideBounds(
-            const Core::AABB& bounds,
-            std::vector<uint32_t>& outBlockIds) const;
+        void GetBlocksInsideBounds(const Core::AABB& bounds, std::vector<uint32_t>& outBlockIds) const;
 
 
 
         /**
          * 获取Block
          */
-        const GlobalDistanceFieldBlock* GetBlock(
-            uint32_t blockId) const;
+        const GlobalDistanceFieldBlock* GetBlock(uint32_t blockId) const;
 
 
 
@@ -220,9 +211,7 @@ namespace Renderer
          *
          * 实际上传交给Renderer
          */
-        bool GetBlockAllocation(
-            uint32_t blockId,
-            Engine::DistanceFieldAllocation& outAllocation) const;
+        bool GetBlockAllocation(uint32_t blockId, Engine::DistanceFieldAllocation& outAllocation) const;
 
 		void UploadBlockIndexBufferToGPU();
 
@@ -269,25 +258,15 @@ namespace Renderer
     private:
 
 
-        uint32_t CalculateBlockId(
-            int32_t x,
-            int32_t y,
-            int32_t z) const;
+        uint32_t CalculateBlockId(int32_t x, int32_t y, int32_t z) const;
 
 
 
-        void CalculateBlockCoordinate(
-            const Core::Float3& position,
-            int32_t& x,
-            int32_t& y,
-            int32_t& z) const;
+        void CalculateBlockCoordinate(const Core::Float3& position, int32_t& x, int32_t& y, int32_t& z) const;
 
 
 
-        Core::BoxSphereBounds CalculateBlockBounds(
-            int32_t x,
-            int32_t y,
-            int32_t z) const;
+        Core::BoxSphereBounds CalculateBlockBounds(int32_t x, int32_t y, int32_t z) const;
 
 
 

@@ -13,8 +13,7 @@ namespace Renderer
         Shutdown();
     }
 
-    bool ShadowMapAllocator::Initialize(
-        const ShadowAllocatorDesc& desc)
+    bool ShadowMapAllocator::Initialize(const ShadowAllocatorDesc& desc)
     {
         m_Desc = desc;
 
@@ -45,67 +44,49 @@ namespace Renderer
         desc.Type = ERHITextureType::Texture2D;
         desc.SampleCount = 1;
 
-        desc.Usage =
-            ERHITextureCreateFlag::RenderTarget |
-            ERHITextureCreateFlag::ShaderResource;
+        desc.Usage = ERHITextureCreateFlag::RenderTarget | ERHITextureCreateFlag::ShaderResource;
 
         desc.bGenerateMips = false;
         desc.DebugName = "SpotShadowAtlas";
 
-        m_ShadowAtlas =
-            std::make_shared<RenderCore::RenderTexture>(desc);
+        m_ShadowAtlas = std::make_shared<RenderCore::RenderTexture>(desc);
 
         m_ShadowAtlas->InitRHIResource();
 
         return m_ShadowAtlas != nullptr;
     }
 
-    ShadowAllocation ShadowMapAllocator::AllocateDirectionalCSMShadow(
-        uint32_t resolution,
-        uint32_t cascadeCount)
+    ShadowAllocation ShadowMapAllocator::AllocateDirectionalCSMShadow(uint32_t resolution, uint32_t cascadeCount)
     {
         ShadowAllocation result;
         result.ShadowType = EShadowType::Directional;
 
         result.Slices.resize(cascadeCount);
 
-        AllocateDedicatedTexture(
-            resolution,
-            resolution,
-            EShadowType::Directional,
-            result);
+        AllocateDedicatedTexture(resolution, resolution, EShadowType::Directional, result);
         return result;
     }
 
-    ShadowAllocation ShadowMapAllocator::AllocatePointShadow(
-        uint32_t resolution)
+    ShadowAllocation ShadowMapAllocator::AllocatePointShadow(uint32_t resolution)
     {
         ShadowAllocation result;
         result.ShadowType = EShadowType::Point;
 
         result.Slices.resize(MaxPointLightFaces);
 
-        AllocateDedicatedTexture(
-            resolution,
-            resolution,
-            EShadowType::Point,
-            result);
+        AllocateDedicatedTexture(resolution, resolution, EShadowType::Point, result);
 
         return result;
     }
 
-    ShadowAllocation ShadowMapAllocator::AllocateSpotShadow(
-        uint32_t resolution)
+    ShadowAllocation ShadowMapAllocator::AllocateSpotShadow(uint32_t resolution)
     {
         ShadowAllocation result;
         result.ShadowType = EShadowType::Spot;
 
         result.Slices.resize(1);
 
-        AllocateFromAtlas(
-            resolution,
-            resolution,
-            result);
+        AllocateFromAtlas(resolution, resolution, result);
 
         return result;
     }
@@ -164,8 +145,7 @@ namespace Renderer
                 auto eraseTexture =
                     [texture](std::vector<RenderCore::RenderTexture*>& list)
                     {
-                        auto it =
-                            std::find(list.begin(), list.end(), texture);
+                        auto it = std::find(list.begin(), list.end(), texture);
 
                         if (it != list.end())
                         {
@@ -233,15 +213,12 @@ namespace Renderer
         desc.Format = ERHIFormat::R16G16_Float;
         desc.SampleCount = 1;
 
-        desc.Usage =
-            ERHITextureCreateFlag::RenderTarget |
-            ERHITextureCreateFlag::ShaderResource;
+        desc.Usage = ERHITextureCreateFlag::RenderTarget | ERHITextureCreateFlag::ShaderResource;
 
         desc.bGenerateMips = false;
         desc.DebugName = "ShadowMap";
 
-        auto texture =
-            std::make_shared<RenderCore::RenderTexture>(desc);
+        auto texture = std::make_shared<RenderCore::RenderTexture>(desc);
 
         texture->InitRHIResource();
 
@@ -254,8 +231,7 @@ namespace Renderer
         {
         case EShadowType::Point:
         {
-            outAllocation.TextureIndex =
-                (uint32_t)m_PointLightShadowTextures.size();
+            outAllocation.TextureIndex = (uint32_t)m_PointLightShadowTextures.size();
 
             m_PointLightShadowTextures.push_back(texture.get());
             break;
@@ -263,8 +239,7 @@ namespace Renderer
 
         case EShadowType::Directional:
         {
-            outAllocation.TextureIndex =
-                (uint32_t)m_ParallelLightShadowTextures.size();
+            outAllocation.TextureIndex = (uint32_t)m_ParallelLightShadowTextures.size();
 
             m_ParallelLightShadowTextures.push_back(texture.get());
             break;
@@ -309,10 +284,7 @@ namespace Renderer
         return true;
     }
 
-    bool ShadowMapAllocator::AllocateFromAtlas(
-        uint32_t width,
-        uint32_t height,
-        ShadowAllocation& outAllocation)
+    bool ShadowMapAllocator::AllocateFromAtlas(uint32_t width, uint32_t height, ShadowAllocation& outAllocation)
     {
         const uint32_t atlasWidth = m_Desc.SpotShadowAtlas.Width;
         const uint32_t atlasHeight = m_Desc.SpotShadowAtlas.Height;

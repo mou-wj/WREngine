@@ -121,8 +121,7 @@ namespace Renderer
         ~ShadowMapAllocator();
 
     public:
-        bool Initialize(
-            const ShadowAllocatorDesc& desc);
+        bool Initialize(const ShadowAllocatorDesc& desc);
         const ShadowAllocatorDesc& GetDesc() const;
         void Shutdown();
 
@@ -149,16 +148,12 @@ namespace Renderer
         const std::vector<RenderCore::RenderTexture*>& GetDedicatedParallelLightShadowTextures() const;
 
     public:
-        void ReleaseShadow(
-            ShadowAllocation& allocation);
+        void ReleaseShadow(ShadowAllocation& allocation);
 
     private:
         bool InitializeAtlasResources();
 
-        bool AllocateFromAtlas(
-            uint32_t width,
-            uint32_t height,
-            ShadowAllocation& outAllocation);
+        bool AllocateFromAtlas(uint32_t width, uint32_t height, ShadowAllocation& outAllocation);
 
         bool AllocateDedicatedTexture(
             uint32_t width,

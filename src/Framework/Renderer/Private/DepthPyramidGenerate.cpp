@@ -52,8 +52,7 @@ namespace Renderer {
             mipDesc.MipCount = 1;
             mipDesc.Texture = input.DepthPyramidTexture;
             mipDesc.ViewType = RHI::ERHITextureViewType::TextureView2D;
-            mipUAVs.push_back(graphBuilder.CreateTextureUAV(
-                "DepthPyramidGenerateMip" + std::to_string(mip), mipDesc));
+            mipUAVs.push_back(graphBuilder.CreateTextureUAV("DepthPyramidGenerateMip" + std::to_string(mip), mipDesc));
         }
 
         RHI::RHIComputePipelineStateDesc computeDesc;

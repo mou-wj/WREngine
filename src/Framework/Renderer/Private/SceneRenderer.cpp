@@ -62,13 +62,7 @@ namespace Renderer {
                 passInfo.RenderArea.Height = boundRenderTarget.Dimensions.Y;
 
                 cmd.BeginRenderPass(passInfo);
-                cmd.SetViewport(
-                    0,
-                    0,
-                    boundRenderTarget.Dimensions.X,
-                    boundRenderTarget.Dimensions.Y,
-                    0.0f,
-                    1.0f);
+                cmd.SetViewport(0, 0, boundRenderTarget.Dimensions.X, boundRenderTarget.Dimensions.Y, 0.0f, 1.0f);
                 cmd.SetScissor(0, 0, boundRenderTarget.Dimensions.X, boundRenderTarget.Dimensions.Y);
                 cmd.EndRenderPass();
             });
@@ -99,8 +93,7 @@ namespace Renderer {
                 case Engine::ELightType::Spot:
                 {
                     
-                    auto* spotLight =
-                        dynamic_cast<Engine::SpotLightSceneProxy*>(light);
+                    auto* spotLight = dynamic_cast<Engine::SpotLightSceneProxy*>(light);
 
                     if (!spotLight)
                         return;
@@ -140,8 +133,7 @@ namespace Renderer {
                             spotLight->GetDirection(),
                             Core::Float3(0, 1, 0));
 
-                    view.ViewProjection =
-                        proj * viewMat;
+                    view.ViewProjection = proj * viewMat;
                     shadowInfo.ShadowMatrices[0] = view.ViewProjection;
                     
                     Core::Float4 test = viewMat * Core::Float4(3, 3, 3, 1).Data;
@@ -161,8 +153,7 @@ namespace Renderer {
                 case Engine::ELightType::Point:
                 {
                     
-                    auto* pointLight =
-                        dynamic_cast<Engine::PointLightSceneProxy*>(light);
+                    auto* pointLight = dynamic_cast<Engine::PointLightSceneProxy*>(light);
 
                     if (!pointLight)
                         return;
@@ -205,12 +196,7 @@ namespace Renderer {
                     };
 
                     float radius = pointLight->GetAttenuationRadius();
-                    auto proj =
-                        Core::PerspectiveRhZo(
-                            Core::DegToRad(90.0f),
-                            1.0f,
-                            0.1f,
-                            radius);
+                    auto proj = Core::PerspectiveRhZo(Core::DegToRad(90.0f), 1.0f, 0.1f, radius);
                     
                     shadowInfo.ShadowMatrices.resize(6);
                     for (uint32_t i = 0; i < 6; i++)
@@ -230,8 +216,7 @@ namespace Renderer {
                                 pointLight->GetPosition() + directions[i],
                                 ups[i]);
 
-                        view.ViewProjection =
-                            proj * viewMat;
+                        view.ViewProjection = proj * viewMat;
 
 						// 不能在再翻转，否则会导致裁剪面翻转，导致背面剔除错误
                         //view.ViewProjection = Core::MakeScaleMatrix(flip) * view.ViewProjection;
@@ -255,8 +240,7 @@ namespace Renderer {
                 //---------------------------------------------------
                 case Engine::ELightType::Directional:
                 {
-                    auto* dirLight =
-                        dynamic_cast<Engine::DirectionalLightSceneProxy*>(light);
+                    auto* dirLight = dynamic_cast<Engine::DirectionalLightSceneProxy*>(light);
 
                     if (!dirLight)
                         return;
@@ -265,9 +249,7 @@ namespace Renderer {
                     LightShadowInfo& shadowInfo = scene->GetLightShadowInfo(light);
                     ShadowAllocation allocation;
                     if (!shadowInfo.Allocation.IsValid()) {
-                        allocation = allocator.AllocateDirectionalCSMShadow(
-                            2048,
-                            cascadeCount);
+                        allocation = allocator.AllocateDirectionalCSMShadow(2048, cascadeCount);
                         shadowInfo.Allocation = allocation;
                         if (!allocation.IsValid())
                             return;
@@ -311,8 +293,7 @@ namespace Renderer {
                 //---------------------------------------------------
                 case Engine::ELightType::Directional:
                 {
-                    auto* dirLight =
-                        dynamic_cast<Engine::DirectionalLightSceneProxy*>(light);
+                    auto* dirLight = dynamic_cast<Engine::DirectionalLightSceneProxy*>(light);
 
                     if (!dirLight)
                         return;
@@ -342,10 +323,7 @@ namespace Renderer {
                         view.Allocation.Layer = allocation.Slices[i].Layer;
                         view.Allocation.Mip = allocation.Slices[i].Mip;
 
-                        auto corners =
-                            sceneView.GetFrustumCornersWS(
-                                splitDepths[i],
-                                splitDepths[i + 1]);
+                        auto corners = sceneView.GetFrustumCornersWS(splitDepths[i], splitDepths[i + 1]);
 
                         Core::Float3 center(0, 0, 0);
                         for (auto& c : corners)
@@ -353,8 +331,7 @@ namespace Renderer {
                         center /= 8.0f;
 
 
-                        auto lightDir =
-                            dirLight->GetDirection();
+                        auto lightDir = dirLight->GetDirection();
 
                         Core::Float3 targetDir = Core::Normalize(center);
                        
@@ -364,25 +341,17 @@ namespace Renderer {
                             sceneMaxExtent += centerDis;
                         }
 
-                        auto lightPos =
-                            center - lightDir * sceneMaxExtent;
+                        auto lightPos = center - lightDir * sceneMaxExtent;
 
-                        auto lightView =
-                            Core::LookAtRH(
-                                lightPos,
-                                center,
-                                Core::Float3(0, 1, 0));
+                        auto lightView = Core::LookAtRH(lightPos, center, Core::Float3(0, 1, 0));
 
                         Core::AABB bounds;
                         
                         for (auto& corner : corners)
                         {
-                            Core::Float4 p =
-                                lightView *
-                                Core::Float4(corner, 1.0f).Data;
+                            Core::Float4 p = lightView * Core::Float4(corner, 1.0f).Data;
 
-                            bounds.ExpandBy(
-                                Core::Float3(p.X, p.Y, p.Z));
+                            bounds.ExpandBy(Core::Float3(p.X, p.Y, p.Z));
                         }
                         //bounds.Min.z -= ExtendNear;
                         //bounds.Min.z -= 10;
@@ -400,8 +369,7 @@ namespace Renderer {
                         Core::Float4 proj1 = lightView * Core::Float4(0, 0, 0, 1).Data;
                         Core::Float4 proj2 = lightView * Core::Float4(3, 3, 3, 1).Data;
 
-                        view.ViewProjection =
-                            proj * lightView;
+                        view.ViewProjection = proj * lightView;
 						// view.ViewProjection 不能在绘制时翻转uv，否则会导致裁剪面翻转，导致背面剔除错误
                         //view.ViewProjection = Core::MakeScaleMatrix(Core::Float3(1, 1, 1)) * view.ViewProjection;
                         Core::Float4 dPosition1 = view.ViewProjection * Core::Float4(0, 0, 0, 1).Data ;
@@ -604,8 +572,7 @@ namespace Renderer {
                     EPassFlag::Graphic,
                     [=](RHI::RHICommandListBase& rhiCmdList)
                     {
-                        auto& cmd =
-                            static_cast<RHI::RHIGraphicCommandList&>(rhiCmdList);
+                        auto& cmd = static_cast<RHI::RHIGraphicCommandList&>(rhiCmdList);
                         cmd.SetGraphicPipelineState(pipeline);
                         //绑定vertexfactory
                         meshBatch.VertexFactory->Bind(cmd);
@@ -643,13 +610,7 @@ namespace Renderer {
                         passInfo.RenderArea.Width = width;
                         passInfo.RenderArea.Height = height;
                         cmd.BeginRenderPass(passInfo);
-                        cmd.SetViewport(
-                            0,
-                            0,
-                            width,
-                            height,
-                            0.0f,
-                            1.0f);
+                        cmd.SetViewport(0, 0, width, height, 0.0f, 1.0f);
                         cmd.SetScissor(0, 0, width, height);
                         for (auto& element : meshBatch.Elements)
                         {
@@ -813,17 +774,14 @@ namespace Renderer {
             desc.Type = ERHITextureType::Texture2D;
             desc.SampleCount = 1;
 
-            desc.Usage =
-                ERHITextureCreateFlag::DepthStencil |
-                ERHITextureCreateFlag::ShaderResource;
+            desc.Usage = ERHITextureCreateFlag::DepthStencil | ERHITextureCreateFlag::ShaderResource;
 			std::string depthTargetName = std::string("ShadowMapPassDepthTarget") + std::to_string((uint64_t)shadowView.Allocation.Texture) + " curid: " + std::to_string(i);
             desc.bGenerateMips = false;
             desc.DebugName = depthTargetName.c_str();
             auto shadowMapPassDepthTarget = graphBuilder.CreateTexture(depthTargetName,desc);
             i++;
 
-            auto& slice =
-                shadowView.Allocation;
+            auto& slice = shadowView.Allocation;
             uint32_t psPermutationId = 0;
             if (shadowView.bWantRawDepth) {
                 psPermutationId = 1;
@@ -923,8 +881,7 @@ namespace Renderer {
                     EPassFlag::Graphic,
                     [=](RHI::RHICommandListBase& rhiCmdList)
                     {
-                        auto& cmd =
-                            static_cast<RHI::RHIGraphicCommandList&>(rhiCmdList);
+                        auto& cmd = static_cast<RHI::RHIGraphicCommandList&>(rhiCmdList);
                         cmd.SetGraphicPipelineState(pipeline);
                         //绑定vertexfactory
                         batch.VertexFactory->Bind(cmd);
@@ -968,13 +925,7 @@ namespace Renderer {
                             passInfo.RenderTargets.Dimensions.Y = shadowView.TargetHeight;
                         }
                         cmd.BeginRenderPass(passInfo);
-                        cmd.SetViewport(
-                            slice.X,
-                            slice.Y,
-                            slice.Width,
-                            slice.Height,
-                            0.0f,
-                            1.0f);
+                        cmd.SetViewport(slice.X, slice.Y, slice.Width, slice.Height, 0.0f, 1.0f);
                         cmd.SetScissor(slice.X, slice.Y, slice.Width, slice.Height);
                         for (auto& element : batch.Elements)
                         {
