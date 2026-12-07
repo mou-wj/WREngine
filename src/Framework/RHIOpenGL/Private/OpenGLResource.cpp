@@ -120,21 +120,12 @@ namespace RHIOpenGL
             switch (desc.Type)
             {
             case RHI::ERHITextureType::Texture1D:
-                glTextureStorage1D(
-                    m_TextureHandle,
-                    desc.MipLevels,
-                    internalFormat,
-                    desc.Width);
+                glTextureStorage1D(m_TextureHandle, desc.MipLevels, internalFormat, desc.Width);
                 break;
 
             case RHI::ERHITextureType::Texture2D:
             case RHI::ERHITextureType::TextureCube:
-                glTextureStorage2D(
-                    m_TextureHandle,
-                    desc.MipLevels,
-                    internalFormat,
-                    desc.Width,
-                    desc.Height);
+                glTextureStorage2D(m_TextureHandle, desc.MipLevels, internalFormat, desc.Width, desc.Height);
                 break;
 
             case RHI::ERHITextureType::Texture3D:
