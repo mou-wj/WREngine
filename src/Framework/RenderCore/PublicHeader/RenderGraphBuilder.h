@@ -200,10 +200,7 @@ protected:
     struct DebugCapture;
     void AnalyzePasses(DebugCapture* capture = nullptr); // Analyzes passes and groups them for execution
     void AllocateResources();
-    void SetupPassInternal(
-        RenderGraphPass* pass,
-        const ShaderParametersMetadata* metadata,
-        const void* parameters);
+    void SetupPassInternal(RenderGraphPass* pass, const ShaderParametersMetadata* metadata, const void* parameters);
     void ApplyFinalStates();
     void ExecutaPasses();
 private:

@@ -674,14 +674,9 @@ namespace RenderCore {
             // =========================================
             // 创建 transient texture（带生命周期）
             // =========================================
-            PoolRenderTargetDesc desc =
-                PoolRenderTargetDesc::ConvertFromRHITextureDesc(tex->GetDesc());
+            PoolRenderTargetDesc desc = PoolRenderTargetDesc::ConvertFromRHITextureDesc(tex->GetDesc());
 
-            auto rhiTex = m_TransientAllocator->AllocateRenderTarget(
-                desc,
-                lt.BeginPassIndex,
-                lt.EndPassIndex
-            );
+            auto rhiTex = m_TransientAllocator->AllocateRenderTarget(desc, lt.BeginPassIndex, lt.EndPassIndex);
             internalTextureViewCaches[rhiTex->GetRHI()] = &rhiTex->GetViewCache(); // 内部资源创建独立 view cache
             tex->_resource = rhiTex->GetRHI();
             m_RHITextureToTransientTarget[tex->GetRHITexture()] = rhiTex.get();
@@ -821,8 +816,7 @@ namespace RenderCore {
             {
                 std::vector<const uint8_t*> resourcePtrs;
                 if (member.IsArray()) {
-                    auto* array =
-                        reinterpret_cast<const ShaderParameterElementAccessor*>(memberAddr);
+                    auto* array = reinterpret_cast<const ShaderParameterElementAccessor*>(memberAddr);
                     resourcePtrs.resize(array->GetElementCount());
                     for (uint32_t i = 0; i < array->GetElementCount(); ++i) {
                         resourcePtrs[i] = array->GetElementOffset(i);
@@ -1383,11 +1377,7 @@ namespace RenderCore {
                     RHI::RHIUpdateBufferRegion region;
                     region.Offset = 0;
                     region.Size = upload.Size;
-                    GRHIApi->UpdateBuffer(
-                        rhiCmdList,
-                        upload.Buffer->GetRHIBuffer(),
-                        upload.Data,
-                        region);
+                    GRHIApi->UpdateBuffer(rhiCmdList, upload.Buffer->GetRHIBuffer(), upload.Data, region);
                 }
             };
 

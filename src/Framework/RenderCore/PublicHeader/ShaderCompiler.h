@@ -34,8 +34,7 @@ namespace RenderCore{
 
     inline EShaderCompileFlags operator|(EShaderCompileFlags a, EShaderCompileFlags b)
     {
-        return static_cast<EShaderCompileFlags>(
-            static_cast<uint32_t>(a) | static_cast<uint32_t>(b));
+        return static_cast<EShaderCompileFlags>(static_cast<uint32_t>(a) | static_cast<uint32_t>(b));
     }
 
 
@@ -172,9 +171,7 @@ namespace RenderCore
 
             static std::optional<std::string> GetFileContent(const std::string& path);
         private:
-        static bool LoadShaderSource(
-            const ShaderCompileInput& input,
-            std::string& outSource);
+        static bool LoadShaderSource(const ShaderCompileInput& input, std::string& outSource);
 
         static bool PreprocessSource(
             const ShaderCompileInput& input,
@@ -190,9 +187,7 @@ namespace RenderCore
             std::set<std::string>* includeStack = nullptr,
             std::set<std::string>* includeFiles = nullptr);
 
-        static void ApplyMacros(
-            std::string& source,
-            const std::map<std::string, std::string>& macros);
+        static void ApplyMacros(std::string& source, const std::map<std::string, std::string>& macros);
 
         static void CompileToSPIRV(
             const std::string& preprocessedSource,
@@ -223,9 +218,7 @@ namespace RenderCore
             ShaderCompilationOutput& out,
             std::vector<uint32_t>& spirvOut);
 
-        static void ReflectParameterMapFromSPIRV(
-            spirv_cross::Compiler* compiler,
-            ShaderParameterAllocationMap& out);
+        static void ReflectParameterMapFromSPIRV(spirv_cross::Compiler* compiler, ShaderParameterAllocationMap& out);
 
         static std::string m_ShaderSourceDirectory;
         int m_MaxIncludeDepth = 10;

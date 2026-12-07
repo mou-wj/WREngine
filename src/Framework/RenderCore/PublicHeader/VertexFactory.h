@@ -151,15 +151,12 @@ protected:
     //
     // 自动生成 Binding + Attribute
     //
-    VertexElement AccessStreamComponent(
-        const VertexStreamComponent& component,
-        uint32_t attributeIndex);
+    VertexElement AccessStreamComponent(const VertexStreamComponent& component, uint32_t attributeIndex);
 
     //
     // 创建最终 VertexInputState
     //
-    void InitDeclaration(
-        const std::vector<VertexElement>& elements, RHI::RHIVertexDescState** outVertexDescState);
+    void InitDeclaration(const std::vector<VertexElement>& elements, RHI::RHIVertexDescState** outVertexDescState);
 
 
     std::vector<VertexStream> _streams;

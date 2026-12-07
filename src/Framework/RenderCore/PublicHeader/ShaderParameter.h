@@ -28,8 +28,7 @@ namespace RenderCore {
 
         RenderGraphTexture* ResolveTexture = nullptr;
 
-        RHI::ERenderTargetActions Action =
-            RHI::ERenderTargetActions::Clear_Store;
+        RHI::ERenderTargetActions Action = RHI::ERenderTargetActions::Clear_Store;
 
         uint8_t MipIndex = 0;
 
@@ -49,11 +48,9 @@ namespace RenderCore {
     {
         RenderGraphTexture* Texture = nullptr;
 
-        RHI::ERenderTargetActions DepthAction =
-            RHI::ERenderTargetActions::Clear_Store;
+        RHI::ERenderTargetActions DepthAction = RHI::ERenderTargetActions::Clear_Store;
 
-        RHI::ERenderTargetActions StencilAction =
-            RHI::ERenderTargetActions::Clear_Store;
+        RHI::ERenderTargetActions StencilAction = RHI::ERenderTargetActions::Clear_Store;
 
         bool bWriteDepth = true;
 
@@ -258,20 +255,17 @@ namespace RenderCore {
         }
 
         template<typename Fn>
-        void IterateStructureMetadataDependencies(
-            Fn lambda) const
+        void IterateStructureMetadataDependencies(Fn lambda) const
         {
             for (auto& member : Members)
             {
-                auto* structMeta =
-                    member.GetStructMetadata();
+                auto* structMeta = member.GetStructMetadata();
 
                 if (!structMeta || member.IsIncludeStruct())
                     continue;
 
                 structMeta
-                    ->IterateStructureMetadataDependencies(
-                        lambda);
+                    ->IterateStructureMetadataDependencies(lambda);
             }
 
             lambda(this);
@@ -304,10 +298,7 @@ RENDERCORE_API void SetShaderParameters(
  * @param ParametersData C++ 结构体实例指针
  */
 template<typename TParameters>
-void SetShaderParameters(
-    RHI::RHICommandListBase& cmdList,
-    const Shader* shader,
-    const TParameters* parametersData) {
+void SetShaderParameters(RHI::RHICommandListBase& cmdList, const Shader* shader, const TParameters* parametersData) {
     SetShaderParameters(cmdList, shader, parametersData->GetMetaData(), (void*)parametersData);
 }
 

@@ -19,9 +19,7 @@ namespace RenderCore {
         {
         }
 
-        RHI::RHIShaderResourceView* GetOrCreateSRV(
-            RHI::RHITexture* texture,
-            const RHI::RHITexSRVCreateInfo& desc)
+        RHI::RHIShaderResourceView* GetOrCreateSRV(RHI::RHITexture* texture, const RHI::RHITexSRVCreateInfo& desc)
         {
             auto it = m_SRVs.find(desc);
             if (it != m_SRVs.end())
@@ -33,9 +31,7 @@ namespace RenderCore {
             return view.get();
         }
 
-        RHI::RHIUnorderedAccessView* GetOrCreateUAV(
-            RHI::RHITexture* texture,
-            const RHI::RHITexUAVCreateInfo& desc)
+        RHI::RHIUnorderedAccessView* GetOrCreateUAV(RHI::RHITexture* texture, const RHI::RHITexUAVCreateInfo& desc)
         {
             auto it = m_UAVs.find(desc);
             if (it != m_UAVs.end())
@@ -65,9 +61,7 @@ namespace RenderCore {
         {
         }
 
-        RHI::RHIShaderResourceView* GetOrCreateSRV(
-            RHI::RHIBuffer* buffer,
-            const RHI::RHIBufferSRVCreateInfo& desc)
+        RHI::RHIShaderResourceView* GetOrCreateSRV(RHI::RHIBuffer* buffer, const RHI::RHIBufferSRVCreateInfo& desc)
         {
             auto it = m_SRVs.find(desc);
             if (it != m_SRVs.end())
@@ -78,9 +72,7 @@ namespace RenderCore {
             return view.get();
         }
 
-        RHI::RHIUnorderedAccessView* GetOrCreateUAV(
-            RHI::RHIBuffer* buffer,
-            const RHI::RHIBufferUAVCreateInfo& desc)
+        RHI::RHIUnorderedAccessView* GetOrCreateUAV(RHI::RHIBuffer* buffer, const RHI::RHIBufferUAVCreateInfo& desc)
         {
             auto it = m_UAVs.find(desc);
             if (it != m_UAVs.end())
@@ -321,9 +313,7 @@ protected:
 class RENDERCORE_API PooledRenderTarget final : public IPooledRenderTarget
 {
 public:
-    PooledRenderTarget(
-        const PoolRenderTargetDesc& inDesc,
-        RHI::RHITextureSP inTexture)
+    PooledRenderTarget(const PoolRenderTargetDesc& inDesc, RHI::RHITextureSP inTexture)
         : m_Desc(inDesc)
     {
 		_tracker.Initialize(inDesc.ArraySize, inDesc.MipLevels, 1);
@@ -354,8 +344,7 @@ public:
     RenderTargetPool() = default;
 
     // 分配或复用 RenderTarget（重命名）
-    std::shared_ptr<PooledRenderTarget> GetFreeRenderTarget(
-        const PoolRenderTargetDesc& desc);
+    std::shared_ptr<PooledRenderTarget> GetFreeRenderTarget(const PoolRenderTargetDesc& desc);
 
     // 可选：清空池
     void Clear();
@@ -401,9 +390,7 @@ struct TransientBufferDesc {
 class PooledTransientBuffer
 {
 public:
-	PooledTransientBuffer(
-		const TransientBufferDesc& inDesc,
-		RHI::RHITransientBufferSP inTransientBuffer)
+	PooledTransientBuffer(const TransientBufferDesc& inDesc, RHI::RHITransientBufferSP inTransientBuffer)
 		: m_Desc(inDesc)
 		, m_TransientBuffer(std::move(inTransientBuffer))
 	{
@@ -432,9 +419,7 @@ private:
 class RENDERCORE_API PooledTransientRenderTarget final : public IPooledRenderTarget
 {
 public:
-    PooledTransientRenderTarget(
-        const PoolRenderTargetDesc& inDesc,
-        RHI::RHITransientTextureSP inTransientTexture)
+    PooledTransientRenderTarget(const PoolRenderTargetDesc& inDesc, RHI::RHITransientTextureSP inTransientTexture)
         : m_Desc(inDesc)
         , m_TransientTexture(std::move(inTransientTexture))
     {
@@ -500,9 +485,7 @@ public:
             endIndex);
 
         // 👉 创建 wrapper（不复用）
-        auto target = std::make_shared<PooledTransientRenderTarget>(
-            desc,
-            transientTex);
+        auto target = std::make_shared<PooledTransientRenderTarget>(desc, transientTex);
         m_AllocatedTextures.push_back(target);
         return target;
     }
@@ -518,9 +501,7 @@ public:
             endIndex);
 
         // 👉 创建 wrapper（不复用）
-        auto buf = std::make_shared<PooledTransientBuffer>(
-            desc,
-            transientBuf);
+        auto buf = std::make_shared<PooledTransientBuffer>(desc, transientBuf);
         m_AllocatedBuffers.push_back(buf);
         return buf;
     }

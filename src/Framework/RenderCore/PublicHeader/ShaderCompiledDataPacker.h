@@ -133,8 +133,7 @@ namespace RenderCore {
             uint32_t Binding = 0;
             uint32_t Count = 1;
 
-            EGLSLShaderResourceType Type =
-                EGLSLShaderResourceType::Texture;
+            EGLSLShaderResourceType Type = EGLSLShaderResourceType::Texture;
 
             char Name[64] = {};
         };
@@ -178,8 +177,7 @@ namespace RenderCore {
         // ============================================================
         struct Header
         {
-            RHI::ERHIShaderFrequency Frequency =
-                RHI::ERHIShaderFrequency::Unknown;
+            RHI::ERHIShaderFrequency Frequency = RHI::ERHIShaderFrequency::Unknown;
 
             char EntryPoint[32] = "main";
 

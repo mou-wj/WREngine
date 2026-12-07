@@ -77,9 +77,7 @@ namespace RenderCore {
         }
 
         template<class Reflection, class Description>
-        bool ReflectParameterMapFromDXIL(
-            Reflection* reflection,
-            ShaderParameterAllocationMap& out)
+        bool ReflectParameterMapFromDXIL(Reflection* reflection, ShaderParameterAllocationMap& out)
         {
             if (!reflection)
             {
@@ -127,8 +125,7 @@ namespace RenderCore {
 
                     for (UINT variableIndex = 0; variableIndex < bufferDesc.Variables; ++variableIndex)
                     {
-                        ID3D12ShaderReflectionVariable* variable =
-                            constantBuffer->GetVariableByIndex(variableIndex);
+                        ID3D12ShaderReflectionVariable* variable = constantBuffer->GetVariableByIndex(variableIndex);
                         D3D12_SHADER_VARIABLE_DESC variableDesc{};
                         if (!variable || FAILED(variable->GetDesc(&variableDesc)))
                         {
@@ -246,13 +243,9 @@ namespace RenderCore {
 
             code << "// Generated for " << root.GetStructName() << "\n\n";
 
-            EmitIncludes(
-                root,
-                code);
+            EmitIncludes(root, code);
 
-            EmitNesteds(
-                root,
-                code);
+            EmitNesteds(root, code);
 
 
             // ================================
@@ -286,16 +279,13 @@ namespace RenderCore {
 
 
     private:
-        void EmitIncludes(
-            const ShaderParametersMetadata& root,
-            std::stringstream& outCode)
+        void EmitIncludes(const ShaderParametersMetadata& root, std::stringstream& outCode)
         {
             std::unordered_set<std::string>
                 includedFiles;
             for (auto& member : root.Members)
             {
-                auto* structMeta =
-                    member.StructMetadata;
+                auto* structMeta = member.StructMetadata;
                 if (!structMeta)
                     continue;
                 if (member.IsIncludeStruct()) {
@@ -304,9 +294,7 @@ namespace RenderCore {
                 if (!member.IsReferenceStruct())
                     continue;
 
-                std::string path =
-                    GetVirtualPath(
-                        *structMeta);
+                std::string path = GetVirtualPath(*structMeta);
 
                 if (includedFiles.contains(
                     path))
@@ -314,11 +302,9 @@ namespace RenderCore {
                     return;
                 }
 
-                includedFiles.insert(
-                    path);
+                includedFiles.insert(path);
 
-                GenerateOrGetShaderParameterMetaDataSF(
-                    *structMeta);
+                GenerateOrGetShaderParameterMetaDataSF(*structMeta);
 
                 //OutCode
                 //    << "#include \""
@@ -327,17 +313,12 @@ namespace RenderCore {
             }
             //OutCode << "\n";
         }
-        void EmitNesteds(
-            const ShaderParametersMetadata& root,
-            std::stringstream& outCode)
+        void EmitNesteds(const ShaderParametersMetadata& root, std::stringstream& outCode)
         {
             std::unordered_set<std::string>
                 emittedStructs;
 
-            EmitNestedRecursive(
-                root,
-                outCode,
-                emittedStructs);
+            EmitNestedRecursive(root, outCode, emittedStructs);
 
             outCode << "\n";
         }
@@ -351,8 +332,7 @@ namespace RenderCore {
             for (const auto& member :
                 root.Members)
             {
-                auto* structMeta =
-                    member.StructMetadata;
+                auto* structMeta = member.StructMetadata;
 
                 if (!structMeta || member.IsReferenceStruct())
                 {
@@ -362,10 +342,7 @@ namespace RenderCore {
                 // include 只递归
                 if (member.IsIncludeStruct())
                 {
-                    EmitNestedRecursive(
-                        *structMeta,
-                        outCode,
-                        emitted);
+                    EmitNestedRecursive(*structMeta, outCode, emitted);
 
                     continue;
                 }
@@ -393,23 +370,17 @@ namespace RenderCore {
                 // ==================
                 // 1. 先展开依赖
                 // ==================
-                EmitNestedRecursive(
-                    *structMeta,
-                    outCode,
-                    emitted);
+                EmitNestedRecursive(*structMeta, outCode, emitted);
 
                 // ==================
                 // 2. 再输出自己
                 // ==================
-                emitted.insert(
-                    structName);
+                emitted.insert(structName);
                 outCode
                     << "struct "
                     << structName
                     << "\n{\n";
-                EmitUniformMembers(
-                    *structMeta,"",
-                    outCode);
+                EmitUniformMembers(*structMeta,"", outCode);
                 outCode << "};\n\n";
             }
         }
@@ -1189,8 +1160,7 @@ void ShaderCompiler::ReflectParameterMapFromSPIRV(spirv_cross::Compiler* compile
 
             uint32_t memberOffset = compiler.type_struct_member_offset(type, i);
 
-            uint32_t memberSize = static_cast<uint32_t>(
-                compiler.get_declared_struct_member_size(type, i));
+            uint32_t memberSize = static_cast<uint32_t>(compiler.get_declared_struct_member_size(type, i));
 
             // ========================================================
             // ⭐ 构造“扁平路径名”（必须和你 HLSL 完全一致）
@@ -1269,9 +1239,7 @@ void ShaderCompiler::ReflectParameterMapFromSPIRV(spirv_cross::Compiler* compile
         std::string name = compiler.get_name(img.id);
         uint32_t binding = compiler.get_decoration(img.id, spv::DecorationBinding);
         uint32_t set = compiler.get_decoration(img.id, spv::DecorationDescriptorSet);
-        out.AddParameterAllocation(
-            name, (uint32_t)set, (uint32_t)binding, 1, EShaderParameterType::SRV
-        );
+        out.AddParameterAllocation(name, (uint32_t)set, (uint32_t)binding, 1, EShaderParameterType::SRV);
     }
 
     // ---------- Storage Images ----------
@@ -1715,10 +1683,7 @@ bool SPIRVCompiledBinaryResultPacker::Pack(void* packSource, std::vector<char>& 
 
     DepackedData.Header.Frequency = src->Frequency;
 
-    strncpy(
-        DepackedData.Header.EntryPoint,
-        src->EntryPoint.c_str(),
-        sizeof(DepackedData.Header.EntryPoint));
+    strncpy(DepackedData.Header.EntryPoint, src->EntryPoint.c_str(), sizeof(DepackedData.Header.EntryPoint));
 
     // Compute the shader hash.
     DepackedData.Header.ShaderHash =
@@ -1737,15 +1702,13 @@ bool SPIRVCompiledBinaryResultPacker::Pack(void* packSource, std::vector<char>& 
         {
             DescriptorBindingInfo info{};
 
-            info.Binding =
-                (uint16_t)compiler->get_decoration(res.id, spv::DecorationBinding);
+            info.Binding = (uint16_t)compiler->get_decoration(res.id, spv::DecorationBinding);
             if (info.Binding == 0)
             {
                 auto name = compiler->get_name(res.id);
                 //return;//binding为0表示没有使用，直接跳过
             }
-            info.Set =
-                (uint16_t)compiler->get_decoration(res.id, spv::DecorationDescriptorSet);
+            info.Set = (uint16_t)compiler->get_decoration(res.id, spv::DecorationDescriptorSet);
 
             auto& typeInfo = compiler->get_type(res.type_id);
 
@@ -1773,11 +1736,9 @@ bool SPIRVCompiledBinaryResultPacker::Pack(void* packSource, std::vector<char>& 
                     name = compiler->get_name(res.base_type_id); // fallback ($Globals)
                 }
                 strncpy(uniBinding.Name, name.c_str(), sizeof(uniBinding.Name));
-                const spirv_cross::SPIRType& type =
-                    compiler->get_type(res.base_type_id);
+                const spirv_cross::SPIRType& type = compiler->get_type(res.base_type_id);
 
-                uniBinding.Size =
-                    (uint32_t)compiler->get_declared_struct_size(type);
+                uniBinding.Size = (uint32_t)compiler->get_declared_struct_size(type);
 				DepackedData.Header.UniformBufferBindings.push_back(uniBinding);
             }
 
@@ -1855,8 +1816,7 @@ bool SPIRVCompiledBinaryResultPacker::Pack(void* packSource, std::vector<char>& 
 
         auto& type = compiler->get_type(pcb.base_type_id);
 
-        DepackedData.Header.PushConstant.Size =
-            (uint16_t)compiler->get_declared_struct_size(type);
+        DepackedData.Header.PushConstant.Size = (uint16_t)compiler->get_declared_struct_size(type);
         DepackedData.Header.bHasPushConstant = true;
     }
 
@@ -1893,24 +1853,19 @@ bool SPIRVCompiledBinaryResultPacker::Pack(void* packSource, std::vector<char>& 
 
     write(&codeSize, sizeof(uint32_t));
 
-    write(
-        DepackedData.SpirvCode.data(),
-        codeSize * sizeof(uint32_t));
+    write(DepackedData.SpirvCode.data(), codeSize * sizeof(uint32_t));
 
     // Header basic
 
     write(&DepackedData.Header.Frequency, sizeof(ERHIShaderFrequency));
 
-    write(
-        DepackedData.Header.EntryPoint,
-        sizeof(DepackedData.Header.EntryPoint));
+    write(DepackedData.Header.EntryPoint, sizeof(DepackedData.Header.EntryPoint));
 
     write(&DepackedData.Header.ShaderHash, sizeof(uint64_t));
 
     // Descriptor bindings
 
-    uint32_t bindingCount =
-        (uint32_t)DepackedData.Header.DescriptorBindings.size();
+    uint32_t bindingCount = (uint32_t)DepackedData.Header.DescriptorBindings.size();
 
     write(&bindingCount, sizeof(uint32_t));
 
@@ -1927,8 +1882,7 @@ bool SPIRVCompiledBinaryResultPacker::Pack(void* packSource, std::vector<char>& 
     {
         write(&DepackedData.Header.PushConstant, sizeof(PushConstantInfo));
     }
-    uint32_t uniformBufferCount =
-        (uint32_t)DepackedData.Header.UniformBufferBindings.size();
+    uint32_t uniformBufferCount = (uint32_t)DepackedData.Header.UniformBufferBindings.size();
     write(&uniformBufferCount, sizeof(uint32_t));
     for (auto& b : DepackedData.Header.UniformBufferBindings)
     {

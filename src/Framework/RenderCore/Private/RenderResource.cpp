@@ -114,11 +114,9 @@ void RenderTexture::ReadData(void* data, uint32_t mipIndex, uint32_t arraySlice,
 		.GetLastAccessFence()
 		.QueueType;
 
-	auto* queue =
-		GRHIApi->GetQueue(lastQueueType);
+	auto* queue = GRHIApi->GetQueue(lastQueueType);
 
-	auto* ctx =
-		queue->AcquireCommandContext();
+	auto* ctx = queue->AcquireCommandContext();
 
 	RHICommandListBase cmd(ctx);
 
@@ -131,14 +129,11 @@ void RenderTexture::ReadData(void* data, uint32_t mipIndex, uint32_t arraySlice,
 
 	RHI::RHISubresourceRange range;
 
-	range.ArraySlice =
-		arraySlice;
+	range.ArraySlice = arraySlice;
 
-	range.MipIndex =
-		mipIndex;
+	range.MipIndex = mipIndex;
 
-	range.PlaneSlice =
-		planeSlice;
+	range.PlaneSlice = planeSlice;
 
 	//---------------------------------
 	// transition to TransferSource
@@ -161,9 +156,7 @@ void RenderTexture::ReadData(void* data, uint32_t mipIndex, uint32_t arraySlice,
 				TransferSrc, lastQueueType, lastQueueType, RHI::EResourceTransitionFlags::None,
             range.MipIndex, range.ArraySlice, range.PlaneSlice);
 
-		char* transitionMem =
-			new char[
-				RHI::G_RHITransition_TotalSize];
+		char* transitionMem = new char[RHI::G_RHITransition_TotalSize];
 
 		auto* transition =
 			new(transitionMem)
@@ -184,8 +177,7 @@ void RenderTexture::ReadData(void* data, uint32_t mipIndex, uint32_t arraySlice,
 			{ transition });
 
 		GRHIApi
-			->RHIReleaseTransition(
-				transition);
+			->RHIReleaseTransition(transition);
 
 		delete[] transitionMem;
 	}
@@ -196,19 +188,13 @@ void RenderTexture::ReadData(void* data, uint32_t mipIndex, uint32_t arraySlice,
 
 	RHI::RHIReadTextureInfo readInfo;
 
-	readInfo.MipLevel =
-		mipIndex;
+	readInfo.MipLevel = mipIndex;
 
-	readInfo.ArraySlice =
-		arraySlice;
+	readInfo.ArraySlice = arraySlice;
 
 	readInfo.ArrayCount = 1;
 
-	void* mapped =
-		GRHIApi->MapReadTexture(
-			cmd,
-			m_Texture.get(),
-			readInfo);
+	void* mapped = GRHIApi->MapReadTexture(cmd, m_Texture.get(), readInfo);
 
 	//---------------------------------
 	// execute
@@ -225,46 +211,32 @@ void RenderTexture::ReadData(void* data, uint32_t mipIndex, uint32_t arraySlice,
 	// copy cpu data
 	//---------------------------------
 
-	auto mipSize =
-		m_Texture->GetMipSize(
-			mipIndex);
+	auto mipSize = m_Texture->GetMipSize(mipIndex);
 
 	const uint32_t bpp =
 		RHI::GFormatInfoMap
 		.at(m_Desc.Format)
 		.BytesPerPixel;
 
-	size_t totalSize =
-		mipSize.X *
-		mipSize.Y *
-		mipSize.Z *
-		bpp;
+	size_t totalSize = mipSize.X * mipSize.Y * mipSize.Z * bpp;
 
-	memcpy(
-		data,
-		mapped,
-		totalSize);
+	memcpy(data, mapped, totalSize);
 
 	//---------------------------------
 	// unmap
 	//---------------------------------
 
-	GRHIApi->Unmap(
-		mapped);
+	GRHIApi->Unmap(mapped);
 
 	//---------------------------------
 	// tracker update
 	//---------------------------------
 
 	GetTracker()
-		.UpdateSubresourceAccess(
-			range,
-			ERHIResourceAccess::
-			TransferSrc);
+		.UpdateSubresourceAccess(range, ERHIResourceAccess::TransferSrc);
 
 	GetTracker()
-		.UpdateLastAccessFence(
-			fence);
+		.UpdateLastAccessFence(fence);
 }
 
 void RenderTexture::GenerateMipMaps() {
@@ -456,8 +428,7 @@ RenderTargetPool GRenderTargetPool;
 TransientResourceAllocator GTransientResourceAllocator;
 
 // 分配或复用 RenderTarget（重命名GetFreeRenderTarget，增加垃圾回收和分配管理）
-std::shared_ptr<PooledRenderTarget> RenderTargetPool::GetFreeRenderTarget(
-	const PoolRenderTargetDesc& desc)
+std::shared_ptr<PooledRenderTarget> RenderTargetPool::GetFreeRenderTarget(const PoolRenderTargetDesc& desc)
 {
 	std::lock_guard<std::mutex> lock(m_Mutex);
 	GarbageCollect();
@@ -668,34 +639,27 @@ void SaveTexture(RenderTexture* texture,const std::string& path, uint32_t array,
 	if (!texture)
 		return;
 
-	const auto& desc =
-		texture->GetRHI()->GetDesc();
+	const auto& desc = texture->GetRHI()->GetDesc();
 
 	//--------------------------------------
 	// mip size
 	//--------------------------------------
 
-	auto mipSize =
-		texture->GetRHI()->GetMipSize(mip);
+	auto mipSize = texture->GetRHI()->GetMipSize(mip);
 
-	const uint32_t width =
-		mipSize.X;
+	const uint32_t width = mipSize.X;
 
-	const uint32_t height =
-		mipSize.Y;
+	const uint32_t height = mipSize.Y;
 
 	//--------------------------------------
 	// format
 	//--------------------------------------
 
-	const auto format =
-		desc.Format;
+	const auto format = desc.Format;
 
-	const auto& formatInfo =
-		RHI::GFormatInfoMap.at(format);
+	const auto& formatInfo = RHI::GFormatInfoMap.at(format);
 
-	const uint32_t bytesPerPixel =
-		formatInfo.BytesPerPixel;
+	const uint32_t bytesPerPixel = formatInfo.BytesPerPixel;
 
 	//--------------------------------------
 	// cpu readback
@@ -703,15 +667,9 @@ void SaveTexture(RenderTexture* texture,const std::string& path, uint32_t array,
 
 	std::vector<uint8_t> pixels;
 
-	pixels.resize(
-		width *
-		height *
-		bytesPerPixel);
+	pixels.resize(width * height * bytesPerPixel);
 
-	texture->ReadData(
-		pixels.data(),
-		mip,
-		array);
+	texture->ReadData(pixels.data(), mip, array);
 
 	//--------------------------------------
 	// extension
@@ -723,11 +681,7 @@ void SaveTexture(RenderTexture* texture,const std::string& path, uint32_t array,
 		fsPath.extension()
 		.string();
 
-	std::transform(
-		ext.begin(),
-		ext.end(),
-		ext.begin(),
-		::tolower);
+	std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
 
 	//--------------------------------------
 	// save
