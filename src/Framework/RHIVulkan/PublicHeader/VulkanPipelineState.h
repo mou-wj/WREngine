@@ -117,9 +117,7 @@ namespace RHIVulkan{
     {
     public:
 
-        VulkanPipelineLayout(
-            VulkanDevice* device,
-            const PipelineLayoutInfo& info)
+        VulkanPipelineLayout(VulkanDevice* device, const PipelineLayoutInfo& info)
             : m_Device(device)
             , m_Info(info)
         {
@@ -133,11 +131,9 @@ namespace RHIVulkan{
             std::vector<VkDescriptorSetLayout> layouts;
             for (const auto& layout : allLayouts)
 			{
-				layouts.push_back(
-					m_Device->GetDescriptorSetLayoutManager()->GetOrCreateLayout(layout));
+				layouts.push_back(m_Device->GetDescriptorSetLayoutManager()->GetOrCreateLayout(layout));
 			}
-            createInfo.pSetLayouts =
-                layouts.data();
+            createInfo.pSetLayouts = layouts.data();
 
             if (info.bHasPushConstant)
             {
@@ -145,10 +141,7 @@ namespace RHIVulkan{
                 createInfo.pPushConstantRanges = &info.PushConstant;
             }
 
-            VKFunc::CreatePipelineLayout(
-                m_Device->GetHandle(),
-                &createInfo,
-                &m_Layout);
+            VKFunc::CreatePipelineLayout(m_Device->GetHandle(), &createInfo, &m_Layout);
         }
 
         ~VulkanPipelineLayout()
@@ -187,8 +180,7 @@ namespace RHIVulkan{
 			m_Layouts.clear();
         }
 
-        VulkanPipelineLayout* GetOrCreateLayout(
-            const PipelineLayoutInfo& info)
+        VulkanPipelineLayout* GetOrCreateLayout(const PipelineLayoutInfo& info)
         {
             uint64_t hash = PipelineLayoutInfo::CalculateHash(info);
 
@@ -198,10 +190,7 @@ namespace RHIVulkan{
                 return it->second.get();
             }
 
-            auto layout =
-                std::make_unique<VulkanPipelineLayout>(
-                    m_Device,
-                    info);
+            auto layout = std::make_unique<VulkanPipelineLayout>(m_Device, info);
 
             VulkanPipelineLayout* result = layout.get();
 
@@ -250,8 +239,7 @@ public:
     void Bind(VulkanCommandBuffer* cmdBuffer);
 
 private:
-    PipelineLayoutInfo BuildPipelineLayoutInfo(
-        const RHIGraphicsPipelineStateDesc& pipelineDesc);
+    PipelineLayoutInfo BuildPipelineLayoutInfo(const RHIGraphicsPipelineStateDesc& pipelineDesc);
     VkGraphicsPipelineCreateInfo m_CreateInfo; // Vulkan-specific create info
 
     void CreatePipeline() override;

@@ -150,16 +150,9 @@ struct VulkanCommandUpdateBuffer : public RHICommandBase
     {
         auto* vulkanContext = dynamic_cast<VulkanCommandContext*>(cmdList.GetCommandContex());
 
-        VulkanCommandBuffer* cmdBuffer =
-            vulkanContext->GetCommandBufferManager()->GetActiveCommandBuffer();
+        VulkanCommandBuffer* cmdBuffer = vulkanContext->GetCommandBufferManager()->GetActiveCommandBuffer();
 
-        VKFunc::CmdCopyBuffer(
-            cmdBuffer->GetHandle(),
-            Staging->GetHandle(),
-            Buffer->GetHandle(),
-            1,
-            &CopyRegion
-        );
+        VKFunc::CmdCopyBuffer(cmdBuffer->GetHandle(), Staging->GetHandle(), Buffer->GetHandle(), 1, &CopyRegion);
 
         vulkanContext->GetDevice()->GetStagingManager()->ReleaseToCmdBuffer(cmdBuffer, Staging);
     }
@@ -183,9 +176,7 @@ struct VulkanCommandReadTexture : public RHICommandBase
 
     void Execute(RHICommandListBase& cmdList) override
     {
-        auto* vulkanContext =
-            dynamic_cast<VulkanCommandContext*>(
-                cmdList.GetCommandContex());
+        auto* vulkanContext = dynamic_cast<VulkanCommandContext*>(cmdList.GetCommandContex());
 
         VulkanCommandBuffer* cmdBuffer =
             vulkanContext
@@ -203,9 +194,7 @@ struct VulkanCommandReadTexture : public RHICommandBase
         vulkanContext
             ->GetDevice()
             ->GetStagingManager()
-            ->ReleaseToCmdBuffer(
-                cmdBuffer,
-                Staging);
+            ->ReleaseToCmdBuffer(cmdBuffer, Staging);
     }
 };
 
@@ -227,29 +216,19 @@ struct VulkanCommandReadBuffer : public RHICommandBase
 
     void Execute(RHICommandListBase& cmdList) override
     {
-        auto* vulkanContext =
-            dynamic_cast<VulkanCommandContext*>(
-                cmdList.GetCommandContex());
+        auto* vulkanContext = dynamic_cast<VulkanCommandContext*>(cmdList.GetCommandContex());
 
         VulkanCommandBuffer* cmdBuffer =
             vulkanContext
             ->GetCommandBufferManager()
             ->GetActiveCommandBuffer();
 
-        VKFunc::CmdCopyBuffer(
-            cmdBuffer->GetHandle(),
-            Buffer->GetHandle(),
-            Staging->GetHandle(),
-            1,
-            &CopyRegion
-        );
+        VKFunc::CmdCopyBuffer(cmdBuffer->GetHandle(), Buffer->GetHandle(), Staging->GetHandle(), 1, &CopyRegion);
 
         vulkanContext
             ->GetDevice()
             ->GetStagingManager()
-            ->ReleaseToCmdBuffer(
-                cmdBuffer,
-                Staging);
+            ->ReleaseToCmdBuffer(cmdBuffer, Staging);
     }
 };
 

@@ -815,8 +815,7 @@ VulkanShaderResourceView::VulkanShaderResourceView(
     }
 }
 
-void VulkanShaderResourceView::CreateTextureView(
-    const RHITexSRVCreateInfo& srvInfo)
+void VulkanShaderResourceView::CreateTextureView(const RHITexSRVCreateInfo& srvInfo)
 {
     auto* texture = static_cast<VulkanTexture*>(m_ResourcePtr);
 
@@ -857,8 +856,7 @@ void VulkanShaderResourceView::CreateTextureView(
     m_DescriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
 }
 
-void VulkanShaderResourceView::CreateBufferView(
-    const RHIBufferSRVCreateInfo& srvInfo)
+void VulkanShaderResourceView::CreateBufferView(const RHIBufferSRVCreateInfo& srvInfo)
 {
     auto* buffer = static_cast<VulkanBuffer*>(m_ResourcePtr);
 
@@ -968,8 +966,7 @@ VulkanUnorderedAccessView::VulkanUnorderedAccessView(
 }
 
 
-void VulkanUnorderedAccessView::CreateTextureView(
-    const RHITexUAVCreateInfo& uavInfo)
+void VulkanUnorderedAccessView::CreateTextureView(const RHITexUAVCreateInfo& uavInfo)
 {
     auto* texture = static_cast<VulkanTexture*>(m_ResourcePtr);
 
@@ -1010,8 +1007,7 @@ void VulkanUnorderedAccessView::CreateTextureView(
     m_DescriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 }
 
-void VulkanUnorderedAccessView::CreateBufferView(
-    const RHIBufferUAVCreateInfo& uavInfo)
+void VulkanUnorderedAccessView::CreateBufferView(const RHIBufferUAVCreateInfo& uavInfo)
 {
     auto* buffer = static_cast<VulkanBuffer*>(m_ResourcePtr);
 
@@ -1581,8 +1577,7 @@ VulkanSampler::VulkanSampler(VulkanDevice* device, const RHISamplerDesc& desc) :
     info.compareEnable =
         desc.bCompareEnable ? VK_TRUE : VK_FALSE;
 
-    info.compareOp =
-        TransformCompareOp(desc.CompareOp);
+    info.compareOp = TransformCompareOp(desc.CompareOp);
 
     // =========================================
     // Border Color

@@ -124,14 +124,7 @@ void VulkanCommandContext::CopyTexture(RHITexture* src, RHITexture* dst, const R
 
     auto commandBuffer = _commandBufferManager->GetActiveCommandBuffer();
 
-    VKFunc::CmdCopyImage(
-        commandBuffer->GetHandle(),
-        srcImage,
-        srcImageLayout,
-        dstImage,
-        dstImageLayout,
-        1,
-        &region);
+    VKFunc::CmdCopyImage(commandBuffer->GetHandle(), srcImage, srcImageLayout, dstImage, dstImageLayout, 1, &region);
 
 }
 void VulkanCommandContext::BlitTexture(RHITexture* src, RHITexture* dst, const RHIBlitTextureDesc& blitDesc)

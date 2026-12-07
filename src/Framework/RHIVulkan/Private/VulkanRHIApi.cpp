@@ -283,17 +283,13 @@ void* VulkanRHIApi::MapReadTexture(RHICommandListBase& cmdList, RHITexture* text
 	if (!texture)
 		return nullptr;
 
-	VulkanTexture* vkTexture =
-		dynamic_cast<VulkanTexture*>(texture);
+	VulkanTexture* vkTexture = dynamic_cast<VulkanTexture*>(texture);
 
-	const auto& desc =
-		texture->GetDesc();
+	const auto& desc = texture->GetDesc();
 
-	const auto format =
-		desc.Format;
+	const auto format = desc.Format;
 
-	const auto vkFormat =
-		TransformFormatFrom(format);
+	const auto vkFormat = TransformFormatFrom(format);
 
 	const uint32_t bpp =
 		RHI::GFormatInfoMap.at(format)
@@ -309,17 +305,12 @@ void* VulkanRHIApi::MapReadTexture(RHICommandListBase& cmdList, RHITexture* text
 	// Vulkan row pitch alignment
 	//---------------------------------------
 
-	VkDeviceSize tightRowPitch =
-		width * bpp;
+	VkDeviceSize tightRowPitch = width * bpp;
 
 	// Vulkan buffer copy alignment
-	VkDeviceSize alignedRowPitch =
-		tightRowPitch;
+	VkDeviceSize alignedRowPitch = tightRowPitch;
 
-	VkDeviceSize totalSize =
-		alignedRowPitch *
-		height *
-		depth;
+	VkDeviceSize totalSize = alignedRowPitch * height * depth;
 
 	//---------------------------------------
 	// staging readback buffer
@@ -341,14 +332,11 @@ void* VulkanRHIApi::MapReadTexture(RHICommandListBase& cmdList, RHITexture* text
 	region.bufferRowLength = 0;
 	region.bufferImageHeight = 0;
 
-	region.imageSubresource.aspectMask =
-		GetImageAspectFlags(vkFormat);
+	region.imageSubresource.aspectMask = GetImageAspectFlags(vkFormat);
 
-	region.imageSubresource.mipLevel =
-		info.MipLevel;
+	region.imageSubresource.mipLevel = info.MipLevel;
 
-	region.imageSubresource.baseArrayLayer =
-		info.ArraySlice;
+	region.imageSubresource.baseArrayLayer = info.ArraySlice;
 
 	region.imageSubresource.layerCount = info.ArrayCount;
 
@@ -366,17 +354,13 @@ void* VulkanRHIApi::MapReadTexture(RHICommandListBase& cmdList, RHITexture* text
 	//---------------------------------------
 
 	cmdList.AddCommand<
-		VulkanCommandReadTexture>(
-			vkTexture,
-			staging,
-			region);
+		VulkanCommandReadTexture>(vkTexture, staging, region);
 
 	//---------------------------------------
 	// map readback
 	//---------------------------------------
 
-	void* mapped =
-		staging->Map(0, totalSize);
+	void* mapped = staging->Map(0, totalSize);
 	{
 		std::lock_guard<std::mutex> lock(m_MappedStagingMutex);
 		m_MappedStagingBuffers[mapped] = staging;
@@ -390,26 +374,21 @@ void* VulkanRHIApi::MapReadBuffer(RHICommandListBase& cmdList, RHIBuffer* buffer
 	if (!buffer)
 		return nullptr;
 
-	VulkanBuffer* vkBuffer =
-		dynamic_cast<VulkanBuffer*>(buffer);
+	VulkanBuffer* vkBuffer = dynamic_cast<VulkanBuffer*>(buffer);
 
-	const auto& desc =
-		buffer->GetDesc();
+	const auto& desc = buffer->GetDesc();
 
 	//---------------------------------------
 	// region size
 	//---------------------------------------
 
-	VkDeviceSize offset =
-		info.Offset;
+	VkDeviceSize offset = info.Offset;
 
-	VkDeviceSize size =
-		info.Size;
+	VkDeviceSize size = info.Size;
 
 	if (size == 0)
 	{
-		size =
-			desc.Size - offset;
+		size = desc.Size - offset;
 	}
 
 	//---------------------------------------
@@ -421,9 +400,7 @@ void* VulkanRHIApi::MapReadBuffer(RHICommandListBase& cmdList, RHIBuffer* buffer
 		->Acquire(size);
 
 	m_Device->GetStagingManager()
-		->MarkMappedBuffersUsed(
-			staging,
-			true);
+		->MarkMappedBuffersUsed(staging, true);
 
 	//---------------------------------------
 	// copy region
@@ -431,32 +408,24 @@ void* VulkanRHIApi::MapReadBuffer(RHICommandListBase& cmdList, RHIBuffer* buffer
 
 	VkBufferCopy region{};
 
-	region.srcOffset =
-		offset;
+	region.srcOffset = offset;
 
 	region.dstOffset = 0;
 
-	region.size =
-		size;
+	region.size = size;
 
 	//---------------------------------------
 	// enqueue gpu copy
 	//---------------------------------------
 
 	cmdList.AddCommand<
-		VulkanCommandReadBuffer>(
-			vkBuffer,
-			staging,
-			region);
+		VulkanCommandReadBuffer>(vkBuffer, staging, region);
 
 	//---------------------------------------
 	// map readback memory
 	//---------------------------------------
 
-	void* mapped =
-		staging->Map(
-			0,
-			size);
+	void* mapped = staging->Map(0, size);
 
 	{
 		std::lock_guard<std::mutex> lock(m_MappedStagingMutex);

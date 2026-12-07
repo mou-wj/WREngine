@@ -147,63 +147,39 @@ namespace RHIVulkan {
         // Texture
         //---------------------------------------------------------
 
-        void SetTexture(
-            uint32_t setIndex,
-            uint32_t binding,
-            uint32_t element,
-            VulkanTexture* texture)
+        void SetTexture(uint32_t setIndex, uint32_t binding, uint32_t element, VulkanTexture* texture)
         {
             auto& set = _sets[setIndex];
             DescriptorBindingState state;
             state.Kind = DescriptorBindingState::EKind::Image;
             state.Type = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
 
-            state.Image.imageView =
-                texture->GetImageView();
+            state.Image.imageView = texture->GetImageView();
 
-            state.Image.imageLayout =
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+            state.Image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-            state.Image.sampler =
-                VK_NULL_HANDLE;
+            state.Image.sampler = VK_NULL_HANDLE;
             state.Binding = binding;
             state.ElementIndex = element;
-            UpdateBindingState(
-                set,
-                binding,
-                element,
-                state);
+            UpdateBindingState(set, binding, element, state);
         }
         
-		void SetSampler(
-			uint32_t setIndex,
-			uint32_t binding,
-            uint32_t element,
-			VulkanSampler* sampler)
+		void SetSampler(uint32_t setIndex, uint32_t binding, uint32_t element, VulkanSampler* sampler)
 		{
 			auto& set = _sets[setIndex];
             DescriptorBindingState state;
-            state.Kind =
-                DescriptorBindingState::EKind::Image;
+            state.Kind = DescriptorBindingState::EKind::Image;
 
-            state.Type =
-                VK_DESCRIPTOR_TYPE_SAMPLER;
+            state.Type = VK_DESCRIPTOR_TYPE_SAMPLER;
 
-            state.Image.sampler =
-                sampler->GetSampler();
+            state.Image.sampler = sampler->GetSampler();
 
-            state.Image.imageView =
-                VK_NULL_HANDLE;
+            state.Image.imageView = VK_NULL_HANDLE;
 
-            state.Image.imageLayout =
-                VK_IMAGE_LAYOUT_UNDEFINED;
+            state.Image.imageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
             state.Binding = binding;
             state.ElementIndex = element;
-            UpdateBindingState(
-                set,
-                binding,
-                element,
-                state);
+            UpdateBindingState(set, binding, element, state);
 		}
 
     public:
@@ -212,11 +188,7 @@ namespace RHIVulkan {
         // SRV
         //---------------------------------------------------------
 
-        void SetSRV(
-            uint32_t setIndex,
-            uint32_t binding,
-            uint32_t element,
-            VulkanShaderResourceView* srv)
+        void SetSRV(uint32_t setIndex, uint32_t binding, uint32_t element, VulkanShaderResourceView* srv)
         {
             auto& set = _sets[setIndex];
 
@@ -224,60 +196,42 @@ namespace RHIVulkan {
 
             if (srv->IsTexture())
             {
-                state.Kind =
-                    DescriptorBindingState::EKind::Image;
+                state.Kind = DescriptorBindingState::EKind::Image;
 
-                state.Type =
-                    srv->GetDescriptorType();
+                state.Type = srv->GetDescriptorType();
 
-                state.Image.imageView =
-                    srv->GetTextureView().View;
+                state.Image.imageView = srv->GetTextureView().View;
 
-                state.Image.imageLayout =
-                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                state.Image.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
             }
             else
             {
-                auto hasBufferView =
-                    srv->GetBufferView().View !=
-                    VK_NULL_HANDLE;
+                auto hasBufferView = srv->GetBufferView().View != VK_NULL_HANDLE;
 
                 if (!hasBufferView)
                 {
-                    state.Kind =
-                        DescriptorBindingState::EKind::Buffer;
+                    state.Kind = DescriptorBindingState::EKind::Buffer;
 
-                    state.Type =
-                        srv->GetDescriptorType();
+                    state.Type = srv->GetDescriptorType();
 
-                    state.Buffer.buffer =
-                        srv->GetBufferView().Buffer;
+                    state.Buffer.buffer = srv->GetBufferView().Buffer;
 
-                    state.Buffer.offset =
-                        srv->GetBufferView().Offset;
+                    state.Buffer.offset = srv->GetBufferView().Offset;
 
-                    state.Buffer.range =
-                        srv->GetBufferView().Size;
+                    state.Buffer.range = srv->GetBufferView().Size;
                 }
                 else
                 {
-                    state.Kind =
-                        DescriptorBindingState::EKind::TexelBuffer;
+                    state.Kind = DescriptorBindingState::EKind::TexelBuffer;
 
-                    state.Type =
-                        srv->GetDescriptorType();
+                    state.Type = srv->GetDescriptorType();
 
-                    state.BufferView =
-                        srv->GetBufferView().View;
+                    state.BufferView = srv->GetBufferView().View;
                 }
             }
             state.Binding = binding;
             state.ElementIndex = element;
-            UpdateBindingState(
-                set,
-                binding,
-                element,
-                state);
+            UpdateBindingState(set, binding, element, state);
         }
 
     public:
@@ -286,11 +240,7 @@ namespace RHIVulkan {
         // UAV
         //---------------------------------------------------------
 
-        void SetUAV(
-            uint32_t setIndex,
-            uint32_t binding,
-            uint32_t element,
-            VulkanUnorderedAccessView* uav)
+        void SetUAV(uint32_t setIndex, uint32_t binding, uint32_t element, VulkanUnorderedAccessView* uav)
         {
             auto& set = _sets[setIndex];
 
@@ -298,60 +248,42 @@ namespace RHIVulkan {
 
             if (uav->IsTexture())
             {
-                state.Kind =
-                    DescriptorBindingState::EKind::Image;
+                state.Kind = DescriptorBindingState::EKind::Image;
 
-                state.Type =
-                    uav->GetDescriptorType();
+                state.Type = uav->GetDescriptorType();
 
-                state.Image.imageView =
-                    uav->GetTextureView().View;
+                state.Image.imageView = uav->GetTextureView().View;
 
-                state.Image.imageLayout =
-                    VK_IMAGE_LAYOUT_GENERAL;
+                state.Image.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
             }
             else
             {
-                auto hasBufferView =
-                    uav->GetBufferView().View !=
-                    VK_NULL_HANDLE;
+                auto hasBufferView = uav->GetBufferView().View != VK_NULL_HANDLE;
 
                 if (!hasBufferView)
                 {
-                    state.Kind =
-                        DescriptorBindingState::EKind::Buffer;
+                    state.Kind = DescriptorBindingState::EKind::Buffer;
 
-                    state.Type =
-                        uav->GetDescriptorType();
+                    state.Type = uav->GetDescriptorType();
 
-                    state.Buffer.buffer =
-                        uav->GetBufferView().Buffer;
+                    state.Buffer.buffer = uav->GetBufferView().Buffer;
 
-                    state.Buffer.offset =
-                        uav->GetBufferView().Offset;
+                    state.Buffer.offset = uav->GetBufferView().Offset;
 
-                    state.Buffer.range =
-                        uav->GetBufferView().Size;
+                    state.Buffer.range = uav->GetBufferView().Size;
                 }
                 else
                 {
-                    state.Kind =
-                        DescriptorBindingState::EKind::TexelBuffer;
+                    state.Kind = DescriptorBindingState::EKind::TexelBuffer;
 
-                    state.Type =
-                        uav->GetDescriptorType();
+                    state.Type = uav->GetDescriptorType();
 
-                    state.BufferView =
-                        uav->GetBufferView().View;
+                    state.BufferView = uav->GetBufferView().View;
                 }
             }
             state.Binding = binding;
             state.ElementIndex = element;
-            UpdateBindingState(
-                set,
-                binding,
-                element,
-                state);
+            UpdateBindingState(set, binding, element, state);
 
         }
 
@@ -373,22 +305,16 @@ namespace RHIVulkan {
 
             DescriptorBindingState state;
 
-            state.Kind =
-                DescriptorBindingState::EKind::Buffer;
+            state.Kind = DescriptorBindingState::EKind::Buffer;
 
-            state.Type =
-                VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+            state.Type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
 
             state.Buffer.buffer = buffer;
             state.Buffer.offset = offset;
             state.Buffer.range = size;
             state.Binding = binding;
             state.ElementIndex = element;
-            UpdateBindingState(
-                set,
-                binding,
-                element,
-                state);
+            UpdateBindingState(set, binding, element, state);
         }
 
         void SetAccelerationStructure(
@@ -433,8 +359,7 @@ namespace RHIVulkan {
                 set.DescriptorSet =
                     _device
                     ->GetDescriptorSetManager()
-                    ->GetDescriptorSet(
-                        sets[i]);
+                    ->GetDescriptorSet(sets[i]);
 
                 //---------------------------------
                 // No Dirty
@@ -500,8 +425,7 @@ namespace RHIVulkan {
             // Batch Update
             //---------------------------------
             bool isUpdated = batchWriter.IsDirty();
-            batchWriter.Update(
-                _device->GetHandle());
+            batchWriter.Update(_device->GetHandle());
             return isUpdated;
         }
 
@@ -835,8 +759,7 @@ namespace RHIVulkan {
             {
                 auto state =
                     std::make_unique<
-                    VulkanComputePipelineDescriptorState>(
-                        m_Device, pipeline,m_Context);
+                    VulkanComputePipelineDescriptorState>(m_Device, pipeline,m_Context);
 
                 m_CurrentState = state.get();
                 m_States[pipeline] = std::move(state);
@@ -999,8 +922,7 @@ namespace RHIVulkan {
             auto it = m_States.find(pipeline);
             if (it == m_States.end())
             {
-                auto state = std::make_unique<VulkanGraphicsPipelineDescriptorState>(
-                    m_Device, pipeline,m_Context);
+                auto state = std::make_unique<VulkanGraphicsPipelineDescriptorState>(m_Device, pipeline,m_Context);
                 m_CurrentState = state.get();
                 m_States[pipeline] = std::move(state);
             }
@@ -1106,11 +1028,9 @@ namespace RHIVulkan {
         {
             m_Viewports.clear();
             auto revertViewport = viewport;
-            revertViewport.y =
-                revertViewport.y + revertViewport.height;
+            revertViewport.y = revertViewport.y + revertViewport.height;
 
-            revertViewport.height =
-                -revertViewport.height;
+            revertViewport.height = -revertViewport.height;
             m_Viewports.push_back(revertViewport);
             m_bViewportDiry = true;
         }
@@ -1234,8 +1154,7 @@ namespace RHIVulkan {
             auto it = m_States.find(pipeline);
             if (it == m_States.end())
             {
-                auto state = std::make_unique<VulkanRayTracingPipelineDescriptorState>(
-                    m_Device, pipeline, m_Context);
+                auto state = std::make_unique<VulkanRayTracingPipelineDescriptorState>(m_Device, pipeline, m_Context);
                 m_CurrentState = state.get();
                 m_States[pipeline] = std::move(state);
             }
@@ -1475,11 +1394,7 @@ namespace RHIVulkan {
             VKFunc::CmdPipelineBarrier(cmd->GetHandle(), VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
                 VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, 0, 1, &scratchBarrier, 0, nullptr, 0, nullptr);
             const VkAccelerationStructureBuildRangeInfoKHR* buildRangeInfos[] = { pRangeInfo };
-            VKFunc::CmdBuildAccelerationStructuresKHR(
-                cmd->GetHandle(),
-                1,
-                &buildInfo,
-                buildRangeInfos);
+            VKFunc::CmdBuildAccelerationStructuresKHR(cmd->GetHandle(), 1, &buildInfo, buildRangeInfos);
         }
 
     private:

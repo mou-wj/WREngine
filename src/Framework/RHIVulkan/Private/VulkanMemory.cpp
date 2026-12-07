@@ -45,8 +45,7 @@ bool VulkanMemoryBlock::Allocate(VkDeviceSize size, VkDeviceSize alignment, Vulk
         VkDeviceSize start = it->Offset;
         VkDeviceSize end = it->Offset + it->Size;
     
-        VkDeviceSize alignedOffset =
-            (start + alignment - 1) & ~(alignment - 1);
+        VkDeviceSize alignedOffset = (start + alignment - 1) & ~(alignment - 1);
     
         VkDeviceSize allocEnd = alignedOffset + size;
     
@@ -294,9 +293,7 @@ std::shared_ptr<VulkanStagingBuffer> VulkanStagingManager::Acquire(VkDeviceSize 
     return std::make_shared<VulkanStagingBuffer>(m_Device, m_MemManager, size);
 }
 
-void VulkanStagingManager::ReleaseToCmdBuffer(
-    VulkanCommandBuffer* cmd,
-    std::shared_ptr<VulkanStagingBuffer> buffer)
+void VulkanStagingManager::ReleaseToCmdBuffer(VulkanCommandBuffer* cmd, std::shared_ptr<VulkanStagingBuffer> buffer)
 {
     std::lock_guard<std::mutex> lock(m_Mutex);
 

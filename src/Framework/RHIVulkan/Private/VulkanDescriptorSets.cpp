@@ -216,8 +216,7 @@ namespace RHIVulkan {
         {
             VkDescriptorSetLayout layout = m_LayoutCache->GetOrCreateLayout(layoutInfo);
 
-            m_LayoutDescriptorPoolMap[hash] =
-                std::make_unique<TypedDescriptorPool>(m_Device, layout, layoutInfo, 256);
+            m_LayoutDescriptorPoolMap[hash] = std::make_unique<TypedDescriptorPool>(m_Device, layout, layoutInfo, 256);
 
             it = m_LayoutDescriptorPoolMap.find(hash);
         }

@@ -508,8 +508,7 @@ namespace RHIVulkan {
         m_MemoryBarriers.push_back(barrier);
     }
 
-	void VulkanPipelineBarrier::Execute(
-		VulkanCommandBuffer* cmd)
+	void VulkanPipelineBarrier::Execute(VulkanCommandBuffer* cmd)
 	{
 		if (m_ImageBarriers.empty() && m_MemoryBarriers.empty())
 			return;

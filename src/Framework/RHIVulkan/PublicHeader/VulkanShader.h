@@ -184,8 +184,7 @@ public:
     // ShaderType = VulkanRHIVertexShader / VulkanRHIFragmentShader ...
     // -----------------------
     template<typename ShaderType>
-    std::shared_ptr<ShaderType> GetOrCreateShader(
-        const std::vector<char>& shaderCode)
+    std::shared_ptr<ShaderType> GetOrCreateShader(const std::vector<char>& shaderCode)
     {
         const size_t hash = HashShaderCode(shaderCode);
 

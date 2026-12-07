@@ -64,13 +64,11 @@ PipelineLayoutInfo VulkanGraphicsPipelineState::BuildPipelineLayoutInfo(const RH
             const auto& header = shader->GetShaderReflection();
 
             RHI::ERHIShaderFrequency frequency = header.Frequency;
-            VkShaderStageFlags stageMask =
-                TransformShaderFrequencyToStage(frequency);
+            VkShaderStageFlags stageMask = TransformShaderFrequencyToStage(frequency);
 
             // 获取或创建该着色器频率对应的 ShaderFrequencyLayoutInfo
             uint32_t freqKey = static_cast<uint32_t>(frequency);
-            PipelineLayoutInfo::ShaderFrequencyLayoutInfo& freqInfo = 
-                layoutInfo.SetLayoutsByFrequency[freqKey];
+            PipelineLayoutInfo::ShaderFrequencyLayoutInfo& freqInfo = layoutInfo.SetLayoutsByFrequency[freqKey];
 
             auto ensureSet = [&](uint32_t set)
                 {
@@ -88,11 +86,7 @@ PipelineLayoutInfo VulkanGraphicsPipelineState::BuildPipelineLayoutInfo(const RH
 
                 VkDescriptorType vkType = TransformDescriptorTypeFrom(binding.Type);
 
-                setLayout.AddBinding(
-                    binding.Binding,
-                    vkType,
-                    binding.Count,
-                    stageMask);
+                setLayout.AddBinding(binding.Binding, vkType, binding.Count, stageMask);
                 PipelineLayoutInfo::ShaderResourceParameterLayoutInfo rpLayout;
                 rpLayout.SetIndex = binding.Set;
                 rpLayout.BindingIndex = binding.Binding;
@@ -104,11 +98,7 @@ PipelineLayoutInfo VulkanGraphicsPipelineState::BuildPipelineLayoutInfo(const RH
             for (const auto& binding : header.UniformBufferBindings) {
 				ensureSet(binding.Set);
                 DescriptorSetLayoutInfo& setLayout = layoutInfo.Layouts[binding.Set];
-                setLayout.AddBinding(
-                    binding.Binding,
-                    VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
-                    1,
-                    stageMask);
+                setLayout.AddBinding(binding.Binding, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, stageMask);
 				PipelineLayoutInfo::ShaderUniformBufferLayoutInfo ubLayout;
 				ubLayout.SetIndex = binding.Set;
 				ubLayout.BindingIndex = binding.Binding;
@@ -124,16 +114,13 @@ PipelineLayoutInfo VulkanGraphicsPipelineState::BuildPipelineLayoutInfo(const RH
                 layoutInfo.PushConstant.offset = 0;
                 layoutInfo.PushConstant.size = header.PushConstant.Size;
 
-                layoutInfo.PushConstant.stageFlags |=
-                    stageMask;
+                layoutInfo.PushConstant.stageFlags |= stageMask;
             }
         };
 
-    processShader(
-        dynamic_cast<VulkanRHIShader*>(pipelineDesc.ShaderStages.VertexShader));
+    processShader(dynamic_cast<VulkanRHIShader*>(pipelineDesc.ShaderStages.VertexShader));
 
-    processShader(
-        dynamic_cast<VulkanRHIShader*>(pipelineDesc.ShaderStages.FragmentShader));
+    processShader(dynamic_cast<VulkanRHIShader*>(pipelineDesc.ShaderStages.FragmentShader));
 
     return layoutInfo;
 }
@@ -269,8 +256,7 @@ PipelineLayoutInfo VulkanComputePipelineState::BuildPipelineLayoutInfo(const RHI
 
     // 获取该着色器频率对应的 ShaderFrequencyLayoutInfo
     uint32_t freqKey = static_cast<uint32_t>(frequency);
-    PipelineLayoutInfo::ShaderFrequencyLayoutInfo& freqInfo = 
-        layoutInfo.SetLayoutsByFrequency[freqKey];
+    PipelineLayoutInfo::ShaderFrequencyLayoutInfo& freqInfo = layoutInfo.SetLayoutsByFrequency[freqKey];
 
     auto ensureSet = [&](uint32_t set)
         {
@@ -288,11 +274,7 @@ PipelineLayoutInfo VulkanComputePipelineState::BuildPipelineLayoutInfo(const RHI
 
         VkDescriptorType vkType = TransformDescriptorTypeFrom(binding.Type);
 
-        setLayout.AddBinding(
-            binding.Binding,
-            vkType,
-            binding.Count,
-            stageMask);
+        setLayout.AddBinding(binding.Binding, vkType, binding.Count, stageMask);
         PipelineLayoutInfo::ShaderResourceParameterLayoutInfo rpLayout;
         rpLayout.SetIndex = binding.Set;
         rpLayout.BindingIndex = binding.Binding;
@@ -304,11 +286,7 @@ PipelineLayoutInfo VulkanComputePipelineState::BuildPipelineLayoutInfo(const RHI
     for (const auto& binding : header.UniformBufferBindings) {
         ensureSet(binding.Set);
         DescriptorSetLayoutInfo& setLayout = layoutInfo.Layouts[binding.Set];
-        setLayout.AddBinding(
-            binding.Binding,
-            VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ,
-            1,
-            stageMask);
+        setLayout.AddBinding(binding.Binding, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER , 1, stageMask);
         PipelineLayoutInfo::ShaderUniformBufferLayoutInfo ubLayout;
         ubLayout.SetIndex = binding.Set;
         ubLayout.BindingIndex = binding.Binding;
@@ -411,8 +389,7 @@ PipelineLayoutInfo VulkanRayTracingPipeline::BuildPipelineLayoutInfo(const RHIRa
             VkShaderStageFlags stageMask = TransformShaderFrequencyToStage(frequency);
 
             uint32_t freqKey = static_cast<uint32_t>(frequency);
-            PipelineLayoutInfo::ShaderFrequencyLayoutInfo& freqInfo =
-                layoutInfo.SetLayoutsByFrequency[freqKey];
+            PipelineLayoutInfo::ShaderFrequencyLayoutInfo& freqInfo = layoutInfo.SetLayoutsByFrequency[freqKey];
 
             auto addBinding = [&](uint32_t set, uint32_t binding, VkDescriptorType type, uint32_t count)
                 {
