@@ -53,10 +53,8 @@ namespace RHIDirectX12
 
         RHI::RHIStagingBufferSP CreateStagingBuffer(uint32_t size) override;
 
-        RHI::RHIGraphicsPipelineStateSP CreateGraphicsPipelineState(
-            const RHI::RHIGraphicsPipelineStateDesc& desc) override;
-        RHI::RHIComputePipelineStateSP CreateComputePipelineState(
-            const RHI::RHIComputePipelineStateDesc& desc) override;
+        RHI::RHIGraphicsPipelineStateSP CreateGraphicsPipelineState(const RHI::RHIGraphicsPipelineStateDesc& desc) override;
+        RHI::RHIComputePipelineStateSP CreateComputePipelineState(const RHI::RHIComputePipelineStateDesc& desc) override;
         RHI::RHIRayTracingPipelineStateSP CreateRayTracingsPipelineState(
             const RHI::RHIRayTracingPipelineStateDesc& desc) override;
 
