@@ -52,9 +52,7 @@ namespace Core
                     Elements[i++] = v;
             }
         }
-        void Print(
-            std::ostream& os = std::cout,
-            int precision = 4) const
+        void Print(std::ostream& os = std::cout, int precision = 4) const
         {
             auto oldFlags = os.flags();
             auto oldPrecision = os.precision();

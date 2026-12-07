@@ -4,20 +4,15 @@
    // Compile-Time FNV-1a 32-bit Hash
    //============================================================
 
-constexpr uint32_t HashString(
-    const char* str)
+constexpr uint32_t HashString(const char* str)
 {
-    uint32_t hash =
-        2166136261u;
+    uint32_t hash = 2166136261u;
 
     while (*str)
     {
-        hash ^=
-            static_cast<uint32_t>(
-                *str++);
+        hash ^= static_cast<uint32_t>(*str++);
 
-        hash *=
-            16777619u;
+        hash *= 16777619u;
     }
 
     return hash;

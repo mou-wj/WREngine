@@ -61,11 +61,9 @@ uint32_t BVH<Primitive, Traits>::BuildRecursive(uint32_t begin, uint32_t end)
         _primitiveIndices.begin() + end,
         [&](uint32_t a, uint32_t b)
         {
-            Float3 centerA =
-                Traits::GetCentroid((*_primitives)[a]);
+            Float3 centerA = Traits::GetCentroid((*_primitives)[a]);
 
-            Float3 centerB =
-                Traits::GetCentroid((*_primitives)[b]);
+            Float3 centerB = Traits::GetCentroid((*_primitives)[b]);
 
 
             float valueA = 0.0f;
@@ -96,12 +94,10 @@ uint32_t BVH<Primitive, Traits>::BuildRecursive(uint32_t begin, uint32_t end)
     uint32_t nodeIndex = CreateInternalNode();
 
 
-    uint32_t leftChild =
-        BuildRecursive(begin, middle);
+    uint32_t leftChild = BuildRecursive(begin, middle);
 
 
-    uint32_t rightChild =
-        BuildRecursive(middle, end);
+    uint32_t rightChild = BuildRecursive(middle, end);
 
 
 
@@ -114,8 +110,7 @@ uint32_t BVH<Primitive, Traits>::BuildRecursive(uint32_t begin, uint32_t end)
 
     node.Bounds = _nodes[leftChild].Bounds;
 
-    node.Bounds.Merge(
-        _nodes[rightChild].Bounds);
+    node.Bounds.Merge(_nodes[rightChild].Bounds);
 
 
 
@@ -125,15 +120,12 @@ uint32_t BVH<Primitive, Traits>::BuildRecursive(uint32_t begin, uint32_t end)
 
 
 template<typename Primitive, typename Traits>
-uint32_t BVH<Primitive, Traits>::CreateLeaf(
-    uint32_t begin,
-    uint32_t end)
+uint32_t BVH<Primitive, Traits>::CreateLeaf(uint32_t begin, uint32_t end)
 {
     BVHNode node;
 
 
-    node.Bounds =
-        ComputeBounds(begin, end);
+    node.Bounds = ComputeBounds(begin, end);
 
 
     node.LeftChild = BVHInvalidNode;
@@ -168,9 +160,7 @@ uint32_t BVH<Primitive, Traits>::CreateInternalNode()
 
 
 template<typename Primitive, typename Traits>
-BoxSphereBounds BVH<Primitive, Traits>::ComputeBounds(
-    uint32_t begin,
-    uint32_t end) const
+BoxSphereBounds BVH<Primitive, Traits>::ComputeBounds(uint32_t begin, uint32_t end) const
 {
     BoxSphereBounds bounds;
 
@@ -179,12 +169,10 @@ BoxSphereBounds BVH<Primitive, Traits>::ComputeBounds(
 
     for (uint32_t i = begin; i < end; i++)
     {
-        const Primitive& primitiveI =
-            (*_primitives)[_primitiveIndices[i]];
+        const Primitive& primitiveI = (*_primitives)[_primitiveIndices[i]];
 
 
-        bounds.Merge(
-            Traits::GetBounds(primitiveI));
+        bounds.Merge(Traits::GetBounds(primitiveI));
     }
 
 
@@ -194,11 +182,9 @@ BoxSphereBounds BVH<Primitive, Traits>::ComputeBounds(
 
 
 template<typename Primitive, typename Traits>
-int BVH<Primitive, Traits>::GetLongestAxis(
-    const BoxSphereBounds& bounds) const
+int BVH<Primitive, Traits>::GetLongestAxis(const BoxSphereBounds& bounds) const
 {
-    Float3 extent =
-        bounds.Box.GetExtent();
+    Float3 extent = bounds.Box.GetExtent();
 
 
     if (extent.X > extent.Y &&
@@ -222,10 +208,7 @@ float BVH<Primitive,Traits>::ClosestDistance(const Float3& position) const
 {
     float minDistance = std::numeric_limits<float>::max();
 
-    ClosestDistanceRecursive(
-        0,
-        position,
-        minDistance);
+    ClosestDistanceRecursive(0, position, minDistance);
 
     return minDistance;
 }
@@ -238,8 +221,7 @@ void BVH<Primitive,Traits>::ClosestDistanceRecursive(
     const BVHNode& node = _nodes[nodeIndex];
 
 
-    float boundsDistance =
-        node.Bounds.Box.Distance(position);
+    float boundsDistance = node.Bounds.Box.Distance(position);
 
 
     if (boundsDistance > minDistance)
@@ -253,21 +235,13 @@ void BVH<Primitive,Traits>::ClosestDistanceRecursive(
     {
         for(uint32_t i=0;i<node.PrimitiveCount;i++)
         {
-            uint32_t primitiveIndex =
-                _primitiveIndices[
-                    node.FirstPrimitive+i];
+            uint32_t primitiveIndex = _primitiveIndices[node.FirstPrimitive+i];
 
 
-            float distance =
-                Traits::ClosestDistance(
-                    (*_primitives)[primitiveIndex],
-                    position);
+            float distance = Traits::ClosestDistance((*_primitives)[primitiveIndex], position);
 
 
-            minDistance =
-                std::min(
-                    minDistance,
-                    distance);
+            minDistance = std::min(minDistance, distance);
         }
 
         return;
@@ -275,22 +249,14 @@ void BVH<Primitive,Traits>::ClosestDistanceRecursive(
 
 
 
-    ClosestDistanceRecursive(
-        node.LeftChild,
-        position,
-        minDistance);
+    ClosestDistanceRecursive(node.LeftChild, position, minDistance);
 
 
-    ClosestDistanceRecursive(
-        node.RightChild,
-        position,
-        minDistance);
+    ClosestDistanceRecursive(node.RightChild, position, minDistance);
 }
 
 template<typename Primitive, typename Traits>
-void BVH<Primitive, Traits>::RayIntersect(
-    const Ray& ray,
-    std::set<uint32_t>& intersectPrimitiveIds) const
+void BVH<Primitive, Traits>::RayIntersect(const Ray& ray, std::set<uint32_t>& intersectPrimitiveIds) const
 {
     intersectPrimitiveIds.clear();
 
@@ -299,10 +265,7 @@ void BVH<Primitive, Traits>::RayIntersect(
         return;
     }
 
-    RayIntersectNode(
-        0,
-        ray,
-        intersectPrimitiveIds);
+    RayIntersectNode(0, ray, intersectPrimitiveIds);
 }
 template<typename Primitive, typename Traits>
 void BVH<Primitive, Traits>::RayIntersectNode(
@@ -323,16 +286,13 @@ void BVH<Primitive, Traits>::RayIntersectNode(
     {
         for (uint32_t i = 0; i < node.PrimitiveCount; i++)
         {
-            uint32_t internalIndex =
-                node.FirstPrimitive + i;
+            uint32_t internalIndex = node.FirstPrimitive + i;
 
 
-            uint32_t primitiveId =
-                _primitiveIndices[internalIndex];
+            uint32_t primitiveId = _primitiveIndices[internalIndex];
             float dis = 0;
             if (Traits::RayIntersect((*_primitives)[primitiveId], ray, dis)) {
-                outPrimitiveIds.insert(
-                    primitiveId);
+                outPrimitiveIds.insert(primitiveId);
             }
 
         }
@@ -341,16 +301,10 @@ void BVH<Primitive, Traits>::RayIntersectNode(
     }
 
 
-    RayIntersectNode(
-        node.LeftChild,
-        ray,
-        outPrimitiveIds);
+    RayIntersectNode(node.LeftChild, ray, outPrimitiveIds);
 
 
-    RayIntersectNode(
-        node.RightChild,
-        ray,
-        outPrimitiveIds);
+    RayIntersectNode(node.RightChild, ray, outPrimitiveIds);
 }
 
 template<typename Primitive, typename Traits>

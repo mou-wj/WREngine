@@ -17,8 +17,7 @@ namespace Core
 		Ray(const Float3& inOrigin, const Float3& inDirection)
 			: Origin(inOrigin), Direction(inDirection) {
 		}
-        bool RayIntersectAABB(
-            const AABB& box, float maxParameter = FLT_MAX) const
+        bool RayIntersectAABB(const AABB& box, float maxParameter = FLT_MAX) const
         {
             if (box.IsEmpty() || !std::isfinite(maxParameter) || maxParameter < 0) return false;
             float tMin = 0.0f;
@@ -39,12 +38,10 @@ namespace Core
                 }
 
 
-                float t0 =
-                    (box.Min[axis] - ori) / dir;
+                float t0 = (box.Min[axis] - ori) / dir;
 
 
-                float t1 =
-                    (box.Max[axis] - ori) / dir;
+                float t1 = (box.Max[axis] - ori) / dir;
 
 
                 if (t0 > t1)
@@ -177,10 +174,7 @@ namespace Core
 
         void ClosestDistanceRecursive(uint32_t nodeIndex, const Float3& position, float& minDistance) const;
 
-        void RayIntersectNode(
-            uint32_t nodeIndex,
-            const Ray& ray,
-            std::set<uint32_t>& outPrimitiveIds) const;
+        void RayIntersectNode(uint32_t nodeIndex, const Ray& ray, std::set<uint32_t>& outPrimitiveIds) const;
 
         void QueryBoundsRecursive(uint32_t nodeIndex, const BoxSphereBounds& box, std::set<uint32_t>& outPrimitiveIds) const;
     protected:

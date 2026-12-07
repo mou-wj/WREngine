@@ -136,10 +136,7 @@ struct CORE_API BoundingSphere {
 	{
 		const Float3 delta = Center - other.Center;
 
-		float distanceSquared =
-			delta.X * delta.X +
-			delta.Y * delta.Y +
-			delta.Z * delta.Z;
+		float distanceSquared = delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z;
 
 		float radiusSum = Radius + other.Radius;
 
@@ -150,11 +147,7 @@ struct CORE_API BoundingSphere {
 	{
 		const Float3 delta = other.Center - Center;
 
-		float distance =
-			std::sqrt(
-				delta.X * delta.X +
-				delta.Y * delta.Y +
-				delta.Z * delta.Z);
+		float distance = std::sqrt(delta.X * delta.X + delta.Y * delta.Y + delta.Z * delta.Z);
 
 
 		return distance + other.Radius <= Radius;

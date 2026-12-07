@@ -116,8 +116,7 @@ namespace Core {
 
         T Length() const
         {
-            return static_cast<T>(
-                std::sqrt(LengthSquared()));
+            return static_cast<T>(std::sqrt(LengthSquared()));
         }
     };
 
@@ -261,9 +260,7 @@ namespace Core {
 
         T Length() const
         {
-            return static_cast<T>(
-                std::sqrt(
-                    LengthSquared()));
+            return static_cast<T>(std::sqrt(LengthSquared()));
         }
     };
 
@@ -409,8 +406,7 @@ namespace Core {
 
         T Length() const
         {
-            return static_cast<T>(
-                std::sqrt(LengthSquared()));
+            return static_cast<T>(std::sqrt(LengthSquared()));
         }
     };
 
@@ -436,9 +432,7 @@ namespace Core {
     }
 
     template<typename T>
-    Vec3<T> Cross(
-        const Vec3<T>& a,
-        const Vec3<T>& b)
+    Vec3<T> Cross(const Vec3<T>& a, const Vec3<T>& b)
     {
         return {
             a.Y * b.Z -

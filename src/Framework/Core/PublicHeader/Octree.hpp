@@ -143,10 +143,7 @@ namespace Core
 
         void ClosestDistanceRecursive(uint32_t nodeIndex, const Float3& position, float& minDistance) const;
 
-        void RayIntersectNode(
-            uint32_t nodeIndex,
-            const Ray& ray,
-            std::set<uint32_t>& outPrimitiveIds) const;
+        void RayIntersectNode(uint32_t nodeIndex, const Ray& ray, std::set<uint32_t>& outPrimitiveIds) const;
 
         void QueryBoundsRecursive(uint32_t nodeIndex, const BoxSphereBounds& box, std::set<uint32_t>& outPrimitiveIds) const;
 
