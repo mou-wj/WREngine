@@ -10,10 +10,7 @@ namespace ImGUISlate
     class IMGUISLATE_API ImMainWindow final : public SlateCore::Window
     {
     public:
-        ImMainWindow(
-            int width,
-            int height,
-            const std::string& title, SlateCore::SlateRenderer* renderer);
+        ImMainWindow(int width, int height, const std::string& title, SlateCore::SlateRenderer* renderer);
 
         ~ImMainWindow() override;
         void Draw();
@@ -36,20 +33,15 @@ namespace ImGUISlate
         bool OnResize(uint32_t width, uint32_t height) override;
 
 
-        bool OnMouseMove(
-            const SlateCore::MouseMoveEvent& event) override;
+        bool OnMouseMove(const SlateCore::MouseMoveEvent& event) override;
 
-        bool OnMouseButton(
-            const SlateCore::MouseButtonEvent& event) override;
+        bool OnMouseButton(const SlateCore::MouseButtonEvent& event) override;
 
-        bool OnMouseWheel(
-            const SlateCore::MouseWheelEvent& event) override;
+        bool OnMouseWheel(const SlateCore::MouseWheelEvent& event) override;
 
-        bool OnKeyDown(
-            const SlateCore::KeyEvent& event) override;
+        bool OnKeyDown(const SlateCore::KeyEvent& event) override;
 
-        bool OnKeyUp(
-            const SlateCore::KeyEvent& event) override;
+        bool OnKeyUp(const SlateCore::KeyEvent& event) override;
 
         bool OnTextInput(uint16_t character) override;
 

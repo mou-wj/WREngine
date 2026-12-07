@@ -45,9 +45,7 @@ namespace ImGUISlate {
 
         virtual bool OnFocusLost()override;
 
-        virtual bool OnResize(
-            uint32_t width,
-            uint32_t height) override;
+        virtual bool OnResize(uint32_t width, uint32_t height) override;
     private:
 
         void UpdateDisplaySize();

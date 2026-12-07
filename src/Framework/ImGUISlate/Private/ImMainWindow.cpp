@@ -8,10 +8,7 @@
 namespace ImGUISlate
 {
 
-    ImMainWindow::ImMainWindow(
-        int width,
-        int height,
-        const std::string& title, SlateCore::SlateRenderer* renderer)
+    ImMainWindow::ImMainWindow(int width, int height, const std::string& title, SlateCore::SlateRenderer* renderer)
         : Window(width, height, title), m_WindowRenderer(renderer)
     {
 
@@ -111,9 +108,7 @@ namespace ImGUISlate
 
         return handled;
     }
-    bool ImMainWindow::OnResize(
-        uint32_t width,
-        uint32_t height)
+    bool ImMainWindow::OnResize(uint32_t width, uint32_t height)
     {
         // Layout can recreate viewport textures; finish previous users before resizing them.
         if (m_Renderer) m_WindowRenderer->ReleaseWindow(this);
@@ -124,8 +119,7 @@ namespace ImGUISlate
 
         return true;
     }
-    bool ImMainWindow::OnMouseMove(
-        const SlateCore::MouseMoveEvent& event)
+    bool ImMainWindow::OnMouseMove(const SlateCore::MouseMoveEvent& event)
     {
         bool handled = false;
 
@@ -142,8 +136,7 @@ namespace ImGUISlate
         return handled;
     }
 
-    bool ImMainWindow::OnMouseButton(
-        const SlateCore::MouseButtonEvent& event)
+    bool ImMainWindow::OnMouseButton(const SlateCore::MouseButtonEvent& event)
     {
         bool handled = false;
 
@@ -160,8 +153,7 @@ namespace ImGUISlate
         return handled;
     }
 
-    bool ImMainWindow::OnMouseWheel(
-        const SlateCore::MouseWheelEvent& event)
+    bool ImMainWindow::OnMouseWheel(const SlateCore::MouseWheelEvent& event)
     {
         bool handled = false;
 
@@ -178,8 +170,7 @@ namespace ImGUISlate
         return handled;
     }
 
-    bool ImMainWindow::OnKeyDown(
-        const SlateCore::KeyEvent& event)
+    bool ImMainWindow::OnKeyDown(const SlateCore::KeyEvent& event)
     {
         bool handled = false;
 
@@ -196,8 +187,7 @@ namespace ImGUISlate
         return handled;
     }
 
-    bool ImMainWindow::OnKeyUp(
-        const SlateCore::KeyEvent& event)
+    bool ImMainWindow::OnKeyUp(const SlateCore::KeyEvent& event)
     {
         bool handled = false;
 

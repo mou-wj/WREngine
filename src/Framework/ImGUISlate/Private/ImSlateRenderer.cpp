@@ -193,71 +193,51 @@ namespace ImGUISlate
             m_Backend->EndFrame(fence);
         }
     }
-    bool ImSlateRenderer::OnMouseMove(
-        const SlateCore::MouseMoveEvent& event)
+    bool ImSlateRenderer::OnMouseMove(const SlateCore::MouseMoveEvent& event)
     {
         ImGui::SetCurrentContext(m_Context);
 
         ImGuiIO& io = ImGui::GetIO();
 
-        io.AddMousePosEvent(
-            static_cast<float>(event.X),
-            static_cast<float>(event.Y));
+        io.AddMousePosEvent(static_cast<float>(event.X), static_cast<float>(event.Y));
 
         return WantsMouseAtPosition(event.X,event.Y);
     }
-    bool ImSlateRenderer::OnMouseButton(
-        const SlateCore::MouseButtonEvent& event)
+    bool ImSlateRenderer::OnMouseButton(const SlateCore::MouseButtonEvent& event)
     {
         ImGui::SetCurrentContext(m_Context);
 
         ImGuiIO& io = ImGui::GetIO();
 
-        io.AddMousePosEvent(
-            static_cast<float>(event.X),
-            static_cast<float>(event.Y));
+        io.AddMousePosEvent(static_cast<float>(event.X), static_cast<float>(event.Y));
 
-        io.AddMouseButtonEvent(
-            ConvertMouseButton(event.Button),
-            event.Event != SlateCore::EInputEvent::Released);
+        io.AddMouseButtonEvent(ConvertMouseButton(event.Button), event.Event != SlateCore::EInputEvent::Released);
 
         return WantsMouseAtPosition(event.X,event.Y);
     }
-    bool ImSlateRenderer::OnMouseWheel(
-        const SlateCore::MouseWheelEvent& event)
+    bool ImSlateRenderer::OnMouseWheel(const SlateCore::MouseWheelEvent& event)
     {
         ImGui::SetCurrentContext(m_Context);
 
         ImGuiIO& io = ImGui::GetIO();
 
-        io.AddMousePosEvent(
-            static_cast<float>(event.X),
-            static_cast<float>(event.Y));
+        io.AddMousePosEvent(static_cast<float>(event.X), static_cast<float>(event.Y));
 
-        io.AddMouseWheelEvent(
-            0.0f,
-            event.Delta);
+        io.AddMouseWheelEvent(0.0f, event.Delta);
 
         return WantsMouseAtPosition(event.X,event.Y);
     }
-    bool ImSlateRenderer::OnKeyDown(
-        const SlateCore::KeyEvent& event)
+    bool ImSlateRenderer::OnKeyDown(const SlateCore::KeyEvent& event)
     {
         ImGui::SetCurrentContext(m_Context);
 
         ImGuiIO& io = ImGui::GetIO();
 
-        io.AddKeyEvent(
-            ImGuiMod_Ctrl,
-            event.Modifiers.bCtrl);
+        io.AddKeyEvent(ImGuiMod_Ctrl, event.Modifiers.bCtrl);
 
-        io.AddKeyEvent(
-            ImGuiMod_Shift,
-            event.Modifiers.bShift);
+        io.AddKeyEvent(ImGuiMod_Shift, event.Modifiers.bShift);
 
-        io.AddKeyEvent(
-            ImGuiMod_Alt,
-            event.Modifiers.bAlt);
+        io.AddKeyEvent(ImGuiMod_Alt, event.Modifiers.bAlt);
 
         ImGuiKey key = ConvertKey(event.Key);
 
@@ -268,24 +248,17 @@ namespace ImGUISlate
 
         return io.WantCaptureKeyboard;
     }
-    bool ImSlateRenderer::OnKeyUp(
-        const SlateCore::KeyEvent& event)
+    bool ImSlateRenderer::OnKeyUp(const SlateCore::KeyEvent& event)
     {
         ImGui::SetCurrentContext(m_Context);
 
         ImGuiIO& io = ImGui::GetIO();
 
-        io.AddKeyEvent(
-            ImGuiMod_Ctrl,
-            event.Modifiers.bCtrl);
+        io.AddKeyEvent(ImGuiMod_Ctrl, event.Modifiers.bCtrl);
 
-        io.AddKeyEvent(
-            ImGuiMod_Shift,
-            event.Modifiers.bShift);
+        io.AddKeyEvent(ImGuiMod_Shift, event.Modifiers.bShift);
 
-        io.AddKeyEvent(
-            ImGuiMod_Alt,
-            event.Modifiers.bAlt);
+        io.AddKeyEvent(ImGuiMod_Alt, event.Modifiers.bAlt);
 
         ImGuiKey key = ConvertKey(event.Key);
 
@@ -312,17 +285,13 @@ namespace ImGUISlate
 
         return false;
     }
-    bool ImSlateRenderer::OnResize(
-        uint32_t width,
-        uint32_t height)
+    bool ImSlateRenderer::OnResize(uint32_t width, uint32_t height)
     {
         ImGui::SetCurrentContext(m_Context);
 
         ImGuiIO& io = ImGui::GetIO();
 
-        io.DisplaySize = ImVec2(
-            static_cast<float>(width),
-            static_cast<float>(height));
+        io.DisplaySize = ImVec2(static_cast<float>(width), static_cast<float>(height));
 
         return false;
     }

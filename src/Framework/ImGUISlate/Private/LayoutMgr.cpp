@@ -6,9 +6,7 @@
 
 namespace ImGUISlate{
 
-void LayoutManager::AddWidget(
-    SlateCore::Widget* widget,
-    const LayoutParams& params)
+void LayoutManager::AddWidget(SlateCore::Widget* widget, const LayoutParams& params)
 {
     _elements.push_back(
         {
@@ -80,11 +78,7 @@ inline void VerticalLayout::Layout(float width, float height)
         auto& m = e.Params.Margin;
 
 
-        e.WidgetPtr->SetGeometry(
-            m.Left,
-            y + m.Top,
-            width - m.Left - m.Right,
-            h - m.Top - m.Bottom);
+        e.WidgetPtr->SetGeometry(m.Left, y + m.Top, width - m.Left - m.Right, h - m.Top - m.Bottom);
 
 
         y += h;
@@ -141,11 +135,7 @@ inline void HorizontalLayout::Layout(float width, float height)
         auto& m = e.Params.Margin;
 
 
-        e.WidgetPtr->SetGeometry(
-            x + m.Left,
-            m.Top,
-            w - m.Left - m.Right,
-            height - m.Top - m.Bottom);
+        e.WidgetPtr->SetGeometry(x + m.Left, m.Top, w - m.Left - m.Right, height - m.Top - m.Bottom);
 
 
         x += w;
@@ -187,11 +177,7 @@ inline void GridLayout::Layout(float width, float height)
         float h = cellHeight * p.RowSpan;
 
 
-        e.WidgetPtr->SetGeometry(
-            x + m.Left,
-            y + m.Top,
-            w - m.Left - m.Right,
-            h - m.Top - m.Bottom);
+        e.WidgetPtr->SetGeometry(x + m.Left, y + m.Top, w - m.Left - m.Right, h - m.Top - m.Bottom);
     }
 }
 }
