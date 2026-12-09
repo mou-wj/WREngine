@@ -24,7 +24,30 @@ namespace Editor
     namespace
     {
         constexpr float LightIconRadius = 9;
+        constexpr int ViewTransitionSteps = 40;
         struct LightIcon { int ObjectIndex; Core::Float2 Center; float Depth; Engine::ELightType Type; };
+
+        struct CameraBasis
+        {
+            Core::Float3 Forward;
+            Core::Float3 Up;
+        };
+
+        CameraBasis GetCameraBasis(EEditorViewDirection direction, float yaw, float pitch, const Core::Float3& orbitUp)
+        {
+            switch (direction)
+            {
+            case EEditorViewDirection::Top: return {{0, -1, 0}, {0, 0, -1}};
+            case EEditorViewDirection::Bottom: return {{0, 1, 0}, {0, 0, 1}};
+            case EEditorViewDirection::Left: return {{1, 0, 0}, {0, 1, 0}};
+            case EEditorViewDirection::Right: return {{-1, 0, 0}, {0, 1, 0}};
+            case EEditorViewDirection::Front: return {{0, 0, -1}, {0, 1, 0}};
+            case EEditorViewDirection::Back: return {{0, 0, 1}, {0, 1, 0}};
+            default:
+                const float cosine = std::cos(pitch);
+                return {{std::cos(yaw) * cosine, std::sin(pitch), std::sin(yaw) * cosine}, orbitUp};
+            }
+        }
 
         std::vector<LightIcon> BuildLightIcons(const Engine::SceneView& view, const std::vector<EditorScene::Object>& objects)
         {
@@ -131,6 +154,7 @@ namespace Editor
 
     void EditorScene::Shutdown()
     {
+        m_ViewTransitionStepsRemaining = 0;
         ClearTransformTargets();
         if (!m_Scene) return;
         m_Viewport = nullptr; // The application has already released its window submissions.
@@ -438,6 +462,7 @@ namespace Editor
 
     void EditorScene::SetViewDirection(EEditorViewDirection direction)
     {
+        m_ViewTransitionStepsRemaining = 0;
         // Keep the current pivot and distance. These angles also let an orbit drag
         // continue from the chosen axis instead of jumping to the old camera angle.
         constexpr float halfPi = 1.5707963268f;
@@ -461,10 +486,51 @@ namespace Editor
         UpdateCamera();
     }
 
+    void EditorScene::BeginViewTransition(EEditorViewDirection direction)
+    {
+        if (m_ViewTransitionStepsRemaining == 0 && m_ViewDirection == direction)
+        {
+            return;
+        }
+
+        EndTransformDrag();
+        const auto basis = GetCameraBasis(direction, m_Yaw, m_Pitch, m_OrbitUp);
+        m_ViewTransitionStart = Core::GetQuaternionRotation(m_Camera.GetViewMatrix());
+        m_ViewTransitionTarget = Core::GetQuaternionRotation(Core::LookAtRH(-basis.Forward, {0, 0, 0}, basis.Up));
+        m_ViewTransitionDirection = direction;
+        m_ViewTransitionStepsRemaining = ViewTransitionSteps;
+    }
+
+    void EditorScene::AdvanceViewTransition()
+    {
+        // Freeze the displayed basis during an axis press so the same sphere can be released or dragged.
+        if (m_ViewTransitionStepsRemaining == 0 || m_PressedAxis >= 0)
+        {
+            return;
+        }
+        if (--m_ViewTransitionStepsRemaining == 0)
+        {
+            SetViewDirection(m_ViewTransitionDirection);
+            return;
+        }
+
+        const float alpha = static_cast<float>(ViewTransitionSteps - m_ViewTransitionStepsRemaining) / ViewTransitionSteps;
+        const auto rotation = Core::MakeRotationMatrix(Core::Slerp(m_ViewTransitionStart, m_ViewTransitionTarget, alpha));
+        // These are view-matrix rows: screen up and the inverse of camera forward in world space.
+        const Core::Float3 forward{-rotation(2, 0), -rotation(2, 1), -rotation(2, 2)};
+        m_OrbitUp = {rotation(1, 0), rotation(1, 1), rotation(1, 2)};
+        m_Yaw = std::atan2(forward.Z, forward.X);
+        m_Pitch = std::atan2(forward.Y, std::hypot(forward.X, forward.Z));
+        m_ViewDirection = EEditorViewDirection::Orbit;
+        m_Camera.SetUp(m_OrbitUp);
+        m_Camera.SetPosition(m_Camera.GetTarget() - forward * m_Distance);
+    }
+
     void EditorScene::Draw(Engine::Viewport* viewport)
     {
         if (!m_Scene || !viewport) return;
         m_Viewport = viewport;
+        AdvanceViewTransition();
         if (m_bSceneDirty)
         {
             WaitForLastDraw();
@@ -524,6 +590,7 @@ namespace Editor
                     {static_cast<float>(event.X),static_cast<float>(event.Y)});
                 if (m_PressedAxis < 0)
                 {
+                    m_ViewTransitionStepsRemaining = 0;
                     const auto* view = m_ViewFamily.GetView(0);
                     const Core::Float2 position{static_cast<float>(event.X),static_cast<float>(event.Y)};
                     if (!view) return false;
@@ -551,7 +618,7 @@ namespace Editor
                 {
                     const EEditorViewDirection directions[] = {EEditorViewDirection::Right,EEditorViewDirection::Left,
                         EEditorViewDirection::Top,EEditorViewDirection::Bottom,EEditorViewDirection::Front,EEditorViewDirection::Back};
-                    SetViewDirection(directions[endpoint]);
+                    BeginViewTransition(directions[endpoint]);
                 }
                 return true;
             }
@@ -568,6 +635,10 @@ namespace Editor
         m_bPickPending=false;
         if (m_PressedAxis >= 0 || IsTransformDragging()) return true;
         ClearTransformHover();
+        if (pressed && (event.Button == SlateCore::EMouseButton::Right || event.Button == SlateCore::EMouseButton::Middle))
+        {
+            m_ViewTransitionStepsRemaining = 0;
+        }
         if (event.Button == SlateCore::EMouseButton::Right) { m_bRotating = pressed; return true; }
         if (event.Button == SlateCore::EMouseButton::Middle) { m_bPanning = pressed; return true; }
         return false;
@@ -620,6 +691,7 @@ namespace Editor
             if (dx*dx+dy*dy >= 16) m_bAxisDragging = true;
             if (m_bAxisDragging)
             {
+                m_ViewTransitionStepsRemaining = 0;
                 // Compose yaw and pitch from the press-time basis. Rotate the up
                 // vector with pitch as well, so pole views stay continuous.
                 const auto rotate = [](const Core::Float3& vector, const Core::Float3& axis, float angle) {
@@ -700,21 +772,8 @@ namespace Editor
     }
     void EditorScene::UpdateCamera()
     {
-        const float cosine = std::cos(m_Pitch);
-        Core::Float3 forward{std::cos(m_Yaw) * cosine, std::sin(m_Pitch), std::sin(m_Yaw) * cosine};
-        Core::Float3 up = m_OrbitUp;
-        switch (m_ViewDirection)
-        {
-        // Exact pole directions need a non-parallel up vector for LookAtRH.
-        case EEditorViewDirection::Top: forward = {0, -1, 0}; up = {0, 0, -1}; break;
-        case EEditorViewDirection::Bottom: forward = {0, 1, 0}; up = {0, 0, 1}; break;
-        case EEditorViewDirection::Left: forward = {1, 0, 0}; break;
-        case EEditorViewDirection::Right: forward = {-1, 0, 0}; break;
-        case EEditorViewDirection::Front: forward = {0, 0, -1}; break;
-        case EEditorViewDirection::Back: forward = {0, 0, 1}; break;
-        default: break;
-        }
-        m_Camera.SetUp(up);
-        m_Camera.SetPosition(m_Camera.GetTarget() - forward * m_Distance);
+        const auto basis = GetCameraBasis(m_ViewDirection, m_Yaw, m_Pitch, m_OrbitUp);
+        m_Camera.SetUp(basis.Up);
+        m_Camera.SetPosition(m_Camera.GetTarget() - basis.Forward * m_Distance);
     }
 }

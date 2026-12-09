@@ -42,6 +42,35 @@ namespace Core
         }
     };
 
+    // Interpolate rotations along the shorter arc for alpha in [0, 1].
+    template<typename T>
+    Quaternion<T> Slerp(const Quaternion<T>& from, const Quaternion<T>& to, T alpha)
+    {
+        const auto start = from.Normalized();
+        auto target = to.Normalized();
+        T cosine = start.X * target.X + start.Y * target.Y + start.Z * target.Z + start.W * target.W;
+        if (cosine < T(0))
+        {
+            target = {-target.X, -target.Y, -target.Z, -target.W};
+            cosine = -cosine;
+        }
+
+        T startWeight = T(1) - alpha;
+        T targetWeight = alpha;
+        // Near identical rotations, the normalized linear blend avoids dividing by a small sine.
+        if (cosine < T(0.9995))
+        {
+            const T angle = std::acos(cosine);
+            const T inverseSine = T(1) / std::sin(angle);
+            startWeight = std::sin(startWeight * angle) * inverseSine;
+            targetWeight = std::sin(targetWeight * angle) * inverseSine;
+        }
+
+        return Quaternion<T>{start.X * startWeight + target.X * targetWeight,
+            start.Y * startWeight + target.Y * targetWeight, start.Z * startWeight + target.Z * targetWeight,
+            start.W * startWeight + target.W * targetWeight}.Normalized();
+    }
+
     using Quat = Quaternion<float>;
     using Quatd = Quaternion<double>;
 }

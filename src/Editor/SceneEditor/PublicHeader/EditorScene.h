@@ -4,6 +4,7 @@
 #include "SceneView.h"
 #include "EditorTranslationGizmo.h"
 #include "ProjectArchive.h"
+#include "Quaternion.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -79,6 +80,8 @@ namespace Editor
         void OnViewportResized(int width, int height) override;
     private:
         void UpdateCamera();
+        void BeginViewTransition(EEditorViewDirection direction);
+        void AdvanceViewTransition();
         void WaitForLastDraw();
         void ClearTransformTargets();
         void EndTransformDrag();
@@ -106,6 +109,10 @@ namespace Editor
         Core::Float3 m_AxisStartUp;
         bool m_bAxisDragging = false;
         EEditorViewDirection m_ViewDirection = EEditorViewDirection::Orbit;
+        EEditorViewDirection m_ViewTransitionDirection = EEditorViewDirection::Orbit;
+        Core::Quat m_ViewTransitionStart;
+        Core::Quat m_ViewTransitionTarget;
+        int m_ViewTransitionStepsRemaining = 0;
         bool m_bRotating = false;
         bool m_bPanning = false;
         bool m_bSceneDirty = false;
