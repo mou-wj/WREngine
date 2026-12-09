@@ -44,6 +44,11 @@ namespace Editor
         Renderer::LumenViewerRadiositySettings m_Radiosity;
         Renderer::LumenViewerWorldCacheSettings m_WorldCache;
         Renderer::LumenViewerDenoiserSettings m_Denoiser;
+        std::optional<Core::UInt2> m_SelectionPixel;
+        std::optional<Renderer::LumenViewerDebugSample> m_Selection;
+        double m_NextInspectionTime = 0.0;
+        bool m_bProbeOverlay = false;
+        bool m_bProbeOverlayNormal = false;
         bool m_bUseHardwareTracing = false;
         bool m_bShowCardData = true;
         bool m_bOpen = false;

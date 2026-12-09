@@ -1,4 +1,5 @@
 #include "EditorGIViewer.h"
+#include "GIViewerDebugPanel.h"
 #include "GIViewerPreview.h"
 #include "imgui.h"
 #include <algorithm>
@@ -56,64 +57,6 @@ namespace Editor
             return "Scene";
         }
 
-        const char* GetModeDescription(Renderer::ELumenViewerMode mode)
-        {
-            switch (mode)
-            {
-            case Renderer::ELumenViewerMode::Scene:
-                return "Scene lighting preview.";
-            case Renderer::ELumenViewerMode::MeshCards:
-                return "Surface Cache data is drawn on the Cards in the scene.";
-            case Renderer::ELumenViewerMode::WorldProbeAtlas:
-                return "Fine and coarse grids, six XZ slices per grid. Yellow borders are updated probes, dim borders are pending. Pink texels are invalid.";
-            case Renderer::ELumenViewerMode::VoxelLightingSlice:
-                return "XZ slice. Columns X, Y, Z. Positive axes above negative axes. Yellow borders mark updates; pink marks rejected lobes.";
-            case Renderer::ELumenViewerMode::ProbePlacement:
-                return "Screen-space probe placement, surface normals, and tile boundaries.";
-            case Renderer::ELumenViewerMode::ProbeRayDirections:
-                return "Cosine-weighted hemisphere ray directions for each screen-space probe.";
-            case Renderer::ELumenViewerMode::ProbeHitRatio:
-                return "Fraction of probe rays with a valid Surface Cache lighting result.";
-            case Renderer::ELumenViewerMode::ProbeRadiance:
-                return "Average incoming radiance gathered by each screen-space probe.";
-            case Renderer::ELumenViewerMode::IndirectDiffuse:
-                return "Indirect diffuse after temporal accumulation and edge-aware spatial filtering.";
-            case Renderer::ELumenViewerMode::ProbeWorldCacheHits:
-                return "Gold: voxel lighting. Cyan: fine world probes. Violet: coarse world probes. Gray: geometry trace or environment.";
-            case Renderer::ELumenViewerMode::ProbeTraceSource:
-                return "Per-tile geometry hits. Yellow: SDF. Cyan: hardware with a Card. Magenta: hardware without a Card.";
-            case Renderer::ELumenViewerMode::ProbeRawDiffuse:
-                return "Current indirect diffuse after probe reconstruction, before temporal accumulation.";
-            case Renderer::ELumenViewerMode::ProbeTemporalDiffuse:
-                return "Indirect diffuse after reprojecting and blending compatible history.";
-            case Renderer::ELumenViewerMode::ProbeHistoryValidity:
-                return "Green identifies a valid previous surface. Red identifies rejected or reset history.";
-            case Renderer::ELumenViewerMode::ProbeHistoryWeight:
-                return "Brightness is the fraction of the current result taken from history.";
-            case Renderer::ELumenViewerMode::ProbeReprojectionError:
-                return "Red shows geometric disagreement, green shows agreement, and blue shows screen motion.";
-            case Renderer::ELumenViewerMode::ReflectionComposite:
-                return "Deferred direct lighting and diffuse IBL with the resolved specular term.";
-            case Renderer::ELumenViewerMode::ReflectionRayDirection:
-                return "World-space ray direction mapped from [-1, 1] to RGB.";
-            case Renderer::ELumenViewerMode::ReflectionScreenHit:
-                return "Screen hit UV in red and green, confidence in blue.";
-            case Renderer::ELumenViewerMode::ReflectionSDFHit:
-                return "Geometry trace source colored by distance. Cyan and magenta indicate hardware hits.";
-            case Renderer::ELumenViewerMode::ReflectionHitInstance:
-                return "Each traced scene instance has a stable color. Misses are black.";
-            case Renderer::ELumenViewerMode::ReflectionSource:
-                return "Green: screen. Cyan: shaded hardware. Magenta: unshaded hardware. Yellow/orange: SDF. Purple: world probe. Blue: environment.";
-            case Renderer::ELumenViewerMode::ReflectionRoughness:
-                return "Receiver roughness from GBuffer B.";
-            case Renderer::ELumenViewerMode::ReflectionRadiance:
-                return "Incoming specular radiance before the receiver's Fresnel and BRDF.";
-            case Renderer::ELumenViewerMode::ReflectionContribution:
-                return "Reflected specular light after applying the receiver's Fresnel and BRDF.";
-            }
-            return "";
-        }
-
         void DrawCardViewSelector(Renderer::ELumenViewerCardView& view)
         {
             constexpr const char* viewNames[] = {"Base Color", "World Normal", "Coverage", "Roughness", "Metallic",
@@ -148,6 +91,8 @@ namespace Editor
         m_bOpen = false;
         m_bVisible = false;
         m_bHasScene = false;
+        m_SelectionPixel.reset();
+        m_Selection.reset();
     }
 
     bool EditorGIViewer::HitTest(float x, float y) const
@@ -171,6 +116,9 @@ namespace Editor
         if (m_bOpen && m_bVisible)
         {
             const auto source = m_GetSource ? m_GetSource() : GIViewerSource{};
+            const auto previousMode = m_Mode;
+            const auto previousChannel = m_CardView;
+            const int previousSlice = m_WorldCache.VoxelSlice;
             const auto drawRadiosityControls = [this](bool bInline)
             {
                 ImGui::Checkbox("Pause", &m_Radiosity.bPaused);
@@ -188,7 +136,7 @@ namespace Editor
                 }
                 ImGui::Text("Iteration %u / %u", m_Preview->GetRadiosityIteration(), m_Radiosity.IterationLimit);
             };
-            ImGui::BeginChild("Lumen GI stages", {255, 0}, ImGuiChildFlags_Borders);
+            ImGui::BeginChild("Lumen GI stages", {300, 0}, ImGuiChildFlags_Borders);
             if (ImGui::Selectable("Scene", m_Mode == Renderer::ELumenViewerMode::Scene))
             {
                 m_Mode = Renderer::ELumenViewerMode::Scene;
@@ -217,7 +165,8 @@ namespace Editor
                 }
             }
             ImGui::SetNextItemWidth(-1.0f);
-            if (ImGui::BeginCombo("##GIDebugView", "Debug views..."))
+            const bool bSceneMode = m_Mode == Renderer::ELumenViewerMode::Scene || m_Mode == Renderer::ELumenViewerMode::MeshCards;
+            if (ImGui::BeginCombo("##GIDebugView", bSceneMode ? "Debug views..." : GetModeName(m_Mode)))
             {
                 for (const auto& option : Modes)
                 {
@@ -244,13 +193,40 @@ namespace Editor
             {
                 ImGui::Text("Mesh Cards (%u)", m_Preview->GetSurfaceCardCount());
             }
+            if (m_Mode != previousMode || m_CardView != previousChannel)
+            {
+                m_SelectionPixel.reset();
+                m_Selection.reset();
+                m_NextInspectionTime = 0.0;
+            }
+            const float exposureEV = m_CardView == Renderer::ELumenViewerCardView::IndirectLighting
+                ? m_CardIndirectExposureEV : m_CardExposureEV;
+            const auto& debugInfo = m_Preview->GetDebugInfo();
+            ImGui::Separator();
+            if (ImGui::CollapsingHeader("Selection Inspector", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                if (m_SelectionPixel && ImGui::SmallButton("Clear selection"))
+                {
+                    m_SelectionPixel.reset();
+                    m_Selection.reset();
+                }
+                if (m_Selection)
+                {
+                    DrawGIInspection(*m_Selection, debugInfo.RaysPerProbe ? debugInfo.TileSize : 0, true);
+                }
+                else
+                {
+                    ImGui::TextDisabled("%s", m_SelectionPixel ? "Waiting for GPU sample..." : "Click the image to pin a sample.");
+                }
+            }
+            DrawGIViewInformation(m_Mode, m_CardView, m_bShowCardData, exposureEV, debugInfo,
+                m_Preview->GetSurfaceCardCount(), m_Preview->GetRadiosityIteration(), m_bProbeOverlay);
             ImGui::EndChild();
 
             ImGui::SameLine();
             ImGui::BeginChild("GI preview", {0, 0}, ImGuiChildFlags_None,
                 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::Text("View: %s", GetModeName(m_Mode));
-            ImGui::TextWrapped("%s", GetModeDescription(m_Mode));
             const bool bReflections = m_Mode >= Renderer::ELumenViewerMode::ReflectionComposite &&
                 m_Mode <= Renderer::ELumenViewerMode::ReflectionHitInstance;
             const bool bDenoiserView = m_Mode >= Renderer::ELumenViewerMode::ProbeHistoryLength &&
@@ -281,6 +257,15 @@ namespace Editor
                     ImGui::SameLine();
                     ImGui::SetNextItemWidth(120.0f);
                     ImGui::SliderInt("Spatial passes", &m_Denoiser.SpatialIterations, 1, 4);
+                }
+            }
+            if (m_Mode == Renderer::ELumenViewerMode::ProbePlacement)
+            {
+                ImGui::Checkbox("Overlay on scene", &m_bProbeOverlay);
+                if (m_bProbeOverlay)
+                {
+                    ImGui::SameLine();
+                    ImGui::Checkbox("Encode normal at sample", &m_bProbeOverlayNormal);
                 }
             }
             if (bReflections || bScreenProbe)
@@ -325,7 +310,10 @@ namespace Editor
                 if (bVoxelView)
                 {
                     ImGui::SetNextItemWidth(140.0f);
-                    ImGui::SliderInt("Y slice", &m_WorldCache.VoxelSlice, 0, 5);
+                    const int gridSize = static_cast<int>(debugInfo.SourceSize.X);
+                    ImGui::BeginDisabled(gridSize == 0);
+                    ImGui::SliderInt("Y slice", &m_WorldCache.VoxelSlice, 0, std::max(0, gridSize - 1));
+                    ImGui::EndDisabled();
                 }
             }
             const auto available = ImGui::GetContentRegionAvail();
@@ -351,26 +339,83 @@ namespace Editor
             {
                 const ImVec2 imageSize{bReflections ? std::max(1.0f, imageWidth) : static_cast<float>(m_PreviewSize.X),
                     bReflections ? std::max(1.0f, imageHeight) : static_cast<float>(m_PreviewSize.Y)};
+                ImGui::InvisibleButton("##GI scene input", imageSize, ImGuiButtonFlags_MouseButtonLeft |
+                    ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
                 if (bInteractive)
                 {
-                    ImGui::InvisibleButton("##GI scene input", imageSize, ImGuiButtonFlags_MouseButtonLeft |
-                        ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
                     m_Preview->UpdateCamera(source);
-                }
-                else
-                {
-                    ImGui::Dummy(imageSize);
                 }
                 const auto imageMin = ImGui::GetItemRectMin();
                 const auto imageMax = ImGui::GetItemRectMax();
-                const float exposureEV = m_CardView == Renderer::ELumenViewerCardView::IndirectLighting
-                    ? m_CardIndirectExposureEV : m_CardExposureEV;
+                const Core::UInt2 renderSize{uint32_t(m_PreviewSize.X), uint32_t(m_PreviewSize.Y)};
+                if ((m_Selection && m_Selection->RenderSize != renderSize) || previousSlice != m_WorldCache.VoxelSlice ||
+                    (m_SelectionPixel && (m_SelectionPixel->X >= renderSize.X || m_SelectionPixel->Y >= renderSize.Y)))
+                {
+                    m_SelectionPixel.reset();
+                    m_Selection.reset();
+                }
+                const auto mouse = ImGui::GetMousePos();
+                const bool bHovered = ImGui::IsItemHovered();
+                const Core::UInt2 hoverPixel{
+                    static_cast<uint32_t>(std::clamp((mouse.x - imageMin.x) / imageSize.x, 0.0f, 1.0f) * float(renderSize.X)),
+                    static_cast<uint32_t>(std::clamp((mouse.y - imageMin.y) / imageSize.y, 0.0f, 1.0f) * float(renderSize.Y))};
+                const Core::UInt2 pixel{std::min(hoverPixel.X, renderSize.X - 1u), std::min(hoverPixel.Y, renderSize.Y - 1u)};
+                const auto drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
+                const auto click = ImGui::GetIO().MouseClickedPos[ImGuiMouseButton_Left];
+                const float clickDistance = (click.x - mouse.x) * (click.x - mouse.x) + (click.y - mouse.y) * (click.y - mouse.y);
+                const float threshold = ImGui::GetIO().MouseDragThreshold;
+                if (bHovered && ImGui::IsItemDeactivated() && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
+                    drag.x == 0 && drag.y == 0 && clickDistance <= threshold * threshold)
+                {
+                    m_SelectionPixel = pixel;
+                    m_Selection.reset();
+                    m_NextInspectionTime = 0.0;
+                }
+                std::optional<Core::UInt2> inspect;
+                if (ImGui::GetTime() >= m_NextInspectionTime && ((m_SelectionPixel && !m_Selection) ||
+                    (bHovered && !ImGui::IsItemActive())))
+                {
+                    inspect = m_SelectionPixel && !m_Selection ? m_SelectionPixel : std::optional<Core::UInt2>(pixel);
+                    m_NextInspectionTime = ImGui::GetTime() + 0.15;
+                }
                 m_bHasScene = m_Preview->Render(source, m_PreviewSize, m_Mode, m_bShowCardData, m_CardView,
-                    exposureEV, m_Radiosity, m_WorldCache, m_bUseHardwareTracing, m_Denoiser);
+                    exposureEV, m_Radiosity, m_WorldCache, m_bUseHardwareTracing, m_Denoiser, inspect, m_bProbeOverlay, m_bProbeOverlayNormal);
                 if (auto* texture = m_Preview->GetTexture())
                 {
                     const auto textureId = static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(texture));
                     ImGui::GetWindowDrawList()->AddImage(textureId, imageMin, imageMax);
+                }
+                const auto* sample = m_Preview->GetDebugSample();
+                if (!sample || !m_bHasScene || sample->Mode != m_Mode || sample->RenderSize != renderSize ||
+                    (m_Mode == Renderer::ELumenViewerMode::MeshCards && sample->CardView != m_CardView) ||
+                    (bVoxelView && sample->Details[2].W != float(m_Preview->GetDebugInfo().Slice)))
+                {
+                    sample = nullptr;
+                }
+                if (m_SelectionPixel && !m_Selection && sample && sample->Pixel == *m_SelectionPixel)
+                {
+                    m_Selection = *sample;
+                }
+                const uint32_t tileSize = m_Preview->GetDebugInfo().RaysPerProbe ? m_Preview->GetDebugInfo().TileSize : 0u;
+                if (m_SelectionPixel)
+                {
+                    const float x = imageMin.x + (float(m_SelectionPixel->X) + 0.5f) * imageSize.x / float(renderSize.X);
+                    const float y = imageMin.y + (float(m_SelectionPixel->Y) + 0.5f) * imageSize.y / float(renderSize.Y);
+                    ImGui::GetWindowDrawList()->AddCircle({x, y}, 5.0f, IM_COL32(255, 214, 64, 255), 0, 2.0f);
+                }
+                if (bHovered && !ImGui::IsItemActive() && m_bHasScene && ImGui::BeginTooltip())
+                {
+                    ImGui::Text("Mouse / image: %.0f, %.0f", mouse.x - imageMin.x, mouse.y - imageMin.y);
+                    if (sample && sample->Pixel == pixel)
+                    {
+                        DrawGIInspection(*sample, tileSize, false);
+                    }
+                    else
+                    {
+                        ImGui::Text("Render pixel (%u, %u)", pixel.X, pixel.Y);
+                        ImGui::TextDisabled("Waiting for GPU sample...");
+                    }
+                    ImGui::EndTooltip();
                 }
             }
             m_Radiosity.bStep = false;
@@ -384,7 +429,7 @@ namespace Editor
         ImGui::End();
         if (!m_bOpen)
         {
-            m_Preview->Reset();
+            Reset();
         }
     }
 }

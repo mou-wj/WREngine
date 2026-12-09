@@ -109,7 +109,7 @@ namespace Renderer
         m_SamplePhase = 1;
     }
 
-    void ScreenProbeFilter::AddPasses(RenderGraphBuilder& builder, const ScreenProbeFilterInput& input)
+    ScreenProbeFilterOutput ScreenProbeFilter::AddPasses(RenderGraphBuilder& builder, const ScreenProbeFilterInput& input)
     {
         if (!input.RawGI || !input.Output || input.RawGI == input.Output || !input.GBuffer.Depth ||
             !input.GBuffer.GBufferA || !input.GBuffer.GBufferB || !input.GBuffer.GBufferC)
@@ -248,5 +248,6 @@ namespace Renderer
         m_NextHistorySlot = previous;
         m_bHistoryValid = true;
         m_SamplePhase = m_SamplePhase % 65535 + 1;
+        return {currentLighting, currentGeometry, currentMoments, bHistoryValid};
     }
 }

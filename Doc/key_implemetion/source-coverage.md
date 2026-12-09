@@ -122,7 +122,7 @@
 | [shaders/virtualgeometry/SoftwareRaster.sf](../../shaders/virtualgeometry/SoftwareRaster.sf) | 133 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
 | [shaders/GI/GIHardwareResolve.sf](../../shaders/GI/GIHardwareResolve.sf) | 66 | 算法、渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
 | [shaders/GI/GIRayTracing.sf](../../shaders/GI/GIRayTracing.sf) | 56 | 算法、渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
-| [shaders/GI/GIViewerCardScene.sf](../../shaders/GI/GIViewerCardScene.sf) | 91 | 算法、渲染 | [三维 Card 预览](algorithm/16-surface-cache-material.md#三维-card-预览) |
+| [shaders/editor/GIViewer/GIViewerCardScene.sf](../../shaders/editor/GIViewer/GIViewerCardScene.sf) | 91 | 算法、渲染 | [三维 Card 预览](algorithm/16-surface-cache-material.md#三维-card-预览) |
 | [shaders/GI/ReflectionResolve.sf](../../shaders/GI/ReflectionResolve.sf) | 151 | 算法、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
 | [shaders/GI/ReflectionTrace.sf](../../shaders/GI/ReflectionTrace.sf) | 193 | 算法、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
 | [shaders/GI/ScreenProbeGather.sf](../../shaders/GI/ScreenProbeGather.sf) | 48 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |

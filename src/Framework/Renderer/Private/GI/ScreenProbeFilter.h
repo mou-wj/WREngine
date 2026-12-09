@@ -25,6 +25,14 @@ namespace Renderer
         bool bUseVariance = false;
     };
 
+    struct ScreenProbeFilterOutput
+    {
+        RenderCore::RenderGraphTextureRef Temporal = nullptr;
+        RenderCore::RenderGraphTextureRef Geometry = nullptr;
+        RenderCore::RenderGraphTextureRef Moments = nullptr;
+        bool bHistoryValid = false;
+    };
+
     // One update per submitted preview graph. Retire its last output access before destruction or resizing.
     class RENDERER_API ScreenProbeFilter
     {
@@ -35,7 +43,7 @@ namespace Renderer
 
         void Invalidate();
         uint32_t GetSamplePhase() const { return m_SamplePhase; }
-        void AddPasses(RenderCore::RenderGraphBuilder& builder, const ScreenProbeFilterInput& input);
+        ScreenProbeFilterOutput AddPasses(RenderCore::RenderGraphBuilder& builder, const ScreenProbeFilterInput& input);
 
     private:
         struct History

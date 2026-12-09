@@ -1,0 +1,50 @@
+#include "/editor/GIViewer/GIViewerInspect.sf"
+#include "/Generated/ShaderParameters/GIViewerInspectProbeParameters.sf"
+groupshared uint ValidCounts[64];
+
+[numthreads(64, 1, 1)]
+void MainCS(uint lane : SV_GroupIndex)
+{
+    uint2 cell = InspectPixel / InspectTileSize;
+    uint probeIndex = cell.y * InspectGrid.x + cell.x;
+    uint probeCount = InspectGrid.x * InspectGrid.y;
+    uint validCount = 0u;
+    for (uint index = lane; index < probeCount; index += 64u)
+    {
+        validCount += InspectProbes[index].Status.x != 0u ? 1u : 0u;
+    }
+    ValidCounts[lane] = validCount;
+    GroupMemoryBarrierWithGroupSync();
+    for (uint stride = 32u; stride > 0u; stride >>= 1u)
+    {
+        if (lane < stride)
+        {
+            ValidCounts[lane] += ValidCounts[lane + stride];
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (lane == 0u)
+    {
+        StorePreview();
+        ScreenProbeRecord probe = InspectProbes[probeIndex];
+        InspectionOutput[1].Value = probe.WorldPositionDepth;
+        InspectionOutput[2].Value = float4(probe.WorldNormal.xyz, float(probe.Status.x));
+        InspectionOutput[3].Value = probe.ScreenPosition;
+        InspectionOutput[4].Value = float4(probeIndex, ValidCounts[0], probeCount, InspectRayCount);
+        if (InspectFilter != 0u)
+        {
+            InspectionOutput[5].Value = InspectRaw.Load(int3(InspectPixel, 0));
+            InspectionOutput[6].Value = InspectTemporal.Load(int3(InspectPixel, 0));
+            InspectionOutput[7].Value = InspectGeometry.Load(int3(InspectPixel, 0));
+            InspectionOutput[8].Value = float4(InspectMoments.Load(int3(InspectPixel, 0)).xyz, InspectFilter);
+        }
+    }
+    if (lane < InspectRayCount)
+    {
+        uint index = probeIndex * InspectRayCount + lane;
+        ScreenProbeRadianceRecord sample = InspectRadiance[index];
+        uint flags = sample.Status.x + sample.Status.y * 2u + sample.Status.w * 8u;
+        InspectionOutput[9u + 2u * lane].Value = float4(InspectQueries[index].Direction.xyz, float(flags));
+        InspectionOutput[10u + 2u * lane].Value = sample.Radiance;
+    }
+}

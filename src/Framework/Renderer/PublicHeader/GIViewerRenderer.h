@@ -3,7 +3,9 @@
 #include "RenderGraphBuilder.h"
 #include "RenderResource.h"
 #include "SceneView.h"
+#include <array>
 #include <memory>
+#include <optional>
 
 namespace Engine { class SceneInterface; }
 
@@ -88,6 +90,38 @@ namespace Renderer
         int SpatialIterations = 3;
     };
 
+    struct LumenViewerDebugInfo
+    {
+        RHI::ERHIFormat OutputFormat = RHI::ERHIFormat::Unknown;
+        RHI::ERHIFormat SourceFormat = RHI::ERHIFormat::Unknown;
+        RHI::ERHIFormat SecondaryFormat = RHI::ERHIFormat::Unknown;
+        Core::UInt2 RenderSize{};
+        Core::UInt2 ProbeGrid{};
+        Core::UInt3 SourceSize{};
+        Core::UInt3 SecondarySize{};
+        Core::Float2 Spacing{};
+        uint32_t TileSize = 0;
+        uint32_t RaysPerProbe = 0;
+        uint32_t DirectionSize = 0;
+        uint32_t Slice = 0;
+        uint32_t UpdatedProbes = 0;
+        uint32_t SamplePhase = 0;
+        uint32_t MipLevel = 0;
+    };
+
+    struct LumenViewerDebugSample
+    {
+        static constexpr uint32_t MaxProbeRays = 64;
+        ELumenViewerMode Mode = ELumenViewerMode::Scene;
+        ELumenViewerCardView CardView = ELumenViewerCardView::BaseColor;
+        Core::UInt2 Pixel{};
+        Core::UInt2 RenderSize{};
+        Core::Float4 Display{};
+        std::array<Core::Float4, 8> Details{};
+        std::array<Core::Float4, MaxProbeRays> Directions{};
+        std::array<Core::Float4, MaxProbeRays> Radiance{};
+    };
+
     // Builds the Lumen stages into a caller-owned preview target and cache lifetime.
     class RENDERER_API GIViewerRenderer
     {
@@ -101,10 +135,14 @@ namespace Renderer
             const Engine::SceneView& view, RenderCore::RenderTexture* output, ELumenViewerMode mode,
             bool bShowCardData = true, ELumenViewerCardView cardView = ELumenViewerCardView::BaseColor, float cardExposureEV = 3.0f,
             const LumenViewerRadiositySettings& radiosity = {}, const LumenViewerWorldCacheSettings& worldCache = {},
-            bool bUseHardwareTracing = false, const LumenViewerDenoiserSettings& denoiser = {});
+            bool bUseHardwareTracing = false, const LumenViewerDenoiserSettings& denoiser = {},
+            std::optional<Core::UInt2> inspectPixel = {}, bool bProbeOverlay = false, bool bProbeOverlayNormal = false);
         uint32_t GetSurfaceCardCount() const;
         uint32_t GetRadiosityIteration() const;
         LumenViewerRayTracingInfo GetRayTracingInfo() const;
+        const LumenViewerDebugInfo& GetDebugInfo() const;
+        const LumenViewerDebugSample* GetDebugSample() const;
+        void EndDebugFrame();
         void Reset(RenderCore::RenderTexture* lastOutput = nullptr);
 
     private:

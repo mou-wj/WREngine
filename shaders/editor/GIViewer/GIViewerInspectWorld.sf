@@ -1,0 +1,30 @@
+#include "/editor/GIViewer/GIViewerInspect.sf"
+#include "/Generated/ShaderParameters/GIViewerInspectWorldParameters.sf"
+#include "/Generated/ShaderParameters/WorldRadianceCacheParameters.sf"
+#include "/GI/WorldRadianceLookup.sf"
+
+[numthreads(1, 1, 1)]
+void MainCS()
+{
+    StorePreview();
+    uint tile = DirectionSize + 2u;
+    uint sliceSize = GridSize * tile;
+    uint2 pixel = InspectPixel * uint2(6u, 2u) * sliceSize / InspectSize;
+    uint level = pixel.x / (3u * sliceSize);
+    uint slice = (pixel.y / sliceSize) * 3u + (pixel.x / sliceSize) % 3u;
+    uint2 local = pixel % sliceSize;
+    int3 cell = WorldRadianceOrigin(level) + int3(local.x / tile, slice, local.y / tile);
+    uint slot = WorldRadianceSlot(cell, level);
+    WorldRadianceProbeRecord probe = WorldProbes[slot];
+    uint2 coord = pixel % tile;
+    bool interior = all(coord > 0u) && all(coord < tile - 1u);
+    InspectionOutput[1].Value = float4(cell, level);
+    InspectionOutput[2].Value = probe.PositionSpacing;
+    InspectionOutput[3].Value = float4(probe.Status.xyz, slot);
+    InspectionOutput[4].Value = float4(int2(coord) - 1, interior ? 1 : 0, slice);
+    if (interior && probe.Status.x != 0u)
+    {
+        uint2 direction = coord - 1u;
+        InspectionOutput[5].Value = WorldRadianceAtlas.Load(int3(direction.y * DirectionSize + direction.x, slot, 0));
+    }
+}

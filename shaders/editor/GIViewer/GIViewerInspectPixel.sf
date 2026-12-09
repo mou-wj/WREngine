@@ -1,0 +1,9 @@
+#include "/editor/GIViewer/GIViewerInspect.sf"
+#include "/Generated/ShaderParameters/GIViewerInspectPixelParameters.sf"
+
+[numthreads(1, 1, 1)]
+void MainCS()
+{
+    StorePreview();
+    InspectionOutput[1].Value = float4(PreviewDepth.Load(int3(InspectPixel, 0)), 0, 0, 0);
+}

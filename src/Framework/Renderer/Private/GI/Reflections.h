@@ -28,6 +28,14 @@ namespace Renderer
         EReflectionView View = EReflectionView::Composite;
     };
 
-    RENDERER_API void AddReflectionsPasses(RenderCore::RenderGraphBuilder& builder, const ReflectionsInput& input,
+    struct ReflectionsOutput
+    {
+        RenderCore::RenderGraphTextureRef ScreenHit = nullptr;
+        RenderCore::RenderGraphBufferSRVRef Queries = nullptr;
+        RenderCore::RenderGraphBufferSRVRef GeometryHits = nullptr;
+        RenderCore::RenderGraphBufferSRVRef HitLighting = nullptr;
+    };
+
+    RENDERER_API ReflectionsOutput AddReflectionsPasses(RenderCore::RenderGraphBuilder& builder, const ReflectionsInput& input,
         const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting);
 }

@@ -1,0 +1,25 @@
+#include "/editor/GIViewer/GIViewerInspect.sf"
+#include "/Generated/ShaderParameters/GIViewerInspectVoxelParameters.sf"
+#include "/Generated/ShaderParameters/WorldRadianceCacheParameters.sf"
+#include "/Generated/ShaderParameters/VoxelLightingParameters.sf"
+#include "/GI/VoxelLightingGrid.sf"
+
+[numthreads(1, 1, 1)]
+void MainCS()
+{
+    StorePreview();
+    const uint tile = 12u;
+    uint faceSize = VoxelGridSize * tile;
+    uint2 pixel = InspectPixel * uint2(3u, 2u) * faceSize / InspectSize;
+    uint face = (pixel.x / faceSize) * 2u + pixel.y / faceSize;
+    uint2 local = pixel % faceSize;
+    int3 cell = VoxelOrigin + int3(local.x / tile, InspectSlice, local.y / tile);
+    uint3 address = VoxelAddress(cell, VoxelGridSize, 0u);
+    uint slot = ((GridSize + address.z) * GridSize + address.y) * GridSize + address.x;
+    WorldRadianceProbeRecord probe = WorldProbes[slot];
+    InspectionOutput[1].Value = float4(cell, face);
+    InspectionOutput[2].Value = probe.PositionSpacing;
+    InspectionOutput[3].Value = float4(probe.Status.x, probe.Status.y != 0u || (bVoxelRefreshedAll != 0u && probe.Status.x != 0u),
+        probe.Status.z, InspectSlice);
+    InspectionOutput[4].Value = VoxelRadiance.Load(int4(VoxelAddress(cell, VoxelGridSize, face), 0));
+}

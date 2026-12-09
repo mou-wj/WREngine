@@ -115,7 +115,7 @@ namespace Renderer
         }
     }
 
-    void AddReflectionsPasses(RenderGraphBuilder& builder, const ReflectionsInput& input,
+    ReflectionsOutput AddReflectionsPasses(RenderGraphBuilder& builder, const ReflectionsInput& input,
         const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting)
     {
         if (!input.Output || input.Output == input.DeferredColor || input.Output->GetDesc().Format != ERHIFormat::R32G32B32A32_Float)
@@ -188,5 +188,6 @@ namespace Renderer
         domain.SetFieldValue<ReflectionResolveCS::WorldCacheDimension>(input.WorldCache != nullptr);
         domain.SetFieldValue<ReflectionResolveCS::HardwareLightsDimension>(bUseHardwareLighting);
         AddCompute<ReflectionResolveCS>(builder, "ReflectionResolve", resolve, size, domain.GetPermutationId());
+        return {screenHit, resolve->TraceQueries, resolve->GeometryHits, resolve->HitLighting};
     }
 }

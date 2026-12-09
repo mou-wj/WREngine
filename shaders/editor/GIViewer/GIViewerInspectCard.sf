@@ -1,0 +1,71 @@
+#include "/editor/GIViewer/GIViewerInspect.sf"
+#include "/Generated/ShaderParameters/GIViewerInspectCardParameters.sf"
+#include "/Generated/ShaderParameters/SurfaceCacheMaterialParameters.sf"
+#include "/Generated/ShaderParameters/SurfaceCacheLightingParameters.sf"
+#include "/GI/SurfaceCacheOutgoingRadiance.sf"
+
+[numthreads(1, 1, 1)]
+void MainCS()
+{
+    StorePreview();
+    float nearest = InspectOrigin.w;
+    uint found = 0xffffffffu;
+    uint2 texel = 0;
+    bool covered = false;
+    bool border = false;
+    for (uint index = 0; index < CardCount; ++index)
+    {
+        SurfaceCard card = Cards[index];
+        float3 center = card.Center.xyz + card.AxisN.xyz * card.Extent.z;
+        float facing = dot(InspectDirection.xyz, card.AxisN.xyz);
+        if (facing >= -1e-6)
+        {
+            continue;
+        }
+        float distance = dot(center - InspectOrigin.xyz, card.AxisN.xyz) / facing;
+        if (distance < 0.0 || distance >= nearest)
+        {
+            continue;
+        }
+        float3 offset = InspectOrigin.xyz + distance * InspectDirection.xyz - center;
+        float2 local = float2(dot(offset, card.AxisU.xyz), dot(offset, card.AxisV.xyz)) / card.Extent.xy;
+        if (any(abs(local) > 1.0))
+        {
+            continue;
+        }
+        float2 uv = float2(local.x, local.y * ScreenYSign) * 0.5 + 0.5;
+        float2 edge = min(uv, 1.0 - uv) * card.Tile.zw;
+        bool atBorder = min(edge.x, edge.y) < 1.25;
+        uint2 tileTexel = card.Tile.xy + min(uint2(uv * card.Tile.zw), card.Tile.zw - 1u);
+        bool hasSurface = PositionCoverage.Load(int3(tileTexel, 0)).w > 0.5;
+        if (!atBorder && (InspectShowCardData == 0u || (!hasSurface && InspectCardChannel != 2u)))
+        {
+            continue;
+        }
+        nearest = distance;
+        found = index;
+        texel = tileTexel;
+        covered = hasSurface;
+        border = atBorder;
+    }
+    if (found != 0xffffffffu)
+    {
+        SurfaceCard card = Cards[found];
+        InspectionOutput[1].Value = float4(found, asfloat(card.Owner.x), card.Owner.z, covered ? 2.0 : 1.0);
+        InspectionOutput[2].Value = float4(texel, border ? 1.0 : 0.0, 0.0);
+        InspectionOutput[3].Value = PositionCoverage.Load(int3(texel, 0));
+        InspectionOutput[4].Value = BaseColorMetallic.Load(int3(texel, 0));
+        InspectionOutput[5].Value = NormalRoughness.Load(int3(texel, 0));
+        if (InspectHasDirect != 0u)
+        {
+            InspectionOutput[6].Value = DirectRadiance.Load(int3(texel, 0));
+        }
+        if (RadiosityTileSize != 0u)
+        {
+            uint2 bounce = GetRadiosityCoordinate(card, texel, RadiosityTileSize);
+            InspectionOutput[2].Value.w = 1.0;
+            InspectionOutput[7].Value = IndirectRadiance.Load(int3(bounce, 0));
+            InspectionOutput[8].Value = InspectHasPrevious != 0u ? InspectPreviousBounce.Load(int3(bounce, 0)) : 0.0;
+        }
+    }
+}

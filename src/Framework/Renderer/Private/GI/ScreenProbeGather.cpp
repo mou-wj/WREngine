@@ -132,7 +132,7 @@ namespace Renderer
         Require(input.TileSize >= 4 && input.TileSize <= 64 && input.RaysPerProbe >= 1 && input.RaysPerProbe <= 64,
             "tile size or ray count is outside the supported range");
         Require(std::isfinite(input.MaxTraceDistance) && input.MaxTraceDistance > 0, "invalid trace distance");
-        Require(input.DebugMode <= 6, "debug mode must be between 0 and 6");
+        Require(input.DebugMode <= 7, "debug mode must be between 0 and 7");
 
         const auto& gbufferDesc = input.GBufferA->GetDesc();
         Require(gbufferDesc.Width > 0 && gbufferDesc.Height > 0 &&
@@ -216,9 +216,11 @@ namespace Renderer
         integration->DebugMode = input.DebugMode;
         integration->bStoreConfidence = input.SamplePhase != 0 ? 1u : 0u;
         integration->bWriteDebug = bWriteDebug ? 1u : 0u;
+        integration->bDebugNormal = input.bDebugNormal ? 1u : 0u;
         integration->Probes = CreateBufferSRV(builder, output.Probes);
         integration->Queries = CreateBufferSRV(builder, output.Queries);
         integration->Radiance = CreateBufferSRV(builder, output.Radiance);
+        integration->DebugBackground = input.DebugBackground ? input.DebugBackground : input.GBufferA;
         integration->OutputGI = CreateTextureUAV(builder, output.IndirectDiffuse);
         integration->DebugOutput = CreateTextureUAV(builder, output.DebugVisualization);
         AddComputePass<ScreenProbeIntegrationCS>(builder, "ScreenProbeIntegration", integration,

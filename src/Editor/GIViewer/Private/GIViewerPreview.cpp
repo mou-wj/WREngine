@@ -149,7 +149,8 @@ namespace Editor
     bool GIViewerPreview::Render(const GIViewerSource& source, Core::Int2 size, Renderer::ELumenViewerMode mode,
         bool bShowCardData, Renderer::ELumenViewerCardView cardView, float cardExposureEV,
         const Renderer::LumenViewerRadiositySettings& radiosity, const Renderer::LumenViewerWorldCacheSettings& worldCache,
-        bool bUseHardwareTracing, const Renderer::LumenViewerDenoiserSettings& denoiser)
+        bool bUseHardwareTracing, const Renderer::LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel,
+        bool bProbeOverlay, bool bProbeOverlayNormal)
     {
         if (!source.Scene || !source.View || size.X <= 0 || size.Y <= 0)
         {
@@ -186,8 +187,10 @@ namespace Editor
 
         RenderCore::RenderGraphBuilder builder;
         const bool hasCache = m_Renderer.AddPasses(builder, source.Scene, view, m_Color.get(), mode,
-            bShowCardData, cardView, cardExposureEV, radiosity, worldCache, bUseHardwareTracing, denoiser);
+            bShowCardData, cardView, cardExposureEV, radiosity, worldCache, bUseHardwareTracing, denoiser, inspectPixel,
+            bProbeOverlay, bProbeOverlayNormal);
         builder.Execute();
+        m_Renderer.EndDebugFrame();
         return hasCache;
     }
 }

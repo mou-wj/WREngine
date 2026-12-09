@@ -1,0 +1,11 @@
+#include "/Generated/ShaderParameters/GIViewerInspectParameters.sf"
+
+// The first float4 stores the displayed texel; the next eight carry view-specific values.
+void StorePreview()
+{
+    InspectionOutput[0].Value = PreviewColor.Load(int3(InspectPixel, 0));
+    for (uint index = 1; index < 9; ++index)
+    {
+        InspectionOutput[index].Value = 0.0;
+    }
+}

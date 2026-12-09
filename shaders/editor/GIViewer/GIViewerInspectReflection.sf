@@ -1,0 +1,28 @@
+#include "/editor/GIViewer/GIViewerInspect.sf"
+#include "/core/ShadingModel.sf"
+#include "/Generated/ShaderParameters/GIViewerInspectReflectionParameters.sf"
+#include "/Generated/ShaderParameters/GBufferInputParameters.sf"
+
+[numthreads(1, 1, 1)]
+void MainCS()
+{
+    StorePreview();
+    uint index = InspectPixel.y * InspectSize.x + InspectPixel.x;
+    float depth = Depth.Load(int3(InspectPixel, 0)).r;
+    float4 normalRoughness = GBufferB.Load(int3(InspectPixel, 0));
+    uint model = DecodeShadingModel(GBufferC.Load(int3(InspectPixel, 0)).b);
+    bool valid = depth < 0.999999 && UsesDefaultSpecular(model) && dot(normalRoughness.rgb * 2.0 - 1.0, normalRoughness.rgb * 2.0 - 1.0) > 1e-6;
+    InspectionOutput[1].Value = float4(depth, normalRoughness.a, model, valid ? 1.0 : 0.0);
+    if (valid)
+    {
+        SurfaceCacheQuery query = InspectReflectionQueries[index];
+        SurfaceCacheQueryResult hit = InspectReflectionHits[index];
+        SurfaceCacheLightingQueryResult lighting = InspectHitLighting[index];
+        InspectionOutput[2].Value = query.Direction;
+        InspectionOutput[3].Value = InspectScreenHit.Load(int3(InspectPixel, 0));
+        InspectionOutput[4].Value = hit.PositionDistance;
+        InspectionOutput[5].Value = float4(asfloat(hit.Status.x), asfloat(hit.Status.y), hit.Status.z, lighting.Status.z);
+        InspectionOutput[6].Value = lighting.Radiance;
+        InspectionOutput[7].Value = hit.NormalRoughness;
+    }
+}

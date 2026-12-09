@@ -16,6 +16,7 @@
 #include "GI/SurfaceCacheRadiosity.h"
 #include "GI/WorldRadianceCache.h"
 #include "GI/VoxelLighting.h"
+#include "GI/GIViewerInspection.h"
 #include "GlobalShader.h"
 #include "RHIApi.h"
 #include "RHIPipelineStateCache.h"
@@ -38,6 +39,8 @@ namespace Renderer
         std::unique_ptr<VoxelLighting> Voxels;
         std::unique_ptr<ScreenProbeFilter> ProbeFilter;
         std::unique_ptr<GIRayTracingScene> HardwareScene;
+        GIViewerInspection Inspection;
+        LumenViewerDebugInfo DebugInfo;
         bool bHardwareActive = false;
         bool bHistoryUsesHardware = false;
         RenderCore::RenderTexture* HistoryEnvironment = nullptr;
@@ -89,8 +92,8 @@ namespace Renderer
             static const ShaderParametersMetadata* GetShaderParameterMetadata() { return GIViewerCardSceneParameters::GetMetaData(); }
         };
 
-        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardSceneVS, "GIViewerCardSceneVS", "/GI/GIViewerCardScene.sf", "MainVS", ERHIShaderFrequency::Vertex);
-        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardScenePS, "GIViewerCardScenePS", "/GI/GIViewerCardScene.sf", "MainPS", ERHIShaderFrequency::Fragment);
+        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardSceneVS, "GIViewerCardSceneVS", "/editor/GIViewer/GIViewerCardScene.sf", "MainVS", ERHIShaderFrequency::Vertex);
+        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardScenePS, "GIViewerCardScenePS", "/editor/GIViewer/GIViewerCardScene.sf", "MainPS", ERHIShaderFrequency::Fragment);
 
         void WaitForTexture(RenderCore::RenderTexture* texture)
         {
@@ -104,6 +107,17 @@ namespace Renderer
             {
                 RHI::GRHIApi->GetQueue(fence.QueueType)->WaitValue(fence.Value);
             }
+        }
+
+        void SetSourceInfo(LumenViewerDebugInfo& info, RenderGraphTextureRef texture, bool bSecondary = false)
+        {
+            if (!texture)
+            {
+                return;
+            }
+            const auto& desc = texture->GetDesc();
+            (bSecondary ? info.SecondaryFormat : info.SourceFormat) = desc.Format;
+            (bSecondary ? info.SecondarySize : info.SourceSize) = {desc.Width, desc.Height, desc.Depth};
         }
 
         RenderCore::RenderGraphTextureRef CreateTexture(RenderCore::RenderGraphBuilder& builder,
@@ -255,6 +269,8 @@ namespace Renderer
         }
 
         WaitForTexture(lastOutput ? lastOutput : m_State->LastOutput);
+        m_State->Inspection.Reset();
+        m_State->DebugInfo = {};
         m_State->HardwareScene.reset();
         m_State->bHardwareActive = false;
         m_State->ProbeFilter.reset();
@@ -284,8 +300,10 @@ namespace Renderer
         const Engine::SceneView& sourceView, RenderCore::RenderTexture* output, ELumenViewerMode mode,
         bool bShowCardData, ELumenViewerCardView cardView, float cardExposureEV,
         const LumenViewerRadiositySettings& radiositySettings, const LumenViewerWorldCacheSettings& worldCacheSettings, bool bUseHardwareTracing,
-        const LumenViewerDenoiserSettings& denoiser)
+        const LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel, bool bProbeOverlay, bool bProbeOverlayNormal)
     {
+        m_State->Inspection.Begin();
+        m_State->DebugInfo = {};
         if (!sceneInterface || !output || !output->GetRHI())
         {
             return false;
@@ -309,6 +327,13 @@ namespace Renderer
         }
 
         m_State->LastOutput = output;
+        auto& info = m_State->DebugInfo;
+        const auto initDebugInfo = [&]
+        {
+            info.OutputFormat = outputDesc.Format;
+            info.RenderSize = {outputDesc.Width, outputDesc.Height};
+        };
+        initDebugInfo();
         m_State->bHardwareActive = false;
         const bool bFiltering = NeedsProbeFilter(mode);
         if (!bFiltering && m_State->ProbeFilter)
@@ -332,6 +357,10 @@ namespace Renderer
         views.BuildAllViews();
 
         const auto color = builder.RegisterExternalTexture("LumenViewer.Output", output);
+        const bool bPlacementOverlay = bProbeOverlay && mode == ELumenViewerMode::ProbePlacement &&
+            scene->GetGPUResourceInfo().PrimitiveResourceInfo.PrimitiveCount != 0;
+        auto sceneColor = bPlacementOverlay ? CreateTexture(builder, "LumenViewer.PlacementBackground", outputDesc.Width, outputDesc.Height,
+            outputDesc.Format, ERHITextureCreateFlag::RenderTarget | ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::UAV) : color;
         const bool bReflectionView = mode >= ELumenViewerMode::ReflectionComposite && mode <= ELumenViewerMode::ReflectionHitInstance;
         auto instances = bReflectionView ? SurfaceCacheMaterial::GatherSceneInstances(*scene) : std::vector<SurfaceCacheMeshInstance>{};
         const bool bReflections = bReflectionView && !instances.empty();
@@ -359,7 +388,7 @@ namespace Renderer
         auto sceneRenderer = std::make_shared<DefferedSceneRenderer>();
         sceneRenderer->Scene = scene;
         sceneRenderer->Views = &views;
-        sceneRenderer->SceneTextures.SceneColor = color;
+        sceneRenderer->SceneTextures.SceneColor = sceneColor;
         sceneRenderer->SceneTextures.SceneDepth = depth;
         sceneRenderer->SceneTextures.SceneDepthPyramid = depthPyramid;
         sceneRenderer->SceneTextures.GBufferA = gbuffers[0];
@@ -392,6 +421,10 @@ namespace Renderer
 
         if (mode == ELumenViewerMode::Scene)
         {
+            if (inspectPixel)
+            {
+                m_State->Inspection.Capture(builder, color, depth, *inspectPixel, mode);
+            }
             return true;
         }
 
@@ -407,6 +440,7 @@ namespace Renderer
             Reset(output);
             m_State->HardwareScene = std::move(hardwareScene);
             m_State->LastOutput = output;
+            initDebugInfo();
         }
         if (!m_State->Material)
         {
@@ -483,6 +517,20 @@ namespace Renderer
                 SurfaceCacheLightingParameters{};
             AddCardScenePass(builder, views.GetViews().front(), color, material, lighting, nullptr, cardView,
                 bShowCardData, cardExposureEV);
+            const auto source = cardView == ELumenViewerCardView::DirectLighting ? lighting.DirectRadiance :
+                cardView == ELumenViewerCardView::Coverage ? material.PositionCoverage :
+                cardView == ELumenViewerCardView::WorldNormal || cardView == ELumenViewerCardView::Roughness ?
+                    material.NormalRoughness : material.BaseColorMetallic;
+            SetSourceInfo(info, source);
+            if (material.CardCount != 0)
+            {
+                info.TileSize = m_State->Material->GetCards().front().Tile.Z;
+            }
+            if (inspectPixel)
+            {
+                m_State->Inspection.CaptureCard(builder, color, views.GetViews().front(), *inspectPixel, material, lighting,
+                    nullptr, cardView, bShowCardData);
+            }
             return true;
         }
 
@@ -510,6 +558,17 @@ namespace Renderer
                 m_State->Radiosity->RegisterPreviousAtlas(builder) : nullptr;
             AddCardScenePass(builder, views.GetViews().front(), color, material, lighting, previous, cardView,
                 bShowCardData, cardExposureEV);
+            SetSourceInfo(info, lighting.IndirectRadiance);
+            if (cardView == ELumenViewerCardView::TotalLighting)
+            {
+                SetSourceInfo(info, lighting.DirectRadiance, true);
+            }
+            info.TileSize = lighting.RadiosityTileSize;
+            if (inspectPixel)
+            {
+                m_State->Inspection.CaptureCard(builder, color, views.GetViews().front(), *inspectPixel, material, lighting,
+                    previous, cardView, bShowCardData);
+            }
             return true;
         }
 
@@ -525,6 +584,17 @@ namespace Renderer
         const auto& lightResources = scene->GetGPUResourceInfo().LightResourceInfo;
         auto* environment = lightResources.IBLDiffuseTexture ? lightResources.IBLSpecularTexture : nullptr;
         probeInput.bHasEnvironment = environment != nullptr;
+        const auto inspectProbes = [&](const ScreenProbeGatherOutput& probes, const ScreenProbeFilterOutput* filter = nullptr)
+        {
+            info.ProbeGrid = probes.ProbeGridSize;
+            info.TileSize = probeInput.TileSize;
+            info.RaysPerProbe = probes.RayCount;
+            info.SamplePhase = probeInput.SamplePhase;
+            if (inspectPixel)
+            {
+                m_State->Inspection.Capture(builder, color, depth, *inspectPixel, mode, &probes, probeInput.TileSize, filter);
+            }
+        };
         const auto lighting = bUseRadiosity ? m_State->Radiosity->Register(builder, direct) : direct;
         WorldRadianceCacheParameters worldCache{};
         VoxelLightingParameters voxels{};
@@ -553,7 +623,15 @@ namespace Renderer
                 voxels = m_State->Voxels->Update(builder, worldCache);
                 if (bVoxelView)
                 {
-                    VoxelLighting::AddDebugPass(builder, worldCache, voxels, color, uint32_t(std::max(0, worldCacheSettings.VoxelSlice)));
+                    info.Slice = static_cast<uint32_t>(std::clamp(worldCacheSettings.VoxelSlice, 0, int(voxels.VoxelGridSize) - 1));
+                    info.Spacing.X = voxels.VoxelSpacing;
+                    info.UpdatedProbes = m_State->WorldCache->GetUpdatedProbeCount();
+                    SetSourceInfo(info, voxels.VoxelRadiance);
+                    VoxelLighting::AddDebugPass(builder, worldCache, voxels, color, info.Slice);
+                    if (inspectPixel)
+                    {
+                        m_State->Inspection.CaptureWorld(builder, color, *inspectPixel, worldCache, &voxels, info.Slice);
+                    }
                     return true;
                 }
                 probeInput.Voxels = &voxels;
@@ -565,7 +643,16 @@ namespace Renderer
             }
             if (bWorldCacheView)
             {
+                SetSourceInfo(info, worldCache.WorldRadianceAtlas);
+                info.DirectionSize = worldCache.DirectionSize;
+                info.ProbeGrid = {worldCache.GridSize, worldCache.GridSize};
+                info.Spacing = worldCache.CellSize;
+                info.UpdatedProbes = m_State->WorldCache->GetUpdatedProbeCount();
                 WorldRadianceCache::AddDebugPass(builder, worldCache, color);
+                if (inspectPixel)
+                {
+                    m_State->Inspection.CaptureWorld(builder, color, *inspectPixel, worldCache, nullptr, 0);
+                }
                 return true;
             }
             probeInput.WorldCache = &worldCache;
@@ -597,10 +684,19 @@ namespace Renderer
                 reflections.HardwareLights = &hardwareLights;
             }
             reflections.View = static_cast<EReflectionView>(uint32_t(mode) - uint32_t(ELumenViewerMode::ReflectionComposite));
-            AddReflectionsPasses(builder, reflections, material, lighting);
+            const auto reflected = AddReflectionsPasses(builder, reflections, material, lighting);
             if (reflections.View == EReflectionView::Composite && environment)
             {
                 AddDrawSkyBoxPass(builder, environment, color, depth, previewView);
+            }
+            SetSourceInfo(info, reflected.ScreenHit);
+            if (mode == ELumenViewerMode::ReflectionRoughness)
+            {
+                SetSourceInfo(info, gbuffers[1]);
+            }
+            if (inspectPixel)
+            {
+                m_State->Inspection.CaptureReflection(builder, color, *inspectPixel, mode, reflected, reflections.GBuffer);
             }
             return true;
         }
@@ -643,12 +739,14 @@ namespace Renderer
             {
                 filter.HistoryWeightLimit = 0.72f;
             }
-            m_State->ProbeFilter->AddPasses(builder, filter);
+            const auto filtered = m_State->ProbeFilter->AddPasses(builder, filter);
             if (probeBase && environment)
             {
                 auto skyView = previewView;
                 AddDrawSkyBoxPass(builder, environment, color, depth, skyView);
             }
+            SetSourceInfo(info, probes.IndirectDiffuse);
+            inspectProbes(probes, &filtered);
             return true;
         }
         else
@@ -657,7 +755,9 @@ namespace Renderer
             switch (mode)
             {
             case ELumenViewerMode::ProbePlacement:
-                probeInput.DebugMode = 0;
+                probeInput.DebugMode = bPlacementOverlay ? 7u : 0u;
+                probeInput.DebugBackground = bPlacementOverlay ? sceneColor : nullptr;
+                probeInput.bDebugNormal = bPlacementOverlay && bProbeOverlayNormal;
                 break;
             case ELumenViewerMode::ProbeRayDirections:
                 probeInput.DebugMode = 1;
@@ -680,7 +780,8 @@ namespace Renderer
             }
         }
 
-        AddScreenProbeGatherPasses(builder, material, lighting, probeInput);
+        const auto probes = AddScreenProbeGatherPasses(builder, material, lighting, probeInput);
+        inspectProbes(probes);
         return true;
     }
 
@@ -699,5 +800,20 @@ namespace Renderer
     uint32_t GIViewerRenderer::GetRadiosityIteration() const
     {
         return m_State->Radiosity ? m_State->Radiosity->GetIteration() : 0;
+    }
+
+    const LumenViewerDebugInfo& GIViewerRenderer::GetDebugInfo() const
+    {
+        return m_State->DebugInfo;
+    }
+
+    const LumenViewerDebugSample* GIViewerRenderer::GetDebugSample() const
+    {
+        return m_State->Inspection.GetSample();
+    }
+
+    void GIViewerRenderer::EndDebugFrame()
+    {
+        m_State->Inspection.End();
     }
 }

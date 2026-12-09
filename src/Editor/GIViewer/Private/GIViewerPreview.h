@@ -13,7 +13,8 @@ namespace Editor
         bool Render(const GIViewerSource& source, Core::Int2 size, Renderer::ELumenViewerMode mode,
             bool bShowCardData, Renderer::ELumenViewerCardView cardView, float cardExposureEV,
             const Renderer::LumenViewerRadiositySettings& radiosity, const Renderer::LumenViewerWorldCacheSettings& worldCache,
-            bool bUseHardwareTracing, const Renderer::LumenViewerDenoiserSettings& denoiser);
+            bool bUseHardwareTracing, const Renderer::LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel,
+            bool bProbeOverlay, bool bProbeOverlayNormal);
         void ResetCamera(const GIViewerSource& source);
         void UpdateCamera(const GIViewerSource& source);
         void Reset();
@@ -22,6 +23,8 @@ namespace Editor
         uint32_t GetSurfaceCardCount() const { return m_Renderer.GetSurfaceCardCount(); }
         Renderer::LumenViewerRayTracingInfo GetRayTracingInfo() const { return m_Renderer.GetRayTracingInfo(); }
         uint32_t GetRadiosityIteration() const { return m_Renderer.GetRadiosityIteration(); }
+        const Renderer::LumenViewerDebugInfo& GetDebugInfo() const { return m_Renderer.GetDebugInfo(); }
+        const Renderer::LumenViewerDebugSample* GetDebugSample() const { return m_Renderer.GetDebugSample(); }
 
     private:
         void WaitForLastDraw();
