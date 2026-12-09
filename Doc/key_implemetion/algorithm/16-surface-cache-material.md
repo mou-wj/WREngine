@@ -117,6 +117,12 @@ Lo_diffuse = sum(fd * Li * a * max(dot(N,L),0) * v)
 
 AddSurfaceCacheLightingDebugPass 可单独显示整个光照 Atlas，或将查询输出为 32×32 色块。仅调试显示执行 `max(Lo*Exposure,0)/(1+max(Lo*Exposure,0))`，Atlas 原数据始终线性 HDR；命中无覆盖显示紫色，miss 黑色。
 
+### 三维 Card 预览
+
+`LumenViewer.MeshCards` 在一个 Draw 中为每张 Card 生成两个三角形。设平面中心 `P = Center + AxisN*ExtentZ`，顶点位置为 `P + AxisU*u*ExtentX + AxisV*v*ExtentY`，其中 `u,v` 在 `[-1,1]`。Shader 只绘制朝向相机的平面。开启数据时，所有可见 Card 使用相同的通道，通过 `ScreenYSign` 和 `Tile` 将局部坐标映射到捕获 texel，坐标限制在块内并检查覆盖位。关闭数据时，片元在采样图集前丢弃 Card 内部像素，只绘制轴向颜色轮廓。 [场景 Card Shader](../../../shaders/GI/GIViewerCardScene.sf)
+
+场景预览先画原场景颜色，Card Pass 保留该颜色并使用独立深度附件，使 Card 之间正常遮挡，同时可在原网格前观察覆盖表示。直接光使用材质图集坐标，间接光使用 `GetRadiosityCoordinate` 取得对应低分辨率格。光照通道对待显示的非负线性值 `L` 乘以 `2^CardExposureEV` 得到 `x`，再以 `x/(1+x)` 输出。曝光只作用于调试着色器的显示，不参与光照缓存和传播。 [渲染入口](../../../src/Framework/Renderer/Private/GI/GIViewerRenderer.cpp) · [Radiosity](18-surface-cache-radiosity.md#跨轮反馈与能量)
+
 ## 复杂度与验证边界
 
 设实例 I、Card C=6I、Section 总数 S、射线 R、步数上限 K。构建遍历 CPU 顶点 O(V)，捕获约 6S 次绘制；已有世界命中逐 Card 查询 O(C)，射线最坏 O(RIK)，命中后另查 O(RC)，每候选最多 9 个点读取。尚无实例 BVH、对象剔除列表或捕获更新调度。

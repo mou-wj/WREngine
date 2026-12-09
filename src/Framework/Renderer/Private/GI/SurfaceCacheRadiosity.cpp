@@ -30,15 +30,6 @@ namespace Renderer
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheRadiosityIntegrateParameters)
 
-    BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheRadiosityDebugParameters)
-        SHADER_PARAMETER(Core::UInt2, OutputSize)
-        SHADER_PARAMETER(uint32_t, Iteration)
-        SHADER_PARAMETER(uint32_t, bShowDelta)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, Current)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, Previous)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
-    END_SHADER_PARAMETER_STRUCT(SurfaceCacheRadiosityDebugParameters)
-
     class SurfaceCacheRadiosityRaysCS : public GlobalShader
     {
     public:
@@ -57,18 +48,8 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheRadiosityIntegrateParameters::GetMetaData(); }
     };
 
-    class SurfaceCacheRadiosityDebugCS : public GlobalShader
-    {
-    public:
-        DECLARE_GLOBAL_SHADER_TYPE(SurfaceCacheRadiosityDebugCS)
-        static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
-        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
-        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheRadiosityDebugParameters::GetMetaData(); }
-    };
-
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheRadiosityRaysCS, "SurfaceCacheRadiosityRaysCS", "/GI/SurfaceCacheRadiosityRays.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheRadiosityIntegrateCS, "SurfaceCacheRadiosityIntegrateCS", "/GI/SurfaceCacheRadiosityIntegrate.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheRadiosityDebugCS, "SurfaceCacheRadiosityDebugCS", "/GI/SurfaceCacheRadiosityDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {
@@ -123,6 +104,11 @@ namespace Renderer
     {
         return builder.RegisterExternalTexture("SurfaceCache.Radiosity." + std::to_string(reinterpret_cast<uintptr_t>(this)) +
             "." + std::to_string(index), m_Atlases[index].get());
+    }
+
+    RenderGraphTextureRef SurfaceCacheRadiosity::RegisterPreviousAtlas(RenderGraphBuilder& builder) const
+    {
+        return m_Iteration > 1 ? RegisterAtlas(builder, m_Iteration % 2) : nullptr;
     }
 
     SurfaceCacheLightingParameters SurfaceCacheRadiosity::Register(RenderGraphBuilder& builder,
@@ -194,20 +180,5 @@ namespace Renderer
         integrate->Output = WriteAtlas(builder, RegisterAtlas(builder, m_Iteration % 2));
         AddCompute<SurfaceCacheRadiosityIntegrateCS>(builder, "SurfaceCacheRadiosityIntegrate", integrate, tilesPerRow, tilesPerRow);
         ++m_Iteration;
-    }
-
-    void SurfaceCacheRadiosity::AddDebugPass(RenderGraphBuilder& builder, const SurfaceCacheLightingParameters& direct,
-        RenderGraphTextureRef output, bool bShowDelta) const
-    {
-        const auto current = Register(builder, direct).IndirectRadiance;
-        auto* params = builder.AllocateParameter<SurfaceCacheRadiosityDebugParameters>();
-        params->Current = current;
-        params->Previous = m_Iteration > 1 && bShowDelta ? RegisterAtlas(builder, m_Iteration % 2) : current;
-        params->Iteration = m_Iteration;
-        params->bShowDelta = bShowDelta ? 1u : 0u;
-        params->OutputSize = {output->GetDesc().Width, output->GetDesc().Height};
-        params->Output = WriteAtlas(builder, output);
-        AddCompute<SurfaceCacheRadiosityDebugCS>(builder, "SurfaceCacheRadiosityDebug", params,
-            (params->OutputSize.X + 7) / 8, (params->OutputSize.Y + 7) / 8);
     }
 }

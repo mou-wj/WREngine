@@ -20,8 +20,7 @@ namespace Renderer
             const SurfaceCacheLightingParameters& direct);
         SurfaceCacheLightingParameters Register(RenderCore::RenderGraphBuilder& builder,
             const SurfaceCacheLightingParameters& direct) const;
-        void AddDebugPass(RenderCore::RenderGraphBuilder& builder, const SurfaceCacheLightingParameters& direct,
-            RenderCore::RenderGraphTextureRef output, bool bShowDelta) const;
+        RenderCore::RenderGraphTextureRef RegisterPreviousAtlas(RenderCore::RenderGraphBuilder& builder) const;
         RenderCore::RenderTexture* GetAtlas() const;
 
     private:

@@ -39,15 +39,15 @@ namespace Editor
         Core::Int2 m_PreviewSize{640, 360};
         Renderer::ELumenViewerMode m_Mode = Renderer::ELumenViewerMode::Scene;
         Renderer::ELumenViewerCardView m_CardView = Renderer::ELumenViewerCardView::BaseColor;
+        float m_CardExposureEV = 3.0f;
+        float m_CardIndirectExposureEV = 8.0f;
         Renderer::LumenViewerRadiositySettings m_Radiosity;
         Renderer::LumenViewerWorldCacheSettings m_WorldCache;
         Renderer::LumenViewerDenoiserSettings m_Denoiser;
         bool m_bUseHardwareTracing = false;
-        uint32_t m_SelectedCardIndex = UINT32_MAX;
+        bool m_bShowCardData = true;
         bool m_bOpen = false;
         bool m_bVisible = false;
         bool m_bHasScene = false;
-        bool m_bShowMeshCards = true;
-        bool m_bSelectedCardOnly = false;
     };
 }

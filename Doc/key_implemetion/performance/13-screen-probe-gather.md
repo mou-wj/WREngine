@@ -4,7 +4,7 @@ Screen Probe 的算法与估计公式见 [算法专题](../algorithm/17-screen-p
 
 ## 调用链与 Cache 所有权
 
-Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从宿主回调借用当前 `SceneInterface` 和 `SceneView`，由 `GIViewerPreview::Render` 创建新的 `RenderGraphBuilder`，调用 `GIViewerRenderer::AddPasses` 并执行该 Builder。预览有独立的持久颜色目标、深度、深度金字塔和 GBuffer；输入 Scene/View 仅在当前 UI 绘制和构图中借用，不转移所有权。
+Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从宿主回调借用当前 `SceneInterface` 和 `SceneView`。预览相机在打开、场景更换或手动复位时从宿主 View 矩阵和相机位置初始化，中心视线命中网格时使用该网格包围盒中心在视线上的投影深度作为环绕支点。编辑器在发起预览图前处理鼠标拖动和滚轮。随后 `GIViewerPreview::Render` 为当前交互状态与视口比例生成局部 SceneView，创建新的 `RenderGraphBuilder`，调用 `GIViewerRenderer::AddPasses` 并执行该图。预览持有独立颜色目标，深度、深度金字塔和 GBuffer 由当帧构图创建。借用的 Scene/View 不转移所有权。 [预览相机与构图](../../../src/Editor/GIViewer/Private/GIViewerPreview.cpp)
 
 `GIViewerRendererState` 持有材质、直接光照、间接光照、世界探针缓存、屏幕历史和当前 `Scene*`。首次在非空场景选择 Cache 模式时，入口收集静态网格实例快照并捕获材质。需要光照时建立或更新直接图集。之后预览图用 `Register` 绑定持久 Cache，并按 Viewer 所选模式添加对应 Pass。图内 Probe、Query、Radiance 等结构化缓冲和预览用 GBuffer/depth 均由当前 Builder 创建，缓存的 Atlas 与预览颜色目标分别由 Renderer 和 Preview 持有。
 
@@ -16,7 +16,7 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 每个 Viewer 独占 [SurfaceCacheRadiosity](../../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.h) 的两张间接图集。首次迭代分配图集。每帧最多安排一次迭代，读上一轮的外部 SRV 并写另一张外部 UAV，根据当前迭代数公布写入的图集。第零轮返回直接光照。失效只清零迭代数，第一次重新写入完整图集，旧内容不会被采样。预览图在控制线程串行构建和提交，图集替换前沿用上一输出纹理的最后访问 Fence。材质采样、SDF 查询、积分和 Viewer 输出通过 RDG 传递依赖，覆盖该阶段图集的使用。旧灯光只触发重新构图，现有 RDG 跟踪持久图集写入的前序访问。
 
-每迭代依次安排 `SurfaceCacheRadiosityRays`、`SurfaceCacheSDFQuery` 和 `SurfaceCacheRadiosityIntegrate`。Query 和 Hit 缓冲由当前 RenderGraph 负责。已有 GPU Query 结果缓存以输入缓冲名构造图内名称，使 Radiosity 与 Screen Probe 可各自追踪。之后根据模式追加 `SurfaceCacheRadiosityDebug` 或 Screen Probe 现有的 Lookup/Gather/Integration。连续两轮各自占据一张纹理，Delta 直接比较两者。黑色有效单元保留 alpha=1，空白处 alpha=0。
+每迭代依次安排 `SurfaceCacheRadiosityRays`、`SurfaceCacheSDFQuery` 和 `SurfaceCacheRadiosityIntegrate`。Query 和 Hit 缓冲由当前 RenderGraph 负责。已有 GPU Query 结果缓存以输入缓冲名构造图内名称，使 Radiosity 与 Screen Probe 可各自追踪。Mesh Card 视图随后由 `LumenViewer.MeshCards` 在所有可见 Card 上显示迭代结果，屏幕探针视图则继续 Lookup/Gather/Integration。隐藏 Mesh Card 数据时，该视图跳过直接光照和 Radiosity 更新。连续两轮各自占据一张纹理，Delta 直接比较两者。黑色有效单元保留 alpha=1，空白处 alpha=0。
 
 以 Card 数 C 计，持久图集共有 `2 × ceil(sqrt(C))² × 64 × 16` 字节。每轮查询与结果的逻辑空间为 `512 × C × (48 + 80)` 字节，实际分配还包含 RDG/RHI 对齐。默认最多自动执行 32 轮，可暂停或手动追加单轮。算法和近似边界见 [多次漫反射](../algorithm/18-surface-cache-radiosity.md)。
 
@@ -52,6 +52,8 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 8. Spatial Filtered 模式追加 `ScreenProbeSpatial`，从本轮历史 SRV 和 GBufferA 空间滤波，写 Viewer 颜色。
 
 `GIViewerPreview::Render` 在所有 Pass 添加后执行该图。StructuredBuffer 与纹理通过 RDG 参数元数据声明 SRV/UAV/RenderTarget 访问，由 RenderGraph 安排依赖与状态转换。屏幕间接光的消费者是 Viewer 自己的预览颜色。
+
+在 `Mesh Cards in Scene` 模式下，场景颜色完成后追加 `LumenViewer.MeshCards`。该 Pass 声明读取 Card 数据与当前通道所需的材质或光照图集，并以 Load/Store 写回预览颜色。Card 深度单独在当帧图内创建，专供这一 Pass 使用。当前轮及上一轮间接图集由 Radiosity 持有，通过 RDG 注册和 GPU 采样接续各自的访问依赖。该路径复用预览输出的完成点和关闭流程。 [Card 绘制和图集采样](../algorithm/16-surface-cache-material.md#三维-card-预览)
 
 ## 屏幕历史与失效
 

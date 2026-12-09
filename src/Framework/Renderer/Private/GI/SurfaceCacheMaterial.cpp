@@ -68,14 +68,6 @@ namespace Renderer
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheDebugParameters)
 
-    BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheCardDebugParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheMaterialParameters, Cache)
-        SHADER_PARAMETER(Core::UInt2, OutputSize)
-        SHADER_PARAMETER(uint32_t, CardIndex)
-        SHADER_PARAMETER(uint32_t, Mode)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
-    END_SHADER_PARAMETER_STRUCT(SurfaceCacheCardDebugParameters)
-
     BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheQueryDebugParameters)
         SHADER_PARAMETER(Core::UInt2, OutputSize)
         SHADER_PARAMETER(uint32_t, QueryCount)
@@ -134,17 +126,8 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheDebugParameters::GetMetaData(); }
     };
 
-    class SurfaceCacheCardDebugCS : public GlobalShader
-    {
-    public:
-        DECLARE_GLOBAL_SHADER_TYPE(SurfaceCacheCardDebugCS)
-        static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
-        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
-        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheCardDebugParameters::GetMetaData(); }
-    };
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheQueryCS, "SurfaceCacheQueryCS", "/GI/SurfaceCacheQuery.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheDebugCS, "SurfaceCacheDebugCS", "/GI/SurfaceCacheDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheCardDebugCS, "SurfaceCacheCardDebugCS", "/GI/SurfaceCacheCardDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     class SurfaceCacheQueryDebugCS : public GlobalShader
     {
@@ -691,38 +674,6 @@ namespace Renderer
             cmd.SetComputePipelineState(pipeline);
             SetShaderParameters(cmd, shader, p);
             cmd.Dispatch((p->OutputSize.X + 7) / 8, (p->OutputSize.Y + 7) / 8, 1);
-        });
-    }
-
-    void AddSurfaceCacheCardDebugPass(RenderGraphBuilder& builder, const SurfaceCacheMaterialParameters& cache,
-        uint32_t cardIndex, ESurfaceCardAtlasView view, RenderGraphTextureRef output)
-    {
-        Require(cardIndex < cache.CardCount && static_cast<uint32_t>(view) <= 4 && output &&
-                output->GetDesc().Format == ERHIFormat::R32G32B32A32_Float,
-            "card debug requires a valid card and float4 UAV target");
-        auto* parameters = builder.AllocateParameter<SurfaceCacheCardDebugParameters>();
-        parameters->Cache = cache;
-        parameters->OutputSize = {output->GetDesc().Width, output->GetDesc().Height};
-        parameters->CardIndex = cardIndex;
-        parameters->Mode = static_cast<uint32_t>(view);
-
-        RenderGraphTextureUAVDesc outputDesc;
-        outputDesc.Texture = output;
-        outputDesc.Format = output->GetDesc().Format;
-        parameters->Output = builder.CreateTextureUAV(output->GetName() + ".SelectedCardDebug", outputDesc);
-
-        auto* shader = GShaderMap.GetShader<SurfaceCacheCardDebugCS>(0);
-        Require(shader != nullptr, "card debug shader is unavailable");
-        RHIComputePipelineStateDesc pipelineDesc;
-        pipelineDesc.ComputeShader = static_cast<RHIComputeShader*>(shader->GetRHIShader());
-        auto pipeline = RHIPipelineStateCache::GetOrCreateComputePipelineState(pipelineDesc);
-        builder.AddPass("SurfaceCacheSelectedCardDebug", SurfaceCacheCardDebugParameters::GetMetaData(), parameters,
-            EPassFlag::Compute, [=](RHICommandListBase& list)
-        {
-            auto& cmd = static_cast<RHIComputeCommandList&>(list);
-            cmd.SetComputePipelineState(pipeline);
-            SetShaderParameters(cmd, shader, parameters);
-            cmd.Dispatch((parameters->OutputSize.X + 7) / 8, (parameters->OutputSize.Y + 7) / 8, 1);
         });
     }
 

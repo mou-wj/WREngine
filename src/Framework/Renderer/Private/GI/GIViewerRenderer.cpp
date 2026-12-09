@@ -16,12 +16,15 @@
 #include "GI/SurfaceCacheRadiosity.h"
 #include "GI/WorldRadianceCache.h"
 #include "GI/VoxelLighting.h"
+#include "GlobalShader.h"
 #include "RHIApi.h"
+#include "RHIPipelineStateCache.h"
 #include "DrawSkyPass.h"
 
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <vector>
 
 namespace Renderer
 {
@@ -44,7 +47,6 @@ namespace Renderer
         RenderCore::RenderTexture* Environment = nullptr;
         bool bWorldCacheUsesRadiosity = false;
         std::vector<SurfaceCacheLight> Lights;
-        std::vector<LumenViewerCardInfo> Cards;
         Scene* CachedScene = nullptr;
         RenderCore::RenderTexture* LastOutput = nullptr;
         bool bCaptureScheduled = false;
@@ -52,6 +54,44 @@ namespace Renderer
 
     namespace
     {
+        using namespace RenderCore;
+        using namespace RHI;
+
+        BEGIN_SHADER_PARAMETER_STRUCT(GIViewerCardSceneParameters)
+            SHADER_PARAMETER(Core::Mat4, CardViewProjection)
+            SHADER_PARAMETER(Core::Float4, CardCameraPosition)
+            SHADER_PARAMETER(uint32_t, CardChannel)
+            SHADER_PARAMETER(float, CardExposureEV)
+            SHADER_PARAMETER(uint32_t, bShowCardData)
+            SHADER_PARAMETER(uint32_t, HasPreviousBounce)
+            SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheMaterialParameters, Material)
+            SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheLightingParameters, Lighting)
+            SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousBounce)
+            SHADER_PARAMETER_RENDER_TARGET_BINDING_SLOTS(Targets)
+        END_SHADER_PARAMETER_STRUCT(GIViewerCardSceneParameters)
+
+        class GIViewerCardSceneVS : public GlobalShader
+        {
+        public:
+            DECLARE_GLOBAL_SHADER_TYPE(GIViewerCardSceneVS)
+            static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment& env)
+            {
+                env.SetDefine("VERTEX_SHADER", 1);
+            }
+            static const ShaderParametersMetadata* GetShaderParameterMetadata() { return GIViewerCardSceneParameters::GetMetaData(); }
+        };
+
+        class GIViewerCardScenePS : public GlobalShader
+        {
+        public:
+            DECLARE_GLOBAL_SHADER_TYPE(GIViewerCardScenePS)
+            static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
+            static const ShaderParametersMetadata* GetShaderParameterMetadata() { return GIViewerCardSceneParameters::GetMetaData(); }
+        };
+
+        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardSceneVS, "GIViewerCardSceneVS", "/GI/GIViewerCardScene.sf", "MainVS", ERHIShaderFrequency::Vertex);
+        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardScenePS, "GIViewerCardScenePS", "/GI/GIViewerCardScene.sf", "MainPS", ERHIShaderFrequency::Fragment);
+
         void WaitForTexture(RenderCore::RenderTexture* texture)
         {
             if (!texture || !RHI::GRHIApi)
@@ -79,9 +119,81 @@ namespace Renderer
             return builder.CreateTexture(name, desc);
         }
 
-        bool IsRadiosityView(ELumenViewerMode mode)
+        void AddCardScenePass(RenderGraphBuilder& builder, const Engine::SceneView& view, RenderGraphTextureRef color,
+            const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting,
+            RenderGraphTextureRef previous, ELumenViewerCardView channel, bool bShowCardData, float cardExposureEV)
         {
-            return mode == ELumenViewerMode::RadiosityIndirectAtlas || mode == ELumenViewerMode::RadiosityIterationDelta;
+            auto* vs = GShaderMap.GetShader<GIViewerCardSceneVS>(0);
+            auto* ps = GShaderMap.GetShader<GIViewerCardScenePS>(0);
+            if (!vs || !ps || material.CardCount == 0)
+            {
+                return;
+            }
+
+            const auto width = color->GetDesc().Width;
+            const auto height = color->GetDesc().Height;
+            auto* params = builder.AllocateParameter<GIViewerCardSceneParameters>();
+            params->CardViewProjection = view.ViewProjectionMatrix;
+            params->CardCameraPosition = {view.CameraWorldPos, 1.0f};
+            params->CardChannel = static_cast<uint32_t>(channel);
+            params->CardExposureEV = cardExposureEV;
+            params->bShowCardData = bShowCardData ? 1u : 0u;
+            params->HasPreviousBounce = previous != nullptr;
+            params->Material = material;
+            params->Lighting = lighting;
+            // The material-only channels do not sample lighting. Bind existing textures for their inactive slots.
+            if (!lighting.DirectRadiance)
+            {
+                params->Lighting.DirectRadiance = material.PositionCoverage;
+                params->Lighting.IndirectRadiance = material.PositionCoverage;
+            }
+            params->PreviousBounce = previous ? previous : params->Lighting.IndirectRadiance;
+            params->Targets.NumColorRenderTargets = 1;
+            params->Targets[0].Texture = color;
+            params->Targets[0].Action = ERenderTargetActions::Load_Store;
+            // Cards show the capture representation even where the scene mesh covers the Card plane.
+            params->Targets.DepthStencil.Texture = CreateTexture(builder, "LumenViewer.CardDepth", width, height,
+                ERHIFormat::D32_Float, ERHITextureCreateFlag::DepthStencil);
+
+            RHIGraphicsPipelineStateDesc desc;
+            desc.ShaderStages.VertexShader = static_cast<RHIVertexShader*>(vs->GetRHIShader());
+            desc.ShaderStages.FragmentShader = static_cast<RHIFragmentShader*>(ps->GetRHIShader());
+            desc.VertexDescState = RHIPipelineStateCache::GetOrCreateVertexDescState({});
+            RHIRasterizerStateDesc raster;
+            raster.CullMode = ERHICullMode::None;
+            desc.RasterizerState = RHIPipelineStateCache::GetOrCreateRasterizerState(raster);
+            RHIDepthStencilStateDesc depth;
+            depth.bDepthTestEnable = depth.bDepthWriteEnable = true;
+            depth.DepthCompareOp = ERHICompareOp::Less;
+            desc.DepthStencilState = RHIPipelineStateCache::GetOrCreateDepthStencilState(depth);
+            RHIColorBlendStateDesc blend;
+            blend.Attachments.resize(1);
+            desc.ColorBlendState = RHIPipelineStateCache::GetOrCreateColorBlendState(blend);
+            desc.AttachmentDesc.ColorAttachmentCount = 1;
+            desc.AttachmentDesc.ColorAttachments[0].Format = color->GetDesc().Format;
+            desc.AttachmentDesc.ColorAttachments[0].Actions = ERenderTargetActions::Load_Store;
+            desc.AttachmentDesc.bEnableDepth = true;
+            desc.AttachmentDesc.DepthStencilFormat = ERHIFormat::D32_Float;
+            desc.AttachmentDesc.DepthActions = ERenderTargetActions::Clear_Store;
+            auto* pipeline = RHIPipelineStateCache::GetOrCreateGraphicsPipelineState(desc);
+            const uint32_t vertexCount = material.CardCount * 6;
+            builder.AddPass("LumenViewer.MeshCards", GIViewerCardSceneParameters::GetMetaData(), params, EPassFlag::Graphic,
+                [=](RHICommandListBase& list)
+            {
+                auto& cmd = static_cast<RHIGraphicCommandList&>(list);
+                cmd.SetGraphicPipelineState(pipeline);
+                RHIRenderPassInfo pass;
+                pass.RenderTargets = params->Targets.GetBoundRenderTarget();
+                pass.RenderTargets.DepthStencil.ClearBinding.Depth = 1.0f;
+                pass.RenderArea = {0, 0, width, height};
+                cmd.BeginRenderPass(pass);
+                cmd.SetViewport(0, 0, width, height, 0, 1);
+                cmd.SetScissor(0, 0, width, height);
+                SetShaderParameters(cmd, vs, params);
+                SetShaderParameters(cmd, ps, params);
+                cmd.Draw(vertexCount);
+                cmd.EndRenderPass();
+            });
         }
 
         bool NeedsScreenProbe(ELumenViewerMode mode)
@@ -164,15 +276,14 @@ namespace Renderer
         }
 
         m_State->CachedScene = nullptr;
-        m_State->Cards.clear();
         m_State->LastOutput = nullptr;
         m_State->bCaptureScheduled = false;
     }
 
     bool GIViewerRenderer::AddPasses(RenderCore::RenderGraphBuilder& builder, Engine::SceneInterface* sceneInterface,
         const Engine::SceneView& sourceView, RenderCore::RenderTexture* output, ELumenViewerMode mode,
-        uint32_t selectedCardIndex, ELumenViewerCardView cardView, const LumenViewerRadiositySettings& radiositySettings,
-        const LumenViewerWorldCacheSettings& worldCacheSettings, bool bUseHardwareTracing,
+        bool bShowCardData, ELumenViewerCardView cardView, float cardExposureEV,
+        const LumenViewerRadiositySettings& radiositySettings, const LumenViewerWorldCacheSettings& worldCacheSettings, bool bUseHardwareTracing,
         const LumenViewerDenoiserSettings& denoiser)
     {
         if (!sceneInterface || !output || !output->GetRHI())
@@ -306,25 +417,6 @@ namespace Renderer
 
             m_State->Material = std::make_unique<SurfaceCacheMaterial>();
             m_State->Material->Initialize(instances);
-            const auto atlas = m_State->Material->GetBaseColorAtlas()->GetRHI()->GetDesc();
-            const auto& cards = m_State->Material->GetCards();
-            m_State->Cards.reserve(cards.size());
-            for (uint32_t index = 0; index < cards.size(); ++index)
-            {
-                const auto& card = cards[index];
-                LumenViewerCardInfo info;
-                info.Index = index;
-                info.InstanceID = card.Owner.X;
-                info.AxisIndex = card.Owner.Z;
-                info.Center = card.Center;
-                info.AxisU = card.AxisU;
-                info.AxisV = card.AxisV;
-                info.Normal = card.AxisN;
-                info.Extent = card.Extent;
-                info.Tile = card.Tile;
-                info.AtlasSize = {atlas.Width, atlas.Height};
-                m_State->Cards.push_back(info);
-            }
             m_State->Lighting = std::make_unique<SurfaceCacheDirectLighting>();
             m_State->Lighting->Initialize(*m_State->Material);
             m_State->CachedScene = scene;
@@ -350,13 +442,15 @@ namespace Renderer
             }
             m_State->bHardwareActive = m_State->HardwareScene->Update(instances);
         }
-        const bool bRadiosityView = IsRadiosityView(mode);
+        const bool bCardScene = mode == ELumenViewerMode::MeshCards;
+        const bool bCardLighting = bCardScene && bShowCardData && cardView >= ELumenViewerCardView::DirectLighting;
+        const bool bCardRadiosity = bCardLighting && cardView != ELumenViewerCardView::DirectLighting;
         const bool bWorldCacheView = mode == ELumenViewerMode::WorldProbeAtlas;
         const bool bVoxelView = mode == ELumenViewerMode::VoxelLightingSlice;
         const bool bTraceReflectionHardware = bReflections && m_State->bHardwareActive;
         SurfaceCachePunctualLightParameters hardwareLights{};
         bool bLightingChanged = false;
-        if (bScreenProbe || bRadiosityView || bWorldCacheView || bVoxelView || bReflections || mode == ELumenViewerMode::DirectLightingAtlas)
+        if (bScreenProbe || bCardLighting || bWorldCacheView || bVoxelView || bReflections)
         {
             const auto lights = SurfaceCacheDirectLighting::GatherSceneLights(*scene);
             if (!m_State->Lighting->IsValidFor(*m_State->Material) || lights != m_State->Lights)
@@ -383,41 +477,22 @@ namespace Renderer
             m_State->WorldCache->Invalidate();
         }
 
-        if (mode == ELumenViewerMode::SurfaceBaseColor || mode == ELumenViewerMode::SurfaceWorldNormal ||
-            mode == ELumenViewerMode::SurfaceCoverage || mode == ELumenViewerMode::SurfaceRoughness ||
-            mode == ELumenViewerMode::SurfaceMetallic)
+        if (bCardScene && !bCardRadiosity)
         {
-            const uint32_t debugMode = mode == ELumenViewerMode::SurfaceBaseColor ? 0u :
-                mode == ELumenViewerMode::SurfaceWorldNormal ? 1u :
-                mode == ELumenViewerMode::SurfaceCoverage ? 2u : mode == ELumenViewerMode::SurfaceRoughness ? 3u : 4u;
-            AddSurfaceCacheDebugPass(builder, material, color, debugMode, selectedCardIndex);
+            const auto lighting = bCardLighting ? m_State->Lighting->Register(builder, *m_State->Material) :
+                SurfaceCacheLightingParameters{};
+            AddCardScenePass(builder, views.GetViews().front(), color, material, lighting, nullptr, cardView,
+                bShowCardData, cardExposureEV);
             return true;
         }
 
-        if (mode == ELumenViewerMode::SurfaceCardAtlas)
-        {
-            if (selectedCardIndex < material.CardCount)
-            {
-                AddSurfaceCacheCardDebugPass(builder, material, selectedCardIndex,
-                    static_cast<ESurfaceCardAtlasView>(cardView), color);
-            }
-            return true;
-        }
-
-        if (mode == ELumenViewerMode::DirectLightingAtlas)
-        {
-            const auto lighting = m_State->Lighting->Register(builder, *m_State->Material);
-            AddSurfaceCacheLightingDebugPass(builder, lighting, color);
-            return true;
-        }
-
-        if (!bScreenProbe && !bRadiosityView && !bWorldCacheView && !bVoxelView && !bReflections)
+        if (!bScreenProbe && !bCardRadiosity && !bWorldCacheView && !bVoxelView && !bReflections)
         {
             return true;
         }
 
         const auto direct = m_State->Lighting->Register(builder, *m_State->Material);
-        const bool bUseRadiosity = bRadiosityView || radiositySettings.bEnabled;
+        const bool bUseRadiosity = bCardRadiosity || radiositySettings.bEnabled;
         if (bUseRadiosity && !m_State->Radiosity)
         {
             m_State->Radiosity = std::make_unique<SurfaceCacheRadiosity>();
@@ -428,9 +503,13 @@ namespace Renderer
         {
             m_State->Radiosity->AddIteration(builder, material, direct);
         }
-        if (bRadiosityView)
+        if (bCardRadiosity)
         {
-            m_State->Radiosity->AddDebugPass(builder, direct, color, mode == ELumenViewerMode::RadiosityIterationDelta);
+            const auto lighting = m_State->Radiosity->Register(builder, direct);
+            const auto previous = cardView == ELumenViewerCardView::IterationDelta ?
+                m_State->Radiosity->RegisterPreviousAtlas(builder) : nullptr;
+            AddCardScenePass(builder, views.GetViews().front(), color, material, lighting, previous, cardView,
+                bShowCardData, cardExposureEV);
             return true;
         }
 
@@ -605,9 +684,9 @@ namespace Renderer
         return true;
     }
 
-    const std::vector<LumenViewerCardInfo>& GIViewerRenderer::GetSurfaceCards() const
+    uint32_t GIViewerRenderer::GetSurfaceCardCount() const
     {
-        return m_State->Cards;
+        return m_State->Material ? static_cast<uint32_t>(m_State->Material->GetCards().size()) : 0;
     }
 
     LumenViewerRayTracingInfo GIViewerRenderer::GetRayTracingInfo() const

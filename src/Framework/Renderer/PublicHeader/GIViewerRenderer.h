@@ -4,7 +4,6 @@
 #include "RenderResource.h"
 #include "SceneView.h"
 #include <memory>
-#include <vector>
 
 namespace Engine { class SceneInterface; }
 
@@ -13,20 +12,11 @@ namespace Renderer
     enum class ELumenViewerMode : uint32_t
     {
         Scene,
-        SurfaceBaseColor,
-        SurfaceWorldNormal,
-        SurfaceCoverage,
-        SurfaceRoughness,
-        SurfaceMetallic,
-        SurfaceCardAtlas,
-        DirectLightingAtlas,
         ProbePlacement,
         ProbeRayDirections,
         ProbeHitRatio,
         ProbeRadiance,
         IndirectDiffuse,
-        RadiosityIndirectAtlas,
-        RadiosityIterationDelta,
         WorldProbeAtlas,
         ProbeWorldCacheHits,
         ProbeRawDiffuse,
@@ -47,7 +37,8 @@ namespace Renderer
         VoxelLightingSlice,
         ProbeHistoryLength,
         ProbeVariance,
-        ProbeComposite
+        ProbeComposite,
+        MeshCards
     };
 
     enum class ELumenViewerCardView : uint32_t
@@ -56,21 +47,11 @@ namespace Renderer
         WorldNormal,
         Coverage,
         Roughness,
-        Metallic
-    };
-
-    struct LumenViewerCardInfo
-    {
-        uint32_t Index = 0;
-        uint32_t InstanceID = UINT32_MAX;
-        uint32_t AxisIndex = 0;
-        Core::Float4 Center{};
-        Core::Float4 AxisU{};
-        Core::Float4 AxisV{};
-        Core::Float4 Normal{};
-        Core::Float4 Extent{};
-        Core::UInt4 Tile{};
-        Core::UInt2 AtlasSize{};
+        Metallic,
+        DirectLighting,
+        IndirectLighting,
+        TotalLighting,
+        IterationDelta
     };
 
     class GIViewerRendererState;
@@ -118,10 +99,10 @@ namespace Renderer
 
         bool AddPasses(RenderCore::RenderGraphBuilder& builder, Engine::SceneInterface* scene,
             const Engine::SceneView& view, RenderCore::RenderTexture* output, ELumenViewerMode mode,
-            uint32_t selectedCardIndex = UINT32_MAX, ELumenViewerCardView cardView = ELumenViewerCardView::BaseColor,
+            bool bShowCardData = true, ELumenViewerCardView cardView = ELumenViewerCardView::BaseColor, float cardExposureEV = 3.0f,
             const LumenViewerRadiositySettings& radiosity = {}, const LumenViewerWorldCacheSettings& worldCache = {},
             bool bUseHardwareTracing = false, const LumenViewerDenoiserSettings& denoiser = {});
-        const std::vector<LumenViewerCardInfo>& GetSurfaceCards() const;
+        uint32_t GetSurfaceCardCount() const;
         uint32_t GetRadiosityIteration() const;
         LumenViewerRayTracingInfo GetRayTracingInfo() const;
         void Reset(RenderCore::RenderTexture* lastOutput = nullptr);

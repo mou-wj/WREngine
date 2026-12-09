@@ -52,15 +52,6 @@ namespace Renderer
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PositionCoverage)
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheMaterialParameters)
 
-    enum class ESurfaceCardAtlasView : uint32_t
-    {
-        BaseColor,
-        WorldNormal,
-        Coverage,
-        Roughness,
-        Metallic
-    };
-
     // Mode 0: known world hit (Direction is the geometric world normal).
     // Mode 1: world ray. UINT32_MAX traces all instances; otherwise restrict to InstanceID.
     BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheQuery)
@@ -123,10 +114,6 @@ namespace Renderer
     RENDERER_API void AddSurfaceCacheDebugPass(RenderCore::RenderGraphBuilder& builder,
         const SurfaceCacheMaterialParameters& cache, RenderCore::RenderGraphTextureRef output, uint32_t mode = 0,
         uint32_t selectedCardIndex = UINT32_MAX);
-
-    RENDERER_API void AddSurfaceCacheCardDebugPass(RenderCore::RenderGraphBuilder& builder,
-        const SurfaceCacheMaterialParameters& cache, uint32_t cardIndex, ESurfaceCardAtlasView view,
-        RenderCore::RenderGraphTextureRef output);
 
     // 32x32 pixels per query: modes 0 albedo, 1 normal, 2 Card ID; magenta = hit without coverage.
     RENDERER_API void AddSurfaceCacheQueryDebugPass(RenderCore::RenderGraphBuilder& builder,

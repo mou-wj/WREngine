@@ -120,25 +120,25 @@ AddSurfaceCacheDebugPass 支持 BaseColor、世界法线、Card 覆盖、Roughne
 
 灯变化后调用全量 AddUpdatePasses；材质/物体变化先按原约定重建实例快照和捕获，再重算 Lighting。Register 检查匹配的材质 Revision；Invalidate 标记不可查询。只有调用方确认所有 GPU 用户退休后才可重建或 Release，不引入内部等待。完整调用顺序、内存、容量、失败和 Fence 条件见 [工程专题](../key_implemetion/performance/12-surface-cache-material.md#独立直接光照缓存与全量更新)，光照语义、离屏阴影、Lookup 和验证见 [算法专题](../key_implemetion/algorithm/16-surface-cache-material.md#漫反射直接光照的语义与计算)。
 
-AddSurfaceCacheLightingDebugPass 不传 queryResults 时输出 Atlas；传入 Lighting 查询结果时输出 32×32 色块。输出须为有 UAV 用途的 RGBA32F RDG Texture，可传 exposure 控制调试映射，不改变缓存的线性数值。调用示例和专项入口为 Tests.exe -test=SurfaceCacheDirectLightingTest -rhi=Vulkan（也可 DirectX12、OpenGL）。GIViewer 可独立显示 Atlas；缓存仍没有主场景自动更新。
+AddSurfaceCacheLightingDebugPass 不传 queryResults 时输出 Atlas，传入 Lighting 查询结果时输出 32×32 色块。输出须为有 UAV 用途的 RGBA32F RDG Texture，可传 exposure 控制调试映射。调用示例和专项入口为 Tests.exe -test=SurfaceCacheDirectLightingTest -rhi=Vulkan（也可 DirectX12、OpenGL）。
 
 ## Lumen GI Viewer
 
-Lumen 的 Surface Cache Material、Direct Lighting、Radiosity 与 Screen Probe Gather 由独立的 [GIViewerRenderer](../../src/Framework/Renderer/PublicHeader/GIViewerRenderer.h) 编排。通过 Editor 的 [GIViewer](../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) 模块从 View 页打开。Viewer 使用当前场景与相机创建独立 RenderGraph、预览颜色目标、深度和 GBuffer，按所选阶段运行缓存和探针 Pass。
+Lumen 的 Surface Cache Material、Direct Lighting、Radiosity 与 Screen Probe Gather 由独立的 [GIViewerRenderer](../../src/Framework/Renderer/PublicHeader/GIViewerRenderer.h) 编排。通过 Editor 的 [GIViewer](../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) 模块从 View 页打开。Viewer 使用当前场景和独立预览相机创建 RenderGraph，按所选阶段运行缓存和探针 Pass。左键或右键拖动环绕，中键拖动平移，滚轮缩放。`Reset camera` 重新取主视口的相机姿态，之后继续独立操作。
 
-Viewer 默认显示 Scene 预览。选择 Surface Cache、Direct Lighting、Radiosity 或 Screen Probe 阶段会按需初始化缓存。`Rebuild Surface Cache` 按钮切换到 Card Coverage 视图并重建。
+Viewer 默认显示 `Scene`。选择 `Mesh Cards in Scene` 按需初始化缓存，并在三维场景中显示 Card。勾选 `Show Mesh Card data`（默认）时，当前通道同时显示在所有可见 Card 上。取消勾选时只显示轴向颜色轮廓。 [Card 预览](../key_implemetion/algorithm/16-surface-cache-material.md#三维-card-预览)
 
-Scene 视图提供 `Draw Mesh Cards in scene` 和 `Selected Card only` 开关。Mesh Card 列表按 Scene Instance 和六个轴向投影列出 Card；选择 Card 后显示其世界中心、法线、范围和 Atlas Tile。场景叠加把 Card 的世界投影矩形经当前 ViewProjection 投到预览图片上，以轴向颜色区分并以黄色强调选中项。该叠加由 ImGui 绘制，按 X-ray 方式显示，不受场景深度遮挡；它表示空间覆盖范围，不代表捕获到的表面三角形。选中 Card 后可切换并放大查看其 Atlas Tile 的 Base Color、World Normal、Coverage、Roughness 或 Metallic。
+`Surface Cache channel` 提供 Base Color、World Normal、Coverage、Roughness、Metallic、Direct Lighting (Diffuse)、Indirect / Radiosity、Direct + Indirect 和 Radiosity Delta。切换或隐藏数据会保留相机视角和预览区域尺寸，重新开启时继续显示原通道。Coverage 用绿色区分有效区域，其他通道让无覆盖的内部 texel 透出背景。`Rebuild Surface Cache` 可重建缓存。`Debug views` 提供探针、体素光照和反射等独立视图。
 
-Surface Cache 的 Base Color、World Normal、Card Coverage、Roughness、Metallic 和 Direct Lighting Atlas 显示对应图集。Card 投影示意表达 U/V 投影基与法线方向。Screen Probe 的 Placement、Ray Directions、Hit Ratio 和 Radiance 显示探针阶段结果。
+光照通道显示缓存中的漫反射，主视口中的天空镜面反射来自独立的 IBL 路径。`Indirect / Radiosity` 单独记住 `Lighting display exposure`，默认 +8 EV，其余光照通道共用默认 +3 EV。不同通道的亮度需在相同 EV 下比较。曝光只影响 Card 的显示，0 EV 对应原始显示亮度。真正没有漫反射贡献的像素保持黑色。
 
-`Radiosity / Indirect Atlas` 显示累计间接出射光，`Radiosity / Iteration Delta` 显示相邻两轮的变化。启用 `Use radiosity in Screen Probes` 时，探针命中会读取直接与间接出射光之和。`Pause` 停止自动迭代，`Step` 暂停并推进一轮，`Restart` 清除间接历史，可配合暂停逐轮查看。实例快照和灯光变化会触发相应缓存重建或重算。具体失效条件见 [工程说明](../key_implemetion/performance/13-screen-probe-gather.md#radiosity-迭代与缓存失效)，反弹算法见 [Radiosity 算法](../key_implemetion/algorithm/18-surface-cache-radiosity.md)。
+`Indirect / Radiosity` 显示累计间接出射光，`Radiosity Delta` 显示相邻两轮的变化。侧栏中的 `Pause` 停止自动迭代，`Step` 暂停并推进一轮，`Restart` 重置间接历史。暂停后配合 Restart 和 Step 可从第零轮开始逐轮对照。启用 `Use radiosity in probes` 时，探针命中会读取直接与间接出射光之和。实例快照和灯光变化触发相应缓存重建或重算。 [缓存时序](../key_implemetion/performance/13-screen-probe-gather.md#radiosity-迭代与缓存失效) · [Radiosity 算法](../key_implemetion/algorithm/18-surface-cache-radiosity.md)
 
 `World Probes / Radiance Atlas` 左右显示细层和粗层，每层按 3×2 摆放六个 XZ 切片。每个格点包含八面体方向图，黄色边框表示当帧刷新，暗边框表示等待更新，粉色 texel 表示该方向无效。用 `Use world cache` 切换参考路径。`World probes per frame` 同时控制世界探针与体素的更新来源，设为 0 可冻结刷新并检查移动后的重叠槽复用。 [世界探针算法](../key_implemetion/algorithm/19-world-radiance-cache.md)
 
 `Voxel Lighting / Axis Slice` 通过 `Y slice` 选择 XZ 切片。三列依次为 X、Y、Z，上下分别为正向与负向。黄色格边表示本帧更新，粉色格表示该方向不可用，暗灰格表示未填充。Screen Probe 视图中同时勾选 `Use world cache` 和 `Use voxel lighting` 可使用体素查询。`Screen Probes / Cache Source` 显示各探针的射线路径比例，金色为体素，青色与紫色为世界探针细层与粗层，灰色为几何追踪或环境。 [体素光照算法](../key_implemetion/algorithm/22-voxel-lighting.md)
 
-`GI / Raw`、`GI / Temporal` 与 `GI / Spatial Filtered` 分别显示当前探针重建、时域累积和边缘感知空间滤波后的漫反射间接光。`GI / History Validity` 用绿色表示通过重投影检查，红色表示历史被拒绝或重置。`GI / History Weight` 用灰度表示最终历史权重。`GI / Reprojection Error` 的红绿通道显示归一化的几何残差，蓝色显示屏幕运动幅度。六种 GI 视图间切换保留历史，离开这些视图后重新进入会开始新一轮累积。使用宿主视口相机改变视角可观察历史重建。 [滤波与调试含义](../key_implemetion/algorithm/20-gi-temporal-spatial-filter.md)
+`GI / Raw`、`GI / Temporal` 与 `GI / Spatial Filtered` 分别显示当前探针重建、时域累积和边缘感知空间滤波后的漫反射间接光。`GI / History Validity` 用绿色表示通过重投影检查，红色表示历史被拒绝或重置。`GI / History Weight` 用灰度表示最终历史权重。`GI / Reprojection Error` 的红绿通道显示归一化的几何残差，蓝色显示屏幕运动幅度。六种 GI 视图间切换保留历史，离开这些视图后重新进入会开始新一轮累积。转动预览相机可观察历史重建。 [滤波与调试含义](../key_implemetion/algorithm/20-gi-temporal-spatial-filter.md)
 
 `Variance-guided filter` 控制亮度方差与多尺度滤波，可设置 1–4 轮。默认沿用原单轮空间滤波。`GI / History Length` 用灰度显示历史长度除以 12，`GI / Luminance Deviation` 显示线性亮度标准差，`GI / Composite` 在预览的延迟光照颜色上合成间接光。只选择亮度标准差视图时，该视图会计算自己的方差。打开开关可在各 GI 视图之间使用同一方差历史。 [滤波实现](../key_implemetion/algorithm/20-gi-temporal-spatial-filter.md#方差引导的多尺度滤波)
 

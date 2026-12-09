@@ -1,0 +1,91 @@
+#include "/Generated/ShaderParameters/GIViewerCardSceneParameters.sf"
+#include "/Generated/ShaderParameters/SurfaceCacheMaterialParameters.sf"
+
+struct CardVertexOutput
+{
+    float4 Position : SV_Position;
+    float2 Local : TEXCOORD0;
+    nointerpolation uint Index : TEXCOORD1;
+};
+
+#if VERTEX_SHADER
+CardVertexOutput MainVS(uint vertexId : SV_VertexID)
+{
+    const float2 corners[6] = {
+        float2(-1, -1), float2(1, -1), float2(1, 1),
+        float2(-1, -1), float2(1, 1), float2(-1, 1)
+    };
+    CardVertexOutput output;
+    output.Index = vertexId / 6u;
+    output.Local = corners[vertexId % 6u];
+    SurfaceCard card = Cards[output.Index];
+    // Put opposite Cards on their capture sides instead of making their debug quads coplanar.
+    float3 position = card.Center.xyz + card.AxisN.xyz * card.Extent.z
+        + card.AxisU.xyz * (output.Local.x * card.Extent.x) + card.AxisV.xyz * (output.Local.y * card.Extent.y);
+    output.Position = mul(CardViewProjection, float4(position, 1));
+    return output;
+}
+#else
+#include "/Generated/ShaderParameters/SurfaceCacheLightingParameters.sf"
+#include "/GI/SurfaceCacheOutgoingRadiance.sf"
+
+float4 MainPS(CardVertexOutput input) : SV_Target0
+{
+    SurfaceCard card = Cards[input.Index];
+    float3 center = card.Center.xyz + card.AxisN.xyz * card.Extent.z;
+    if (dot(CardCameraPosition.xyz - center, card.AxisN.xyz) <= 0.0)
+    {
+        discard;
+    }
+    float2 uv = saturate(float2(input.Local.x, input.Local.y * ScreenYSign) * 0.5 + 0.5);
+    float2 tileSize = float2(card.Tile.zw);
+    float2 edge = min(uv, 1.0 - uv) * tileSize;
+    if (min(edge.x, edge.y) < 1.25)
+    {
+        const float3 axisColors[3] = {float3(0.95, 0.23, 0.22), float3(0.23, 0.58, 1.0), float3(0.23, 0.86, 0.42)};
+        return float4(axisColors[card.Owner.z / 2u], 1);
+    }
+    if (bShowCardData == 0u)
+    {
+        discard;
+    }
+
+    uint2 pixel = card.Tile.xy + min(uint2(uv * tileSize), card.Tile.zw - 1u);
+    bool covered = PositionCoverage.Load(int3(pixel, 0)).w > 0.5;
+    if (CardChannel == 2u) // Coverage includes texels that did not capture a surface.
+    {
+        return covered ? float4(0.22, 0.8, 0.43, 1) : float4(0.11, 0.12, 0.14, 1);
+    }
+    if (!covered)
+    {
+        discard;
+    }
+    if (CardChannel < 5u)
+    {
+        float4 base = BaseColorMetallic.Load(int3(pixel, 0));
+        float4 normal = NormalRoughness.Load(int3(pixel, 0));
+        float3 value = CardChannel == 0u ? base.rgb : CardChannel == 1u ? normal.xyz * 0.5 + 0.5 :
+            CardChannel == 3u ? normal.www : base.www;
+        return float4(value, 1);
+    }
+
+    float4 direct = DirectRadiance.Load(int3(pixel, 0));
+    float3 value = direct.a > 0.5 ? direct.rgb : 0.0;
+    if (CardChannel != 5u)
+    {
+        float3 indirect = 0.0;
+        float3 delta = 0.0;
+        if (RadiosityTileSize != 0u)
+        {
+            uint2 coord = GetRadiosityCoordinate(card, pixel, RadiosityTileSize);
+            float4 current = IndirectRadiance.Load(int3(coord, 0));
+            float4 previous = HasPreviousBounce != 0u ? PreviousBounce.Load(int3(coord, 0)) : 0.0;
+            indirect = current.a > 0.5 ? current.rgb : 0.0;
+            delta = abs(indirect - (previous.a > 0.5 ? previous.rgb : 0.0)) * 32.0;
+        }
+        value = CardChannel == 6u ? indirect : CardChannel == 7u ? value + indirect : delta;
+    }
+    value = max(value, 0.0) * exp2(CardExposureEV);
+    return float4(value / (1.0 + value), 1);
+}
+#endif
