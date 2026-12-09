@@ -312,7 +312,7 @@ namespace Editor
         m_LeftSplitter = std::make_unique<ImGUISlate::ImSplitterWidget>("EditorSplitLeft", true);
         m_RightSplitter = std::make_unique<ImGUISlate::ImSplitterWidget>("EditorSplitRight", true);
         m_BottomSplitter = std::make_unique<ImGUISlate::ImSplitterWidget>("EditorSplitBottom", false);
-        m_AgentViewer = std::make_unique<AgentViewer>();
+        m_AgentViewer = std::make_unique<AgentViewer>(*m_Scene);
         m_RightPanel = std::make_unique<EditorRightPanel>(*m_NodePanel, *m_AgentViewer);
         m_RightPanel->UpdateVisibility(false);
         m_ViewToolbar->SetOnOpenAgentViewer([this] { m_RightPanel->OpenAgent(); });
@@ -451,6 +451,7 @@ namespace Editor
             m_ProjectError = error.what();
             LOG_ERROR("[Editor] %s", m_ProjectError.c_str());
         }
+        m_AgentViewer->Tick();
         if (m_RightPanel->UpdateVisibility(m_Scene->GetSelected() != nullptr))
         {
             // Resize before this frame records viewport texture references.
@@ -460,7 +461,6 @@ namespace Editor
         m_MeshViewer->Tick();
         m_VirtualGeometryViewer->Tick();
         m_TextureViewer->Tick();
-        m_AgentViewer->Tick();
         m_Window->Draw();
         m_RenderGraphViewer->EndFrame();
         const auto& io = ImGui::GetIO();
@@ -511,6 +511,7 @@ namespace Editor
         fs::create_directories(content); // Saved snapshots do not depend on the import folder.
         m_Window->WaitForLastDraw();
         m_Scene->ReplaceObjects(std::move(objects));
+        m_AgentViewer->SetSceneProject(MaterialLibrary::PathText(root.filename()));
         ResetProjectPanels(); Engine::AssetManager::Get().Clear(); m_ProjectDirectory=root;
         m_ScenePanel->SetCreationEnabled(true);
         m_AssetPanel->SetContentRoot(content); m_MaterialPanel->SetContentRoot(content); m_ProjectError.clear();
@@ -521,6 +522,7 @@ namespace Editor
         m_Window->WaitForLastDraw();
         ResetProjectPanels();
         m_Scene->ClearObjects(); Engine::AssetManager::Get().Clear();
+        m_AgentViewer->SetSceneProject({});
         m_ProjectDirectory.clear(); m_ProjectError.clear();
     }
     void EditorApplication::ResetProjectPanels()
@@ -557,6 +559,7 @@ namespace Editor
           output.close(); if (!output) throw std::runtime_error("Cannot write project copy description"); }
         auto assets=CollectProjectAssets();
         Engine::ProjectArchive::Save(root,m_Scene->GetObjects(),assets);
+        m_AgentViewer->SetSceneProject(MaterialLibrary::PathText(root.filename()));
         m_ProjectDirectory=root; m_AssetPanel->SetContentRoot(root/"Content"); m_MaterialPanel->SetContentRoot(root/"Content");
         m_Scene->SetProjectAssets(assets); m_AssetPanel->SetProjectAssets(std::move(assets));
         m_Scene->MarkSaved(); m_ProjectError.clear();

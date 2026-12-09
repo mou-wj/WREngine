@@ -5,6 +5,7 @@
 #include "EditorTranslationGizmo.h"
 #include "ProjectArchive.h"
 #include "Quaternion.hpp"
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -41,7 +42,8 @@ namespace Editor
         void MarkSaved() { m_bModified = false; }
         void AddMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset);
         bool CanAddObject(EEditorSceneObject type) const;
-        void AddObject(EEditorSceneObject type);
+        const Object& AddObject(EEditorSceneObject type, const std::string& objectName = {},
+            const std::function<void(Engine::SceneComponent&)>& configure = {});
         bool ApplyMaterialAt(const std::shared_ptr<Engine::MaterialAsset>& material, const Core::Float2& viewportPosition);
         void DuplicateSelected();
         void RemoveSelected();
@@ -79,6 +81,8 @@ namespace Editor
         bool OnFocusLost() override;
         void OnViewportResized(int width, int height) override;
     private:
+        const Object& AddMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset, const std::string& objectName,
+            const std::function<void(Engine::SceneComponent&)>& configure);
         void UpdateCamera();
         void BeginViewTransition(EEditorViewDirection direction);
         void AdvanceViewTransition();

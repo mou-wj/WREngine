@@ -2,7 +2,7 @@ file(GLOB_RECURSE MODULE_FILES CONFIGURE_DEPENDS PublicHeader/*.h Private/*.h Pr
 add_library(AgentViewer SHARED ${MODULE_FILES})
 target_include_directories(AgentViewer PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/PublicHeader")
 find_package(nlohmann_json REQUIRED)
-target_link_libraries(AgentViewer PUBLIC ImGuiSlate PRIVATE Core nlohmann_json::nlohmann_json winhttp)
+target_link_libraries(AgentViewer PUBLIC ImGuiSlate PRIVATE Core SceneEditor nlohmann_json::nlohmann_json winhttp)
 _define_export_macro(AgentViewer)
 if(MSVC)
     target_compile_options(AgentViewer PRIVATE /W4 /permissive- /utf-8)

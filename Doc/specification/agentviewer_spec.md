@@ -12,4 +12,16 @@ Ollama 由用户在引擎外运行。默认地址为 `http://127.0.0.1:11434`。
 
 选择声明 `tools` 能力的模型后可勾选 Enable tools。此选项默认关闭。模型返回工具调用后，可在对应的 Assistant 消息中展开记录，查看实际参数、状态及结果。Stop 阻止后续执行，已经完成的 C++ 调用保留其结果。
 
-工具调用首次验证使用 Ollama 0.6.5 和 `qwen2.5:3b`。可以发送“请调用 Add 工具，把 7369 和 9445 相加”，检查工具结果及模型回复均为 16814，或调用 GetCurrentTime 查看当前 UTC。
+场景工具需要先打开或创建工程。可发送“在原点添加一个球体，并在球体上方 2 米处添加白色点光源”。成功后对象出现在场景树中，可通过 Node Properties 查看并用 Project → Save 保存。打开、关闭或另存为另一工程会取消旧请求，清空发送给模型的上下文，保留 Inspector 中已有的对话供查看。
+
+| 工具 | 行为 |
+| --- | --- |
+| GetSceneInfo | 查询工程目录名、节点、网格及光源数量。基础形状计数只包含仍具有 `builtin://shape/` 来源的活跃资产，快照还原的网格计入网格数。 |
+| GetSupportedShapeTypes | 列出 Cube、Sphere、Plane、Cylinder。 |
+| GetSupportedLightTypes | 列出 DirectionalLight、PointLight、SpotLight、SkyLight 及各类型可用参数。 |
+| AddShape | 创建一个基础网格，返回节点 ID、名称和实际位置、旋转、缩放。 |
+| AddLight | 创建一个光源，返回节点 ID、名称和实际可用属性。 |
+
+位置以米计，世界 +X 向右、+Y 向上、+Z 为前视观察侧。Euler 旋转使用度，矩阵顺序为 Rz·Ry·Rx。Spot 和 Directional 的变换后局部 +X 是照射方向。灯光颜色参数使用线性 RGB，强度沿用 Engine 的光照倍率。点光不接收旋转，Spot 的内外半角以度传入，Directional 的位置只改变示意图标，Sky 无变换或光照参数且每个场景最多一个。
+
+工具收到省略的属性时沿用场景右键菜单的默认值和默认材质。模型有时会补写用户未提供的参数，以展开的工具结果及节点属性为准。Windows Vulkan Editor 使用 Ollama 0.6.5 和 `qwen2.5:3b`、`qwen2.5:7b` 验证。 [验证与数据流](../key_implemetion/performance/22-agent-viewer.md)

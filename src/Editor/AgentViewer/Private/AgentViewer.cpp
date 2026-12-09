@@ -1,39 +1,16 @@
 #include "AgentViewer.h"
 #include "Agent.h"
+#include "EngineTools.h"
 #include "imgui.h"
 #include <Windows.h>
 #include <algorithm>
 #include <array>
-#include <ctime>
 #include <filesystem>
 
 namespace Editor
 {
     namespace
     {
-        void RegisterTestTools(AgentToolRegistry& tools)
-        {
-            using Registry = AgentToolRegistry;
-            using Json = Registry::Json;
-            const Json number{{"type", "number"}, {"minimum", -1e12}, {"maximum", 1e12}};
-            tools.Register("Add", "Add two numbers and return their exact computed sum.",
-                {{"type", "object"}, {"properties", {{"A", number}, {"B", number}}}, {"required", {"A", "B"}}},
-                [](const Json& args) { return Registry::Success("Sum computed.", {{"Sum", args["A"].get<double>() + args["B"].get<double>()}}); });
-            tools.Register("GetCurrentTime", "Get the current time in UTC.",
-                {{"type", "object"}, {"properties", Json::object()}},
-                [](const Json&)
-                {
-                    const auto now = std::time(nullptr);
-                    std::tm utc{};
-                    char buffer[32]{};
-                    if (gmtime_s(&utc, &now) != 0 || !std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc))
-                    {
-                        return Registry::Failure("TimeUnavailable", "Could not obtain system UTC time.");
-                    }
-                    return Registry::Success("Current UTC time.", {{"Time", buffer}});
-                });
-        }
-
         const char* GetToolStateLabel(EAgentToolState state)
         {
             switch (state)
@@ -55,14 +32,15 @@ namespace Editor
         std::array<char, 8192> Prompt{};
         std::array<char, 4096> SystemPrompt{};
         std::array<char, 64> KeepAlive{"5m"};
+        std::optional<std::string> Project;
         ImFont* Font = nullptr;
         size_t LastReplySize = 0;
         bool bFocusInput = false;
     };
 
-    AgentViewer::AgentViewer() : m_Agent(std::make_unique<Agent>()), m_State(std::make_unique<AgentViewerState>())
+    AgentViewer::AgentViewer(EditorScene& scene) : m_Agent(std::make_unique<Agent>()), m_State(std::make_unique<AgentViewerState>())
     {
-        RegisterTestTools(m_Agent->GetToolRegistry());
+        RegisterEngineTools(*m_Agent, scene, m_State->Project);
         // Use a system CJK font only inside the Agent tab.
         std::array<wchar_t, MAX_PATH> windows{};
         const auto count = GetWindowsDirectoryW(windows.data(), static_cast<UINT>(windows.size()));
@@ -83,6 +61,12 @@ namespace Editor
     }
 
     AgentViewer::~AgentViewer() = default;
+
+    void AgentViewer::SetSceneProject(std::optional<std::string> name)
+    {
+        m_Agent->ResetContext();
+        m_State->Project = std::move(name);
+    }
 
     void AgentViewer::Tick()
     {

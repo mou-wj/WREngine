@@ -171,21 +171,33 @@ namespace Editor
 
     void EditorScene::AddMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset)
     {
+        AddMesh(asset, {}, {});
+    }
+
+    const EditorScene::Object& EditorScene::AddMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset, const std::string& objectName,
+        const std::function<void(Engine::SceneComponent&)>& configure)
+    {
         if (!asset || !m_Scene) throw std::invalid_argument("Cannot add a mesh without an asset and scene");
         WaitForLastDraw();
         Object object;
         object.Id = m_NextObjectId++;
-        object.Name = asset->GetName() + " #" + std::to_string(object.Id);
+        object.Name = objectName.empty() ? asset->GetName() + " #" + std::to_string(object.Id) : objectName;
         auto component = std::make_unique<Engine::StaticMeshComponent>();
         component->SetStaticMesh(asset->GetMesh());
+        if (configure)
+        {
+            configure(*component);
+        }
         auto* mesh = component.get();
         object.Component = std::move(component);
         // Publish ownership before registering the borrowed component pointer.
         m_Objects.push_back(std::move(object));
-        m_Scene->AddPrimitive(mesh);
+        try { m_Scene->AddPrimitive(mesh); }
+        catch (...) { m_Objects.pop_back(); throw; }
         m_bSceneDirty = true; m_bModified = true;
         Select(static_cast<int>(m_Objects.size()) - 1);
         LOG_INFO("[Editor] Added %s", m_Objects.back().Name.c_str());
+        return m_Objects.back();
     }
 
     bool EditorScene::CanAddObject(EEditorSceneObject type) const
@@ -197,7 +209,8 @@ namespace Editor
         });
     }
 
-    void EditorScene::AddObject(EEditorSceneObject type)
+    const EditorScene::Object& EditorScene::AddObject(EEditorSceneObject type, const std::string& objectName,
+        const std::function<void(Engine::SceneComponent&)>& configure)
     {
         if (!CanAddObject(type)) throw std::runtime_error("The scene is unavailable or already has a sky light");
         using Shape = Engine::EBasicMeshShape;
@@ -205,10 +218,10 @@ namespace Editor
         const char* name;
         switch (type)
         {
-        case EEditorSceneObject::Cube: AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Cube)); return;
-        case EEditorSceneObject::Sphere: AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Sphere)); return;
-        case EEditorSceneObject::Plane: AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Plane)); return;
-        case EEditorSceneObject::Cylinder: AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Cylinder)); return;
+        case EEditorSceneObject::Cube: return AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Cube), objectName, configure);
+        case EEditorSceneObject::Sphere: return AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Sphere), objectName, configure);
+        case EEditorSceneObject::Plane: return AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Plane), objectName, configure);
+        case EEditorSceneObject::Cylinder: return AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Cylinder), objectName, configure);
         case EEditorSceneObject::PointLight:
         {
             auto point = std::make_unique<Engine::PointLightComponent>();
@@ -228,7 +241,7 @@ namespace Editor
         }
         case EEditorSceneObject::SkyLight:
         {
-                auto sky = std::make_unique<Engine::SkyLightComponent>();
+            auto sky = std::make_unique<Engine::SkyLightComponent>();
             auto& environments = Engine::EnvironmentLightResourceManager::Get();
             environments.ApplyEnvironment(*sky,environments.GetDefaultEnvironment());
             light = std::move(sky); name = "Sky light"; break;
@@ -236,14 +249,19 @@ namespace Editor
         default: throw std::invalid_argument("Unknown scene object type");
         }
         light->SetColor({1,1,1}); light->SetIntensity(1); light->SetCastShadow(true);
+        if (configure)
+        {
+            configure(*light);
+        }
         WaitForLastDraw();
         auto* component = light.get();
         const auto id = m_NextObjectId++;
-        m_Objects.push_back({std::string(name) + " #" + std::to_string(id),std::move(light),id});
+        m_Objects.push_back({objectName.empty() ? std::string(name) + " #" + std::to_string(id) : objectName, std::move(light), id});
         try { m_Scene->AddLight(component); }
         catch (...) { m_Objects.pop_back(); throw; }
         m_bSceneDirty = true; m_bModified = true;
         Select(static_cast<int>(m_Objects.size()) - 1);
+        return m_Objects.back();
     }
 
     void EditorScene::ClearObjects()

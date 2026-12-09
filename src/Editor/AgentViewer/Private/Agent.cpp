@@ -206,6 +206,10 @@ namespace Editor
         if (bEnableTools && SupportsTools())
         {
             m_ChatOptions["tools"] = m_ToolRegistry.GetDefinitions();
+            if (!ToolInstructions.empty())
+            {
+                m_TurnSystemPrompt = ToolInstructions + (m_TurnSystemPrompt.empty() ? "" : "\n\n" + m_TurnSystemPrompt);
+            }
         }
         m_Messages.push_back({std::move(text), {}, true, {}});
         RequestChat();
@@ -396,11 +400,16 @@ namespace Editor
             m_bCancelled = true;
             FinishChat(false);
         }
-        Stop();
+        ResetContext();
         m_Messages.clear();
+        m_Error.clear();
+    }
+
+    void Agent::ResetContext()
+    {
+        Stop();
         m_History.clear();
         m_bHasToolResult = false;
-        m_Error.clear();
     }
 
     void Agent::Apply(const Event& event)

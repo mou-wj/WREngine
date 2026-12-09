@@ -26,7 +26,7 @@
         "GIViewer": ["Engine", "Renderer"],
         "VolumeViewer": ["Engine", "Renderer"],
         "RenderGraphViewer": [],
-        "AgentViewer": [],
+        "AgentViewer": ["SceneEditor"],
         "Editor": ["Engine", "SlateRHIRenderer", "SceneEditor", "AssetEditor", "MaterialEditor", "NodeEditor", "MeshViewer", "TextureViewer", "VirtualGeometryViewer", "GIViewer", "VolumeViewer", "RenderGraphViewer", "AgentViewer"]
       }
     }

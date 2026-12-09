@@ -51,6 +51,7 @@ namespace Editor
         bool Send(std::string text);
         void Stop();
         void Clear();
+        void ResetContext();
         AgentToolRegistry& GetToolRegistry() { return m_ToolRegistry; }
         bool SupportsTools() const { return m_bToolsSupported; }
 
@@ -64,6 +65,7 @@ namespace Editor
         bool IsLoaded() const { return m_bLoaded; }
         bool SupportsThinking() const { return m_bThinkingSupported; }
         AgentSettings Settings;
+        std::string ToolInstructions;
         bool bEnableTools = false;
 
     private:

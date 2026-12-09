@@ -19,7 +19,7 @@
 | [VirtualGeometryViewer](../../../src/Editor/VirtualGeometryViewer/PublicHeader/EditorVirtualGeometryViewer.h) | 独立虚拟几何预览和生成层检查，调用 Renderer 的 Visibility、Resolve 和延迟光照 Pass |
 | [TextureViewer / EditorTextureViewer](../../../src/Editor/TextureViewer/PublicHeader/EditorTextureViewer.h) | 多来源纹理列表、二维画布、Mip/立方体面/数组层检查，来源由宿主回调提供 |
 | [GIViewer / EditorGIViewer](../../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) | 独立 Lumen 阶段预览和可视化；通过 Renderer 的 GIViewerRenderer 构图，不接入主场景绘制 |
-| [AgentViewer](../../../src/Editor/AgentViewer/PublicHeader/AgentViewer.h) | 右侧 Inspector 的本地模型对话标签，由 Editor 持有并逐帧消费网络事件。 [使用说明](../../specification/agentviewer_spec.md) |
+| [AgentViewer](../../../src/Editor/AgentViewer/PublicHeader/AgentViewer.h) | 右侧 Inspector 的本地模型对话标签，逐帧消费网络事件并通过 SceneEditor 执行场景工具。 [使用说明](../../specification/agentviewer_spec.md) |
 | [VolumeViewer / EditorVolumeViewer](../../../src/Editor/VolumeViewer/PublicHeader/EditorVolumeViewer.h) | 独立的参与介质测试窗口，拥有预览场景、相机和颜色目标 |
 | [RenderGraphViewer](../../../src/Editor/RenderGraphViewer/PublicHeader/RenderGraphViewer.h) | View 页的独立调试窗口，按编辑器帧读取 RenderCore 导出的渲染图快照 |
 
@@ -58,10 +58,13 @@ flowchart LR
     RenderCore --> RenderGraphViewer
     ImGuiSlate --> RenderGraphViewer
     RenderGraphViewer --> Editor
+    ImGuiSlate --> AgentViewer
+    SceneEditor --> AgentViewer
+    AgentViewer --> Editor
     SlateRHIRenderer --> Editor
 ```
 
-箭头从被依赖模块指向使用者。功能模块的公共接口导出到各自 PublicHeader，按目标名导出跨 DLL 接口。它们不依赖 Editor，也不相互依赖。Engine/ImGUISlate 不反向依赖任何编辑功能模块。NodeEditor 仅依赖 Engine/ImGuiSlate，通过同步查询/变更回调连接场景。MeshViewer 和 TextureViewer 通过宿主回调获取候选资源，使用 Engine 已有的 RenderCore 依赖录制独立预览，不直接依赖 Renderer。GIViewer 通过宿主回调借用当前场景和视图，独立创建预览 RenderGraph，并依赖 Renderer 执行 Lumen 阶段；其 Surface Cache/Screen Probe 输出不写入主场景渲染目标。
+箭头从被依赖模块指向使用者。功能模块的公共接口导出到各自 PublicHeader，按目标名导出跨 DLL 接口。它们不依赖 Editor。Engine/ImGUISlate 不反向依赖任何编辑功能模块。NodeEditor 仅依赖 Engine/ImGuiSlate，通过同步查询/变更回调连接场景。MeshViewer 和 TextureViewer 通过宿主回调获取候选资源，使用 Engine 已有的 RenderCore 依赖录制独立预览，不直接依赖 Renderer。GIViewer 通过宿主回调借用当前场景和视图，独立创建预览 RenderGraph，并依赖 Renderer 执行 Lumen 阶段；其 Surface Cache/Screen Probe 输出不写入主场景渲染目标。
 
 AssetEditor 不再保存 EditorScene 引用：打开网格时调用 SetOnMeshOpened 设置的回调；赋材质时调用 SetOnMaterialAssigned 设置的回调，由宿主决定目标和是否成功。无网格处理回调时明确报错，无赋材质处理回调时禁用该操作。
 
@@ -70,6 +73,8 @@ MaterialEditor 不再引用场景模块或资产面板类型。公共 MaterialEd
 各功能模块均通过既有 ModuleManager 注册并提供启动/关闭状态。功能模块不全局持有窗口、场景或面板，EditorApplication 显式拥有其实例；先销毁窗口、面板和场景，再关闭功能模块。模块实例存在，不代表应该为它创建新的全局业务单例。
 
 EditorApplication 为 RenderGraphViewer 标记每个编辑器绘制帧的捕获边界。采集由 RenderCore 完成，窗口只持有已发布的只读数据，独立预览沿用各自的构图和绘制入口。 [操作说明](../../specification/rendergraphviewer_spec.md)
+
+EditorApplication 把当前 EditorScene 借给 AgentViewer。AgentViewer 私有的 EngineTools 使用 SceneEditor 公共创建入口，场景节点和组件仍由 EditorScene 持有。宿主在工程切换时取消待执行工具，并在每帧场景及界面绘制前消费新结果。 [通信与执行时序](../../key_implemetion/performance/22-agent-viewer.md)
 
 ### 光源节点与场景提示绘制
 

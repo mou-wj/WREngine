@@ -211,20 +211,22 @@
 | --- | ---: | --- | --- |
 | [src/CMakeLists.txt](../../src/CMakeLists.txt) | 9 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
-## src/Editor（64 个文件）
+## src/Editor（66 个文件）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
 | [src/Editor/AgentViewer/CMakeLists.txt](../../src/Editor/AgentViewer/CMakeLists.txt) | 9 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
-| [src/Editor/AgentViewer/Private/Agent.cpp](../../src/Editor/AgentViewer/Private/Agent.cpp) | 502 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
-| [src/Editor/AgentViewer/Private/Agent.h](../../src/Editor/AgentViewer/Private/Agent.h) | 119 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
+| [src/Editor/AgentViewer/Private/Agent.cpp](../../src/Editor/AgentViewer/Private/Agent.cpp) | 511 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
+| [src/Editor/AgentViewer/Private/Agent.h](../../src/Editor/AgentViewer/Private/Agent.h) | 121 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
 | [src/Editor/AgentViewer/Private/AgentToolRegistry.cpp](../../src/Editor/AgentViewer/Private/AgentToolRegistry.cpp) | 139 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
 | [src/Editor/AgentViewer/Private/AgentToolRegistry.h](../../src/Editor/AgentViewer/Private/AgentToolRegistry.h) | 31 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
-| [src/Editor/AgentViewer/Private/AgentViewer.cpp](../../src/Editor/AgentViewer/Private/AgentViewer.cpp) | 276 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
+| [src/Editor/AgentViewer/Private/AgentViewer.cpp](../../src/Editor/AgentViewer/Private/AgentViewer.cpp) | 260 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
 | [src/Editor/AgentViewer/Private/AgentViewerModule.cpp](../../src/Editor/AgentViewer/Private/AgentViewerModule.cpp) | 17 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
+| [src/Editor/AgentViewer/Private/EngineTools.cpp](../../src/Editor/AgentViewer/Private/EngineTools.cpp) | 338 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
+| [src/Editor/AgentViewer/Private/EngineTools.h](../../src/Editor/AgentViewer/Private/EngineTools.h) | 12 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
 | [src/Editor/AgentViewer/Private/OllamaClient.cpp](../../src/Editor/AgentViewer/Private/OllamaClient.cpp) | 262 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
 | [src/Editor/AgentViewer/Private/OllamaClient.h](../../src/Editor/AgentViewer/Private/OllamaClient.h) | 23 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
-| [src/Editor/AgentViewer/PublicHeader/AgentViewer.h](../../src/Editor/AgentViewer/PublicHeader/AgentViewer.h) | 22 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
+| [src/Editor/AgentViewer/PublicHeader/AgentViewer.h](../../src/Editor/AgentViewer/PublicHeader/AgentViewer.h) | 26 | 编辑器模块、模型通信与工具调用 | [AgentViewer](performance/22-agent-viewer.md) |
 | [src/Editor/AssetEditor/CMakeLists.txt](../../src/Editor/AssetEditor/CMakeLists.txt) | 10 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [src/Editor/AssetEditor/Private/AssetEditorModule.cpp](../../src/Editor/AssetEditor/Private/AssetEditorModule.cpp) | 15 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Editor/AssetEditor/Private/EditorAssetPanel.cpp](../../src/Editor/AssetEditor/Private/EditorAssetPanel.cpp) | 475 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md) / [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) / [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) / [10-project-snapshots](performance/10-project-snapshots.md) |
