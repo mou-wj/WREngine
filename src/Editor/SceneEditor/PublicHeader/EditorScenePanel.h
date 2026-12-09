@@ -33,6 +33,7 @@ namespace Editor
         void SetOnOpenGIViewer(std::function<void()> callback);
         void SetOnOpenVolumeViewer(std::function<void()> callback);
         void SetOnOpenRenderGraphViewer(std::function<void()> callback);
+        void SetOnOpenAgentViewer(std::function<void()> callback);
         void Draw() override;
         void DrawViewportRenderingSettings(bool& open);
     private:
@@ -43,6 +44,7 @@ namespace Editor
         std::function<void()> m_OnOpenGIViewer;
         std::function<void()> m_OnOpenVolumeViewer;
         std::function<void()> m_OnOpenRenderGraphViewer;
+        std::function<void()> m_OnOpenAgentViewer;
     };
 
     class SCENEEDITOR_API EditorScenePanel final : public ImGUISlate::ImPanelWidget

@@ -10,6 +10,7 @@
 #include "EditorGIViewer.h"
 #include "EditorVolumeViewer.h"
 #include "RenderGraphViewer.h"
+#include "AgentViewer.h"
 #include "Widgets/ImFileDialogWidget.h"
 #include "AssetManager.h"
 #include "StaticMeshAsset.h"
@@ -35,6 +36,59 @@
 
 namespace Editor
 {
+    class EditorRightPanel final : public ImGUISlate::ImPanelWidget
+    {
+    public:
+        EditorRightPanel(EditorNodePanel& node, AgentViewer& agent) : ImPanelWidget("Inspector"), m_Node(node), m_Agent(agent) {}
+
+        void OpenAgent()
+        {
+            m_bAgentOpen = true;
+            m_bSelectAgent = true;
+        }
+
+        bool UpdateVisibility(bool bHasNode)
+        {
+            m_bHasNode = bHasNode;
+            const auto visibility = bHasNode || m_bAgentOpen ? SlateCore::EVisibility::Visible : SlateCore::EVisibility::Collapsed;
+            if (GetVisibility() == visibility)
+            {
+                return false;
+            }
+            SetVisibility(visibility);
+            return true;
+        }
+
+    protected:
+        void DrawContent() override
+        {
+            if (!ImGui::BeginTabBar("Editor Inspector"))
+            {
+                return;
+            }
+            if (m_bHasNode && ImGui::BeginTabItem("Node Properties"))
+            {
+                m_Node.DrawContent();
+                ImGui::EndTabItem();
+            }
+            if (m_bAgentOpen && ImGui::BeginTabItem("AgentViewer", &m_bAgentOpen,
+                m_bSelectAgent ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None))
+            {
+                m_bSelectAgent = false;
+                m_Agent.Draw();
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
+        }
+
+    private:
+        EditorNodePanel& m_Node;
+        AgentViewer& m_Agent;
+        bool m_bHasNode = false;
+        bool m_bAgentOpen = false;
+        bool m_bSelectAgent = false;
+    };
+
     namespace
     {
         // The editor owns the region arrangement; generic splitters only report
@@ -44,22 +98,22 @@ namespace Editor
         public:
             EditorLayout(EditorViewToolbar& toolbar, ImGUISlate::ImSplitterWidget& left,
                 ImGUISlate::ImSplitterWidget& right, ImGUISlate::ImSplitterWidget& bottom,
-                ImGUISlate::ImWidget& menu, EditorMaterialPanel& material, EditorNodePanel& node)
-                : m_Toolbar(toolbar), m_LeftSplitter(left), m_RightSplitter(right), m_BottomSplitter(bottom), m_Menu(menu), m_MaterialPopup(material), m_NodePanel(node) {}
+                ImGUISlate::ImWidget& menu, EditorMaterialPanel& material, EditorRightPanel& inspector)
+                : m_Toolbar(toolbar), m_LeftSplitter(left), m_RightSplitter(right), m_BottomSplitter(bottom), m_Menu(menu), m_MaterialPopup(material), m_Inspector(inspector) {}
             void Layout(float width, float height) override
             {
                 const float menuHeight = std::min(24.0f,std::max(0.0f,height));
                 const float ribbonHeight = std::min(112.0f, std::max(0.0f, height-menuHeight));
                 const float headerHeight = menuHeight+ribbonHeight;
                 const float gap = std::min(6.0f, std::max(0.0f, width) / 2);
-                const bool hasNodePanel = m_NodePanel.GetVisibility() == SlateCore::EVisibility::Visible;
-                const float rightGap = hasNodePanel ? gap : 0.0f;
+                const bool hasInspector = m_Inspector.GetVisibility() == SlateCore::EVisibility::Visible;
+                const float rightGap = hasInspector ? gap : 0.0f;
                 m_AvailableWidth = std::max(0.0f, width - gap - rightGap);
-                const float widthScale = std::min(1.0f, m_AvailableWidth / (hasNodePanel ? 660.0f : 400.0f));
-                m_MinLeft = 160 * widthScale; m_MinCenter = 240 * widthScale; m_MinRight = hasNodePanel ? 260 * widthScale : 0.0f;
+                const float widthScale = std::min(1.0f, m_AvailableWidth / (hasInspector ? 660.0f : 400.0f));
+                m_MinLeft = 160 * widthScale; m_MinCenter = 240 * widthScale; m_MinRight = hasInspector ? 260 * widthScale : 0.0f;
                 m_LeftWidth = std::clamp(m_LeftRatio * m_AvailableWidth, m_MinLeft,
                     std::max(m_MinLeft, m_AvailableWidth - m_MinCenter - m_MinRight));
-                m_RightWidth = hasNodePanel ? std::clamp(m_RightRatio * m_AvailableWidth, m_MinRight,
+                m_RightWidth = hasInspector ? std::clamp(m_RightRatio * m_AvailableWidth, m_MinRight,
                     std::max(m_MinRight, m_AvailableWidth - m_LeftWidth - m_MinCenter)) : 0.0f;
                 const float centerWidth = std::max(0.0f, m_AvailableWidth - m_LeftWidth - m_RightWidth);
                 const float contentHeight = std::max(0.0f, height - headerHeight);
@@ -88,7 +142,7 @@ namespace Editor
                 m_Menu.SetGeometry(0,0,width,menuHeight);
                 m_Toolbar.SetGeometry(0, menuHeight, width, ribbonHeight);
                 m_LeftSplitter.SetGeometry(m_LeftWidth, headerHeight, gap, topHeight);
-                m_RightSplitter.SetVisibility(hasNodePanel ? SlateCore::EVisibility::Visible : SlateCore::EVisibility::Collapsed);
+                m_RightSplitter.SetVisibility(hasInspector ? SlateCore::EVisibility::Visible : SlateCore::EVisibility::Collapsed);
                 m_RightSplitter.SetGeometry(rightX - rightGap, headerHeight, rightGap, topHeight);
                 m_BottomSplitter.SetGeometry(0, headerHeight + topHeight, width, horizontalGap);
             }
@@ -123,7 +177,7 @@ namespace Editor
             ImGUISlate::ImSplitterWidget& m_BottomSplitter;
             ImGUISlate::ImWidget& m_Menu;
             EditorMaterialPanel& m_MaterialPopup;
-            EditorNodePanel& m_NodePanel;
+            EditorRightPanel& m_Inspector;
             float m_LeftRatio = 1.0f / 7, m_RightRatio = 2.0f / 7, m_BottomRatio = 0.35f;
             float m_AvailableWidth = 0, m_AvailableHeight = 0;
             float m_LeftWidth = 0, m_RightWidth = 0, m_BottomHeight = 0;
@@ -258,8 +312,12 @@ namespace Editor
         m_LeftSplitter = std::make_unique<ImGUISlate::ImSplitterWidget>("EditorSplitLeft", true);
         m_RightSplitter = std::make_unique<ImGUISlate::ImSplitterWidget>("EditorSplitRight", true);
         m_BottomSplitter = std::make_unique<ImGUISlate::ImSplitterWidget>("EditorSplitBottom", false);
-        // The node column only takes space while a component is selected.
-        auto layoutOwner = std::make_unique<EditorLayout>(*m_ViewToolbar, *m_LeftSplitter, *m_RightSplitter, *m_BottomSplitter,*m_MenuWidget,*m_MaterialPanel,*m_NodePanel);
+        m_AgentViewer = std::make_unique<AgentViewer>();
+        m_RightPanel = std::make_unique<EditorRightPanel>(*m_NodePanel, *m_AgentViewer);
+        m_RightPanel->UpdateVisibility(false);
+        m_ViewToolbar->SetOnOpenAgentViewer([this] { m_RightPanel->OpenAgent(); });
+        auto layoutOwner = std::make_unique<EditorLayout>(*m_ViewToolbar, *m_LeftSplitter, *m_RightSplitter, *m_BottomSplitter,
+            *m_MenuWidget, *m_MaterialPanel, *m_RightPanel);
         auto* editorLayout = layoutOwner.get();
         m_LeftSplitter->SetOnDragged([this, editorLayout](float delta) { if (editorLayout->ResizeLeft(delta)) m_Window->UpdateLayout(); });
         m_RightSplitter->SetOnDragged([this, editorLayout](float delta) { if (editorLayout->ResizeRight(delta)) m_Window->UpdateLayout(); });
@@ -286,7 +344,7 @@ namespace Editor
         layout.RowSpan = 3;
         layout.Column = 5;
         layout.ColumnSpan = 2;
-        m_Window->AddWidget(m_NodePanel.get(),layout);
+        m_Window->AddWidget(m_RightPanel.get(),layout);
         m_Window->AddWidget(m_MaterialPanel.get(),{});
         m_Window->AddWidget(m_MeshViewer.get(),{});
         m_Window->AddWidget(m_VirtualGeometryViewer.get(), {});
@@ -310,6 +368,8 @@ namespace Editor
         m_GIViewer.reset();
         m_VolumeViewer.reset();
         m_RenderGraphViewer.reset();
+        m_RightPanel.reset();
+        m_AgentViewer.reset();
         m_ProjectDialog.reset(); m_MenuWidget.reset(); m_NodePanel.reset();
         m_LeftSplitter.reset();
         m_RightSplitter.reset();
@@ -391,10 +451,8 @@ namespace Editor
             m_ProjectError = error.what();
             LOG_ERROR("[Editor] %s", m_ProjectError.c_str());
         }
-        const auto nodeVisibility = m_Scene->GetSelected() ? SlateCore::EVisibility::Visible : SlateCore::EVisibility::Collapsed;
-        if (m_NodePanel->GetVisibility() != nodeVisibility)
+        if (m_RightPanel->UpdateVisibility(m_Scene->GetSelected() != nullptr))
         {
-            m_NodePanel->SetVisibility(nodeVisibility);
             // Resize before this frame records viewport texture references.
             m_Window->UpdateLayout();
         }
@@ -402,6 +460,7 @@ namespace Editor
         m_MeshViewer->Tick();
         m_VirtualGeometryViewer->Tick();
         m_TextureViewer->Tick();
+        m_AgentViewer->Tick();
         m_Window->Draw();
         m_RenderGraphViewer->EndFrame();
         const auto& io = ImGui::GetIO();

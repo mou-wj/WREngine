@@ -23,6 +23,8 @@ namespace Editor
     class EditorGIViewer;
     class EditorVolumeViewer;
     class RenderGraphViewer;
+    class AgentViewer;
+    class EditorRightPanel;
     struct TextureViewerSource;
 
     class EDITOR_API EditorApplication final : public SlateCore::ApplicationBase
@@ -58,6 +60,8 @@ namespace Editor
         std::unique_ptr<EditorAssetPanel> m_AssetPanel;
         std::unique_ptr<EditorMaterialPanel> m_MaterialPanel;
         std::unique_ptr<EditorNodePanel> m_NodePanel;
+        std::unique_ptr<AgentViewer> m_AgentViewer;
+        std::unique_ptr<EditorRightPanel> m_RightPanel;
         std::unique_ptr<EditorMeshViewer> m_MeshViewer;
         std::unique_ptr<EditorVirtualGeometryViewer> m_VirtualGeometryViewer;
         std::unique_ptr<EditorTextureViewer> m_TextureViewer;

@@ -17,7 +17,6 @@ namespace Editor
         void SetSelectedTextureProvider(std::function<std::shared_ptr<Engine::TextureAsset>()> getTexture);
         void Draw() override;
         bool HitTest(float x, float y) const override;
-    protected:
         void DrawContent() override;
     private:
         std::function<Engine::SceneComponent*()> m_GetSelected;

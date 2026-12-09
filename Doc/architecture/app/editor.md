@@ -19,6 +19,7 @@
 | [VirtualGeometryViewer](../../../src/Editor/VirtualGeometryViewer/PublicHeader/EditorVirtualGeometryViewer.h) | 独立虚拟几何预览和生成层检查，调用 Renderer 的 Visibility、Resolve 和延迟光照 Pass |
 | [TextureViewer / EditorTextureViewer](../../../src/Editor/TextureViewer/PublicHeader/EditorTextureViewer.h) | 多来源纹理列表、二维画布、Mip/立方体面/数组层检查，来源由宿主回调提供 |
 | [GIViewer / EditorGIViewer](../../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) | 独立 Lumen 阶段预览和可视化；通过 Renderer 的 GIViewerRenderer 构图，不接入主场景绘制 |
+| [AgentViewer](../../../src/Editor/AgentViewer/PublicHeader/AgentViewer.h) | 右侧 Inspector 的本地模型对话标签，由 Editor 持有并逐帧消费网络事件。 [使用说明](../../specification/agentviewer_spec.md) |
 | [VolumeViewer / EditorVolumeViewer](../../../src/Editor/VolumeViewer/PublicHeader/EditorVolumeViewer.h) | 独立的参与介质测试窗口，拥有预览场景、相机和颜色目标 |
 | [RenderGraphViewer](../../../src/Editor/RenderGraphViewer/PublicHeader/RenderGraphViewer.h) | View 页的独立调试窗口，按编辑器帧读取 RenderCore 导出的渲染图快照 |
 

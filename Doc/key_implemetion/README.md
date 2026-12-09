@@ -53,6 +53,7 @@
 | [Virtual Geometry 流送](performance/11-virtual-geometry-streaming.md) | 如何管理有限 Page Cache、异步读取/上传、缺页合法 Cut、去重、预算、淘汰和完成点？ |
 | [Surface Cache 材质与光照资源](performance/12-surface-cache-material.md) | 材质/直接光照 Atlas 如何分离、持久更新、失效并维护 RDG 与来源资源的完成点？ |
 | [Screen Probe 与 Radiosity 工程实现](performance/13-screen-probe-gather.md) | 预览图如何持有缓存、管理图集和屏幕历史的 Ping-Pong 及 Pass 依赖？ |
+| [AgentViewer 通信与线程归属](performance/22-agent-viewer.md) | Ollama 流式响应如何进入 Editor 会话，取消和模块退出时怎样回收请求？ |
 
 ## 原理与算法：algorithm
 

@@ -74,6 +74,10 @@ namespace Editor
     {
         m_OnOpenRenderGraphViewer = std::move(callback);
     }
+    void EditorViewToolbar::SetOnOpenAgentViewer(std::function<void()> callback)
+    {
+        m_OnOpenAgentViewer = std::move(callback);
+    }
     void EditorViewToolbar::Draw()
     {
         const auto& geometry = GetGeometry();
@@ -121,6 +125,13 @@ namespace Editor
                     ImGui::EndGroup();
                     ImGui::SameLine(0,24);
                     ImGui::BeginGroup();
+                    ImGui::BeginDisabled(!m_OnOpenAgentViewer);
+                    if (ImGui::Button("Agent\nViewer", {80, 44}))
+                    {
+                        m_OnOpenAgentViewer();
+                    }
+                    ImGui::EndDisabled();
+                    ImGui::SameLine();
                     ImGui::BeginDisabled(!m_OnOpenMeshViewer);
                     if (ImGui::Button("Mesh\nviewer",{80,44})) m_OnOpenMeshViewer();
                     ImGui::EndDisabled();
