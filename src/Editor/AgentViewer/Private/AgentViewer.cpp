@@ -4,10 +4,50 @@
 #include <Windows.h>
 #include <algorithm>
 #include <array>
+#include <ctime>
 #include <filesystem>
 
 namespace Editor
 {
+    namespace
+    {
+        void RegisterTestTools(AgentToolRegistry& tools)
+        {
+            using Registry = AgentToolRegistry;
+            using Json = Registry::Json;
+            const Json number{{"type", "number"}, {"minimum", -1e12}, {"maximum", 1e12}};
+            tools.Register("Add", "Add two numbers and return their exact computed sum.",
+                {{"type", "object"}, {"properties", {{"A", number}, {"B", number}}}, {"required", {"A", "B"}}},
+                [](const Json& args) { return Registry::Success("Sum computed.", {{"Sum", args["A"].get<double>() + args["B"].get<double>()}}); });
+            tools.Register("GetCurrentTime", "Get the current time in UTC.",
+                {{"type", "object"}, {"properties", Json::object()}},
+                [](const Json&)
+                {
+                    const auto now = std::time(nullptr);
+                    std::tm utc{};
+                    char buffer[32]{};
+                    if (gmtime_s(&utc, &now) != 0 || !std::strftime(buffer, sizeof(buffer), "%Y-%m-%dT%H:%M:%SZ", &utc))
+                    {
+                        return Registry::Failure("TimeUnavailable", "Could not obtain system UTC time.");
+                    }
+                    return Registry::Success("Current UTC time.", {{"Time", buffer}});
+                });
+        }
+
+        const char* GetToolStateLabel(EAgentToolState state)
+        {
+            switch (state)
+            {
+            case EAgentToolState::Pending: return "Pending";
+            case EAgentToolState::Executing: return "Executing";
+            case EAgentToolState::Success: return "Success";
+            case EAgentToolState::Failed: return "Failed";
+            case EAgentToolState::Cancelled: return "Cancelled";
+            }
+            return "";
+        }
+    }
+
     class AgentViewerState
     {
     public:
@@ -22,6 +62,7 @@ namespace Editor
 
     AgentViewer::AgentViewer() : m_Agent(std::make_unique<Agent>()), m_State(std::make_unique<AgentViewerState>())
     {
+        RegisterTestTools(m_Agent->GetToolRegistry());
         // Use a system CJK font only inside the Agent tab.
         std::array<wchar_t, MAX_PATH> windows{};
         const auto count = GetWindowsDirectoryW(windows.data(), static_cast<UINT>(windows.size()));
@@ -132,6 +173,13 @@ namespace Editor
                 ImGui::Checkbox("Thinking", &agent.Settings.bThinking);
             }
         }
+        ImGui::BeginDisabled(!agent.SupportsTools() || agent.IsBusy());
+        ImGui::Checkbox("Enable tools", &agent.bEnableTools);
+        ImGui::EndDisabled();
+        if (agent.IsConnected() && !agent.GetModel().empty() && !agent.SupportsTools())
+        {
+            ImGui::TextDisabled("Model has no native tool support.");
+        }
         if (!agent.GetError().empty())
         {
             ImGui::PushStyleColor(ImGuiCol_Text, {1, 0.48f, 0.42f, 1});
@@ -158,6 +206,22 @@ namespace Editor
                 if (!message.Content.empty() && ImGui::SmallButton("Copy"))
                 {
                     ImGui::SetClipboardText(message.Content.c_str());
+                }
+                for (size_t j = 0; j < message.ToolCalls.size(); ++j)
+                {
+                    const auto& call = message.ToolCalls[j];
+                    const auto label = call.Name + " | " + GetToolStateLabel(call.State);
+                    ImGui::PushID(static_cast<int>(j));
+                    if (ImGui::TreeNode("##tool", "%s", label.c_str()))
+                    {
+                        ImGui::TextWrapped("Arguments: %s", call.Arguments.dump().c_str());
+                        if (!call.Result.is_null())
+                        {
+                            ImGui::TextWrapped("Result: %s", call.Result.dump().c_str());
+                        }
+                        ImGui::TreePop();
+                    }
+                    ImGui::PopID();
                 }
                 ImGui::PopID();
             }

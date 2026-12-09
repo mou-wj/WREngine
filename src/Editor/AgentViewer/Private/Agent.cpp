@@ -10,6 +10,8 @@ namespace Editor
     namespace
     {
         using Json = OllamaClient::Json;
+        constexpr size_t MaxToolRounds = 6;
+        constexpr size_t MaxToolCalls = 16;
 
         std::string GetText(const Json& value, const char* key)
         {
@@ -65,6 +67,7 @@ namespace Editor
         m_bConnected = false;
         m_bLoaded = false;
         m_bThinkingSupported = false;
+        m_bToolsSupported = false;
         m_Models.clear();
         m_Model.clear();
         m_Error.clear();
@@ -105,6 +108,7 @@ namespace Editor
             m_Model = std::move(model);
             m_bLoaded = false;
             m_bThinkingSupported = false;
+            m_bToolsSupported = false;
             RefreshStatus();
         }
     }
@@ -189,42 +193,190 @@ namespace Editor
         {
             return false;
         }
-        auto messages = Json::array();
-        if (!Settings.SystemPrompt.empty())
-        {
-            messages.push_back({{"role", "system"}, {"content", Settings.SystemPrompt}});
-        }
-        for (const auto& message : m_Messages)
-        {
-            if (message.bComplete)
-            {
-                messages.push_back({{"role", message.bUser ? "user" : "assistant"}, {"content", message.Content}});
-            }
-        }
-        messages.push_back({{"role", "user"}, {"content", text}});
-        Json body{{"model", m_Model}, {"messages", std::move(messages)}, {"stream", true}, {"keep_alive", Settings.KeepAlive},
+        m_Turn = Json::array({{{"role", "user"}, {"content", text}}});
+        m_ToolCount = m_ToolRounds = 0;
+        m_bHasToolResult = false;
+        m_TurnSystemPrompt = Settings.SystemPrompt;
+        m_ChatOptions = Json{{"model", m_Model}, {"stream", true}, {"keep_alive", Settings.KeepAlive},
             {"options", {{"temperature", Settings.Temperature}, {"num_ctx", Settings.ContextLength}, {"num_predict", Settings.MaxTokens}}}};
         if (m_bThinkingSupported)
         {
-            body["think"] = Settings.bThinking;
+            m_ChatOptions["think"] = Settings.bThinking;
         }
-        m_Messages.push_back({std::move(text), {}, true, false});
+        if (bEnableTools && SupportsTools())
+        {
+            m_ChatOptions["tools"] = m_ToolRegistry.GetDefinitions();
+        }
+        m_Messages.push_back({std::move(text), {}, true, {}});
+        RequestChat();
+        return true;
+    }
+
+    void Agent::RequestChat()
+    {
+        auto messages = Json::array();
+        if (!m_TurnSystemPrompt.empty())
+        {
+            messages.push_back({{"role", "system"}, {"content", m_TurnSystemPrompt}});
+        }
+        for (const auto& message : m_History)
+        {
+            messages.push_back(message);
+        }
+        for (const auto& message : m_Turn)
+        {
+            messages.push_back(message);
+        }
+        auto body = m_ChatOptions;
+        body["messages"] = std::move(messages);
+        m_RoundCalls.clear();
         m_Messages.emplace_back();
         Launch(EAction::Chat, "Generating...", [this, body = std::move(body)](const OllamaClient& client, std::stop_token stop)
         {
             bool bDone = false;
+            bool bTruncated = false;
+            bool bHasCalls = false;
             auto error = client.Request("/api/chat", &body, true, stop, [&](const Json& response)
             {
                 if (const auto it = response.find("message"); it != response.end() && it->is_object())
                 {
                     Post({EEvent::ChatDelta, *it, {}});
+                    bHasCalls |= it->contains("tool_calls") && !(*it)["tool_calls"].empty();
                 }
                 bDone = response.contains("done") && response["done"] == true;
+                bTruncated = bDone && GetText(response, "done_reason") == "length";
                 return !bDone;
             });
-            return error.empty() && !bDone ? std::string("Response ended before Ollama sent its completion message.") : error;
+            if (error.empty() && (!bDone || (bTruncated && bHasCalls)))
+            {
+                return std::string("Ollama did not finish this response. No pending tools were executed.");
+            }
+            return error;
         });
-        return true;
+    }
+
+    void Agent::ReadToolCalls(const Json& message)
+    {
+        const auto calls = message.find("tool_calls");
+        if (!m_ChatOptions.contains("tools") || calls == message.end() || !calls->is_array())
+        {
+            return;
+        }
+        const size_t previousCount = m_RoundCalls.size();
+        for (const auto& call : *calls)
+        {
+            const auto function = call.find("function");
+            if (function == call.end() || !function->is_object() || m_RoundCalls.size() > MaxToolCalls)
+            {
+                continue;
+            }
+            const auto id = GetText(call, "id");
+            const auto index = function->find("index");
+            const bool bIndexed = index != function->end() && index->is_number_integer();
+            const auto end = !id.empty() || bIndexed ? m_RoundCalls.end() : m_RoundCalls.begin() + previousCount;
+            const auto duplicate = std::find_if(m_RoundCalls.begin(), end, [&](const Json& existing)
+            {
+                if (!id.empty())
+                {
+                    return GetText(existing, "id") == id;
+                }
+                if (bIndexed)
+                {
+                    const auto previousIndex = existing["function"].find("index");
+                    return previousIndex != existing["function"].end() && *previousIndex == *index;
+                }
+                // Older Ollama omits index zero. Equal calls in one response list still have separate ordinals.
+                return existing == call;
+            });
+            if (duplicate == end)
+            {
+                m_RoundCalls.push_back(call);
+            }
+        }
+    }
+
+    void Agent::CompleteChatRound()
+    {
+        auto& message = m_Messages.back();
+        Json reply{{"role", "assistant"}, {"content", message.Content}};
+        if (!message.Thinking.empty())
+        {
+            reply["thinking"] = message.Thinking;
+        }
+        if (m_RoundCalls.empty())
+        {
+            m_Turn.push_back(std::move(reply));
+            m_bRefreshStatus = true;
+            FinishChat(true);
+            return;
+        }
+        if (++m_ToolRounds > MaxToolRounds || m_RoundCalls.size() > MaxToolCalls - m_ToolCount)
+        {
+            m_Error = "This request exceeded the tool round or call limit.";
+            FinishChat(m_bHasToolResult);
+            return;
+        }
+
+        reply["tool_calls"] = m_RoundCalls;
+        m_Turn.push_back(std::move(reply));
+        for (const auto& call : m_RoundCalls)
+        {
+            const auto& function = call["function"];
+            const auto arguments = function.find("arguments");
+            message.ToolCalls.push_back({GetText(function, "name"), arguments == function.end() ? Json{} : *arguments, {}});
+        }
+        m_ToolCount += message.ToolCalls.size();
+        m_NextTool = 0;
+        m_Status = "Running tools...";
+        m_Action = EAction::Tools;
+    }
+
+    void Agent::TickTools()
+    {
+        auto& calls = m_Messages.back().ToolCalls;
+        if (m_bCancelled || !bEnableTools)
+        {
+            for (; m_NextTool < calls.size(); ++m_NextTool)
+            {
+                auto& call = calls[m_NextTool];
+                call.State = EAgentToolState::Cancelled;
+                call.Result = AgentToolRegistry::Failure("Cancelled", "The tool was not executed.");
+                m_Turn.push_back({{"role", "tool"}, {"tool_name", call.Name}, {"content", call.Result.dump()}});
+            }
+            FinishChat(m_bHasToolResult);
+            return;
+        }
+        if (m_NextTool == calls.size())
+        {
+            RequestChat();
+            return;
+        }
+        auto& call = calls[m_NextTool];
+        if (call.State == EAgentToolState::Pending)
+        {
+            call.State = EAgentToolState::Executing;
+            return;
+        }
+        call.Result = m_ToolRegistry.Invoke(call.Name, call.Arguments);
+        call.State = call.Result.value("Success", false) ? EAgentToolState::Success : EAgentToolState::Failed;
+        m_Turn.push_back({{"role", "tool"}, {"tool_name", call.Name}, {"content", call.Result.dump(-1, ' ', false, Json::error_handler_t::replace)}});
+        m_bHasToolResult = true;
+        ++m_NextTool;
+    }
+
+    void Agent::FinishChat(bool bCommit)
+    {
+        if (bCommit)
+        {
+            for (auto& message : m_Turn)
+            {
+                m_History.push_back(std::move(message));
+            }
+        }
+        m_Turn.clear();
+        m_ChatOptions.clear();
+        m_Action = EAction::None;
+        m_Status = !m_bConnected ? "Disconnected" : m_bCancelled ? "Stopped" : "Ready";
     }
 
     void Agent::Stop()
@@ -239,8 +391,15 @@ namespace Editor
 
     void Agent::Clear()
     {
+        if (m_Action == EAction::Tools)
+        {
+            m_bCancelled = true;
+            FinishChat(false);
+        }
         Stop();
         m_Messages.clear();
+        m_History.clear();
+        m_bHasToolResult = false;
         m_Error.clear();
     }
 
@@ -248,21 +407,26 @@ namespace Editor
     {
         if (event.Type == EEvent::Complete)
         {
+            if (m_Action == EAction::Chat)
+            {
+                if (!m_bCancelled)
+                {
+                    m_Error = event.Text;
+                    if (m_Error.empty())
+                    {
+                        CompleteChatRound();
+                        return;
+                    }
+                }
+                FinishChat(m_bHasToolResult);
+                return;
+            }
             if (!m_bCancelled)
             {
                 m_Error = event.Text;
                 if (m_Action == EAction::Connect)
                 {
                     m_bConnected = m_Error.empty();
-                }
-                if (m_Action == EAction::Chat)
-                {
-                    if (m_Error.empty() && m_Messages.size() >= 2)
-                    {
-                        m_Messages[m_Messages.size() - 2].bComplete = true;
-                        m_Messages.back().bComplete = true;
-                    }
-                    m_bRefreshStatus = m_Error.empty();
                 }
             }
             m_Status = !m_bConnected ? "Disconnected" : m_bCancelled ? "Stopped" : "Ready";
@@ -288,7 +452,7 @@ namespace Editor
             if (std::ranges::find(m_Models, m_Model) == m_Models.end())
             {
                 m_Model = m_Models.empty() ? std::string{} : m_Models.front();
-                m_bLoaded = m_bThinkingSupported = false;
+                m_bLoaded = m_bThinkingSupported = m_bToolsSupported = false;
             }
             m_bRefreshStatus = !m_Model.empty();
             break;
@@ -296,6 +460,7 @@ namespace Editor
             if (const auto it = event.Data.find("capabilities"); it != event.Data.end() && it->is_array())
             {
                 m_bThinkingSupported = std::ranges::find(*it, "thinking") != it->end();
+                m_bToolsSupported = std::ranges::find(*it, "tools") != it->end();
             }
             break;
         case EEvent::Running:
@@ -306,6 +471,7 @@ namespace Editor
             {
                 m_Messages.back().Content += GetText(event.Data, "content");
                 m_Messages.back().Thinking += GetText(event.Data, "thinking");
+                ReadToolCalls(event.Data);
             }
             break;
         default:
@@ -315,6 +481,10 @@ namespace Editor
 
     void Agent::Tick()
     {
+        if (m_Action == EAction::Tools)
+        {
+            TickTools();
+        }
         std::deque<Event> events;
         {
             std::lock_guard lock(m_Mutex);
