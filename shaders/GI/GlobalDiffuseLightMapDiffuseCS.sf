@@ -1,12 +1,5 @@
 #include "/core/ShadingCommon.sf"
-#include "/core/SceneParametersHelper.sf"
 #include "/Generated/ShaderParameters/SceneVoxelDiffusePropagationParameters.sf"
-
-struct SceneVoxelLeafIrradiance
-{
-    float3 Irradiance;
-    float Weight;
-};
 
 static float3 EvaluateHemisphereWeight(float3 N, float3 L)
 {
@@ -22,8 +15,8 @@ void MainCS(uint3 DispatchThreadID : SV_DispatchThreadID)
         return;
     }
 
-    SceneVoxelCell centerVoxel = Voxels[voxelIndex];
-    float3 centerPos = (centerVoxel.Bounds.Min + centerVoxel.Bounds.Max) * 0.5;
+    SceneVoxelCellShaderData centerVoxel = Voxels[voxelIndex];
+    float3 centerPos = (centerVoxel.Min + centerVoxel.Max) * 0.5;
     float3 centerNormal = normalize(centerVoxel.Normal);
 
     float3 accumulated = float3(0.0, 0.0, 0.0);
@@ -33,7 +26,7 @@ void MainCS(uint3 DispatchThreadID : SV_DispatchThreadID)
     for (uint i = 0; i < sampleCount; ++i)
     {
         float u = float(i) / float(sampleCount);
-        float v = fract(float(i) * 0.61803398875);
+        float v = frac(float(i) * 0.61803398875);
         float3 dir = normalize(float3(
             cos(2.0 * PI * v) * sqrt(1.0 - u * u),
             u,
@@ -56,8 +49,8 @@ void MainCS(uint3 DispatchThreadID : SV_DispatchThreadID)
                 continue;
             }
 
-            SceneVoxelCell neighbor = Voxels[j];
-            float3 neighborPos = (neighbor.Bounds.Min + neighbor.Bounds.Max) * 0.5;
+            SceneVoxelCellShaderData neighbor = Voxels[j];
+            float3 neighborPos = (neighbor.Min + neighbor.Max) * 0.5;
             float dist = length(neighborPos - targetPos);
             if (dist > VoxelSize * 3.0)
             {

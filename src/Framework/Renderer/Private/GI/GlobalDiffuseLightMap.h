@@ -95,13 +95,17 @@ namespace Renderer
         }
     };
 
+    // Match 16-byte vector alignment in std430 while keeping the DX layout's explicit offsets.
     BEGIN_SHADER_PARAMETER_STRUCT(SceneVoxelCellBounds)
         SHADER_PARAMETER(Core::Float3, Min)
+        SHADER_PARAMETER(float, MinPadding)
         SHADER_PARAMETER(Core::Float3, Max)
+        SHADER_PARAMETER(float, MaxPadding)
     END_SHADER_PARAMETER_STRUCT(SceneVoxelCellBounds)
 
     BEGIN_SHADER_PARAMETER_STRUCT(SceneVoxelOctreeShaderNode)
         SHADER_PARAMETER(Core::Float3, MinBounds)
+        SHADER_PARAMETER(float, MinBoundsPadding)
         SHADER_PARAMETER(Core::Float3, MaxBounds)
         SHADER_PARAMETER(uint32_t, ChildMask)
         SHADER_PARAMETER(uint32_t, FirstChild)
@@ -110,19 +114,22 @@ namespace Renderer
         SHADER_PARAMETER(uint32_t, VoxelCount)
         SHADER_PARAMETER(uint32_t, Level)
         SHADER_PARAMETER(uint32_t, Padding)
+        SHADER_PARAMETER(Core::UInt2, TailPadding)
     END_SHADER_PARAMETER_STRUCT(SceneVoxelOctreeShaderNode)
+    static_assert(sizeof(SceneVoxelOctreeShaderNode) == 64);
 
     BEGIN_SHADER_PARAMETER_STRUCT(SceneVoxelCellShaderData)
-        SHADER_PARAMETER_STRUCT_NESTED(SceneVoxelCellBounds, Bounds)
+        SHADER_PARAMETER_STRUCT_INCLUDE(SceneVoxelCellBounds, Bounds)
         SHADER_PARAMETER(Core::Float3, Normal)
-        SHADER_PARAMETER(Core::Float3, BaseColor)
         SHADER_PARAMETER(uint32_t, MeshId)
+        SHADER_PARAMETER(Core::Float3, BaseColor)
         SHADER_PARAMETER(uint32_t, MaterialId)
         SHADER_PARAMETER(uint32_t, TriangleOffset)
         SHADER_PARAMETER(uint32_t, TriangleCount)
         SHADER_PARAMETER(uint32_t, Flags)
         SHADER_PARAMETER(uint32_t, Padding)
     END_SHADER_PARAMETER_STRUCT(SceneVoxelCellShaderData)
+    static_assert(sizeof(SceneVoxelCellShaderData) == 80);
 
     BEGIN_SHADER_PARAMETER_STRUCT(SceneVoxelLeafIrradiance)
         SHADER_PARAMETER(Core::Float3, Irradiance)

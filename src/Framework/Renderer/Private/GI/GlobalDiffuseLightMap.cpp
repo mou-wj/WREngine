@@ -196,7 +196,7 @@ namespace Renderer
         for (uint32_t nodeIndex = 0; nodeIndex < static_cast<uint32_t>(_nodes.size()); ++nodeIndex)
         {
             const SceneVoxelOctreeNode& node = _nodes[nodeIndex];
-            SceneVoxelOctreeShaderNode flattenedNode;
+            SceneVoxelOctreeShaderNode flattenedNode{};
             flattenedNode.MinBounds = node.Bounds.Min;
             flattenedNode.MaxBounds = node.Bounds.Max;
             flattenedNode.Parent = node.Parent;
