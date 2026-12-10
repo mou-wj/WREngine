@@ -20,17 +20,44 @@ MakeTransformMatrix 当前为 T×R×S，MakeRotationMatrix 接收角度制，rot
 
 ## 四元数与旋转矩阵
 
-`Quaternion<T>` 以 `(X, Y, Z, W)` 保存三个虚部和一个实部，默认值 `(0, 0, 0, 1)` 表示单位旋转。`Quat` 为 float 版本，`Quatd` 为 double 版本。轴角旋转的四元数为 `q=(axis·sin(θ/2),cos(θ/2))`，其中 axis 为单位向量，θ 使用弧度。两个相反符号的单位四元数表示同一个旋转。[Quaternion.hpp](../../../src/Framework/Core/PublicHeader/Quaternion.hpp)
+### 分量、一般代数和有效旋转
 
-`MakeRotationMatrix(q)` 先以最大绝对分量缩放，再归一化，避免有限分量过大或过小时直接平方导致溢出或下溢。零或非有限四元数按单位旋转处理。对单位四元数 `q=(u,w)`，用 `q·(v,0)·conjugate(q)` 旋转向量，展开得到 `R = (w²-u·u)I + 2uuᵀ + 2w[u]×`，其中 `[u]×v=u×v`。代码将该式展开到 4×4 矩阵的左上角。保持既有列向量约定，绕 +Z 正转 90° 将 +X 变成 +Y。
+`Quaternion<T>` 的四标量构造、连续内存、`Data()` 和索引均按 `X, Y, Z, W` 排列。前三项是虚部向量 u，W 是实部。按实部开头构造时使用 `FromWXYZ(w,x,y,z)` 或 `Quaternion(w,u)`。`Quat` 使用 float，`Quatd` 使用 double。默认值与 `Identity()` 都是 `(0,0,0,1)`，`Zero()` 的四个分量均为零。旋转接口接受有限、非零的四元数，并在需要单位四元数的位置归一化。 [Quaternion.hpp](../../../src/Framework/Core/PublicHeader/Quaternion.hpp)
 
-`GetQuaternionRotation(matrix)` 接收 3×3 或 4×4，读取左上 3×3 并直接返回 `Quaternion<T>`。输入的旋转块应由有限的单位正交基组成，行列式为 +1。需要从带缩放的变换提取旋转时，由调用方先分离缩放并提供有效旋转块。4×4 的平移不参与运算。
+对 `p=(u,w)` 和 `q=(v,s)`，Hamilton 积的虚部是 `w·v + s·u + u×v`，实部是 `w·s - u·v`。分量加减与数乘保留一般四元数语义。右除法 `p/q=p·q⁻¹`，逆元为 `conjugate(q)/|q|²`。归一化和求逆先除以最大绝对分量，再求平方和。这个顺序避免在计算中间模长平方时把有限的极小量舍入成零，或把有限的大分量平方成无穷。
 
-提取时由上式可得 `1+trace(R)=4w²`。迹为正时先求 w，再用反对称元素差求 x、y、z，例如 `R21-R12=4wx`。接近 180° 时 w 接近零，改由最大对角元素求相应虚部，例如 `1+R00-R11-R22=4x²`，再用 `R01+R10=4xy` 等关系整理其他分量。最终结果再次归一化。两种转换都是常数复杂度，无堆分配。[转换实现](../../../src/Framework/Core/PublicHeader/Transform.hpp)
+`TryNormalize` 和 `TryInverse` 失败时返回 false，保留输入及输出原值。零或非有限输入使严格版 `Normalize`、`Normalized`、`Inverse` 抛出 `std::domain_error`。逆元超出精度范围时也走失败路径。既有自由函数 `Slerp` 和 `MakeRotationMatrix(Quaternion)` 保留非法姿态按单位旋转处理的约定。`NearlyEqual` 和 `IsIdentity` 使用分量容差，`IsNormalized` 检查 `|LengthSquared()-1|`。`IsSameRotation` 使用弧度容差，先对齐单位四元数 q、r 的符号，再以 `4·atan2(|q-r|, |q+r|)` 求距离，范围为 `[0,π]`。这里用弦长计算，避免对接近 1 的内积求反余弦时损失小角度精度。
 
-`Slerp(from,to,t)` 先归一化端点。内积为负时翻转目标符号，得到单位四元数球面上的短弧。令 `θ=acos(dot(from,to))`，权重分别是 `sin((1-t)θ)/sinθ` 和 `sin(tθ)/sinθ`，其中 `t` 在 `[0,1]`。内积大于或等于 `0.9995` 时用归一化线性插值，避免用接近零的 `sinθ` 作分母。对应恰好 180° 的物理旋转时，两条弧等长，采用当前端点符号给出的弧。[插值实现](../../../src/Framework/Core/PublicHeader/Quaternion.hpp)
+### 旋转表示与空间
 
-`Tests.exe -test=MathTest` 包含单位旋转、正交轴方向、三个半转分支、组合旋转与平移、极大分量及无效四元数回退检查。
+- `FromAxisAngle` 归一化旋转轴，并构造 `(axis·sin(θ/2), cos(θ/2))`。零轴配零角得到单位旋转。`ToAxisAngle` 选择 `[0,π]` 的主值。通过 `Canonicalized` 优先选择 W 为正的符号，W 为零时选择首个非零虚部为正。单位旋转的轴约定为 +X。旋转向量为 `axis·θ`。
+- 所有 Quaternion 角度接口使用弧度。`FromEuler` 和 `ToEuler` 支持六种固定轴外旋顺序。若先绕 i、再绕 j、最后绕 k，则 `q=qk·qj·qi`。角度向量各分量始终对应 X、Y、Z。反解先按排列奇偶性重排虚部，在等效 XYZ 坐标中用 `(x+z,w-y)` 和 `(x-z,w+y)` 求首末角的半和、半差。两组分量的模长分别为 `cos(β/2)-sin(β/2)` 和 `cos(β/2)+sin(β/2)`，由此求中间角 β。接近万向节锁时保留仍可观测的角组合，固定最后施加的轴角为零。旧 `MakeRotationMatrix(Vec3)` 仍以度为单位，采用 XYZ 顺序。
+- `FromToRotation` 用单位向量叉积确定旋转轴，用 `atan2(|from×to|, from·to)` 确定最短转角。精确反向时，从与输入最不平行的坐标轴推导确定性的垂直轴。`LookRotation` 以局部 +Z 为 Forward、+X 为 Right、+Y 为 Up。Forward 与 Up 平行时使用同样的坐标轴选择策略。此处是四元数的局部基约定，相机 `LookAtRH` 使用 -Z，`SceneComponent` 局部前向使用 +X。
+- 单位旋转 q 对列向量的主动变换是 `q·(v,0)·q⁻¹`。`RotateVector` 先求 `t=2·(u×v)`，然后返回 `v+w·t+u×t`，逆旋转使用共轭后的单位四元数。矩阵形式是 `R=(w²-u·u)I+2uuᵀ+2w[u]×`，其中 `[u]×v=u×v`。绕 +Z 正转 90° 会把 +X 变成 +Y。
+- `FromBasis` 和 `FromRotationMatrix` 读取三个基向量列，检查有限性、单位长度、两两正交和右手性。4×4 只读左上 3×3，有缩放或剪切的调用方须先分离出正确的旋转块。单位正交矩阵满足 `1+trace(R)=4w²`。迹为正时先求 w，再由 `R21-R12=4wx` 等差值求虚部。接近半转时转而求最大的虚部分量，例如 `1+R00-R11-R22=4x²`，再用 `R01+R10=4xy` 等关系求其余分量。既有 `GetQuaternionRotation` 和 `MakeRotationMatrix(Quaternion)` 复用该实现。 [Transform.hpp](../../../src/Framework/Core/PublicHeader/Transform.hpp)
+- 世界空间增量左乘 `δq`，局部空间增量右乘 `qδ`。`GetWorldDelta(from,to)=to·from⁻¹`，`GetLocalDelta(from,to)=from⁻¹·to`。父子姿态转换使用 `world=parent·local` 和 `local=parent⁻¹·world`。`TransformOrientation` 左乘空间旋转 S。同一旋转算子换基时，`ChangeRotationBasis` 使用 `S·q·S⁻¹`。这些公式只含纯旋转。
+
+### 插值和高级运算
+
+`Lerp` 对分量线性插值。`Nlerp` 先归一化端点，可按最短弧对齐符号，再归一化线性结果。非最短弧的对跖端点在线性中点产生零，进入失败路径。`Slerp` 用带符号端点差求起点球面切线 t，并从投影的长度和点积计算 `θ=atan2(sinθ, cosθ)`。归一化 t 后，结果为 `a·cos(αθ)+t·sin(αθ)`。常规球面插值角速度恒定，极小角的区间内插值采用 NLERP。非最短弧遇到严格对跖端点时，用与起点最不平行的四维分量轴建立切线。插值接受有限 α 外插，`RotateTowards` 按最短弧并按最大角步长限制进度。
+
+`ComputeSquadControl` 将邻接关键帧与当前帧对齐，计算 `q·exp(-¼·(log(q⁻¹·prev)+log(q⁻¹·next)))`。`Squad` 对端点和控制点分别做 SLERP，再按 `2α(1-α)` 混合两条球面曲线。控制点可用于等间隔的连续关键帧。
+
+通用 `Exp` 以 `e^W` 缩放 `(û·sin|u|,cos|u|)`，`Log` 的实部为 `log|q|`，虚部沿 u 的方向，长度为 `atan2(|u|,W)`。负实四元数选择 +X 方向的 π 分支。对数要求非零输入。`Pow(s)` 和 `Sqrt` 分别使用 `exp(s·log(q))` 和指数 ½，正指数下零的幂定义为零。`ScaleRotationAngle` 则对单位姿态的主值轴角进行缩放。
+
+### 分解、角速度与混合
+
+`DecomposeSwingTwist` 以指定单位轴 a 投影虚部，归一化 `(a·dot(u,a),W)` 得到 Twist，Swing 为 `q·Twist⁻¹`，因此 `q=Swing·Twist`。正交半转使投影接近零时选用单位 Twist。带符号 Twist 角相对于给定轴，范围为 `[-π,π]`。
+
+角速度 ω 使用弧度每秒，时间步长使用秒。将 ω 写成纯虚四元数 Ω，世界空间导数为 `Ω·q/2`，局部空间导数为 `q·Ω/2`。恒定 ω 下，积分把 `ω·Δt` 作为旋转向量构造增量，再按对应空间组合。估算角速度使用两姿态的最短旋转向量除以正时间差。若单步实际转动超过 π，仅凭两帧姿态无法恢复原转动圈数。
+
+`WeightedBlend` 将各单位旋转对齐到最大权重项的半球，先以最大权重缩放非负权重，再求加权和并归一化。并列最大项使用第一个，零权重项跳过。`Average` 采用等权重的同一近似。单次旋转运算为常数复杂度，混合为 O(n)，均无堆分配。
+
+### 验证入口
+
+`Tests.exe -test=QuaternionTest` 验证 float 与 double 的存储顺序、Hamilton 代数、轴向旋转、旋转与矩阵往返、六种欧拉角顺序、插值、分解、角速度及异常输入。随机测试固定种子，每种精度运行 2000 个样本。`Tests.exe -test=MathTest` 覆盖既有 Transform 接口及非法姿态兼容行为。 [QuaternionTest.cpp](../../../src/Tests/QuaternionTest.cpp) [MathTest.cpp](../../../src/Tests/MathTest.cpp)
+
+Windows x64 Debug 编译了 `Tests` 与 `Langcher`，上述两项数学测试均以退出码 0 完成。`Langcher -app=Editor` 在 Vulkan 下提交首帧，并在发送窗口关闭消息后以退出码 0 退出。这项启动检查覆盖进程生命周期，画面与交互未作逐项验证。已知的 SSR 深度金字塔与 HZB 启动报告仍会出现。 [故障记录](../../dev/bugfix/故障与修复记录-2026-12-10.md) [Core 架构](../../architecture/core.md#数学与空间索引)
 
 ## LookAtRH 的推导
 
