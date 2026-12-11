@@ -69,6 +69,8 @@ LUT 中 Fc=(1-VdotH)^5，Gvis=(G·VdotH)/(NdotH·NdotV)，预分离出 F0 的两
 
 roughness×(MipCount-1) 选 specular mip；法线方向查 diffuse cube，反射方向查 specular cube，NdotV/roughness 查 LUT，再用 kd=(1-F)(1-metallic) 混合。
 
+天空背景与材质镜面反射复用同一张 Specular Cube。`DrawSkyPS` 用归一化的世界方向和 `SampleLevel(..., 0.0)` 读取零粗糙度的 mip 0，保留面内线性过滤。高 mip 对应更大的 GGX 卷积角度。材质按粗糙度选择层级，而背景层级与像素的屏幕导数无关。 [天空采样](../../../shaders/tools/DrawSkyPS.sf) [缩放故障验证](../../dev/bugfix/故障与修复记录-2026-12-11.md#天空背景随视口缩小而大面积模糊)
+
 GIViewer 反射分支复用同一 `GetIBLSpecularWeight`，让屏幕命中、离屏近似与预滤波环境共享接收面的 Fresnel 和 LUT 权重。延迟 IBL 在该分支只输出漫反射，最终镜面贡献由 `ReflectionResolve` 写入，避免两次合成。 [混合反射算法](21-hybrid-reflections.md)
 
 GBuffer A 为 BaseColor.rgb/Metallic，B 为编码法线.rgb/Roughness，C 为 Specular/AO/ShadingModelId/空余。这三张附件的格式和通道保持原有约定。D 为 RGBA8 UNorm，每像素增加 4 字节，通过 C.b 模型 ID 决定含义。整数 ID 除以 255 写入，读回乘以 255 并四舍五入。延迟重建时，光照材质的 Emissive 为零。普通网格光栅及 Virtual Geometry 的材质恢复共用 GBuffer 输出规则，复用现有的延迟直接光照和 IBL Pass。 [附件布局](../../../src/Framework/Renderer/Private/GBufferInfo.cpp) · [材质写入](../../../shaders/core/MaterialGBufferHelper.sf)

@@ -14,10 +14,8 @@ float4 MainPS(
         normalize(
             Input.Direction);
 
-    float3 SkyColor =
-        SkyCubemap.Sample(
-            SkySampler,
-            Direction).rgb;
+    // The lower-resolution mips are convolved for rough reflections.
+    float3 SkyColor = SkyCubemap.SampleLevel(SkySampler, Direction, 0.0).rgb;
 
     return float4(
         SkyColor,

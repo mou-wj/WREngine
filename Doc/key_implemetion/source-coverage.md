@@ -91,7 +91,7 @@
 | [shaders/tools/DistanceFieldJumpFlood3DCS.sf](../../shaders/tools/DistanceFieldJumpFlood3DCS.sf) | 96 | 算法、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
 | [shaders/tools/DistanceFieldMergeCS.sf](../../shaders/tools/DistanceFieldMergeCS.sf) | 56 | 渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
 | [shaders/tools/DistanceFieldVoxelizeCS.sf](../../shaders/tools/DistanceFieldVoxelizeCS.sf) | 128 | 算法、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
-| [shaders/tools/DrawSkyPS.sf](../../shaders/tools/DrawSkyPS.sf) | 25 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
+| [shaders/tools/DrawSkyPS.sf](../../shaders/tools/DrawSkyPS.sf) | 23 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/tools/DrawSkyVS.sf](../../shaders/tools/DrawSkyVS.sf) | 57 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/tools/DrawTexturePS.sf](../../shaders/tools/DrawTexturePS.sf) | 27 | 渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md)；[03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [shaders/tools/FrustumCullCS.sf](../../shaders/tools/FrustumCullCS.sf) | 54 | 算法、渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
