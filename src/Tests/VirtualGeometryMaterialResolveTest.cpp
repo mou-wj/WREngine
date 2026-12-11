@@ -1,4 +1,5 @@
 #include "TestBase.h"
+#include "AssetResourceMgr.h"
 #include "../Framework/Renderer/Private/VirtualGeometry/VirtualGeometryMaterialResolvePass.h"
 #include "ShaderCompiler.h"
 #include "GlobalShader.h"
@@ -388,6 +389,7 @@ namespace Test
             RenderCore::GShaderMap.Clear();
             RHI::RHIPipelineStateCache::ClearAll();
             RenderCore::GTransientResourceAllocator.ReleaseRHI();
+            Engine::AssetResourceMgr::ReleaseUnused();
             RenderCore::ReleaseGlobalRenderResource();
             Engine::GMaterialShaderMap.Clear();
             RHI::GRHIApi->Shutdown();

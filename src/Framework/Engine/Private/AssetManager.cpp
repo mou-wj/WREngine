@@ -1,4 +1,5 @@
 #include "AssetManager.h"
+#include <atomic>
 #include <chrono>
 #include <filesystem>
 #include "Log.h"
@@ -19,6 +20,12 @@ AssetManager::AssetManager()
 }
 
 AssetManager::~AssetManager() { Shutdown(); }
+
+AssetResourceKey AssetManager::AllocateResourceKey()
+{
+    static std::atomic<uint64_t> nextKey{1};
+    return static_cast<AssetResourceKey>(nextKey.fetch_add(1, std::memory_order_relaxed));
+}
 
 std::string AssetManager::NormalizePath(const std::string& path)
 {
@@ -191,7 +198,7 @@ void AssetManager::UpdateSourcePaths(const std::string& source, const std::strin
         return path==oldRoot || (path.starts_with(oldRoot) && path.size()>oldRoot.size() &&
             (path[oldRoot.size()]=='/' || path[oldRoot.size()]=='#'));
     };
-    // Keep removed residency alive until after unlocking; destructors may use RHI.
+    // Drop detached file metadata outside the manager lock.
     std::vector<AssetSP> removed;
     {
         std::lock_guard lock(m_Mutex);

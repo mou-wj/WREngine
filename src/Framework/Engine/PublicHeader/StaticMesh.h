@@ -36,7 +36,7 @@ public:
 
 private:
     std::shared_ptr<StaticMeshRenderData> m_RenderData; // shared ownership of underlying render data
-    friend class StaticMeshAsset;
+    friend class AssetResourceMgr;
     void SetAsset(const std::shared_ptr<StaticMeshAsset>& asset) { m_OwnerAsset = asset; }
     std::weak_ptr<StaticMeshAsset> m_OwnerAsset;
     std::vector<std::shared_ptr<MaterialAsset>> m_Materials;

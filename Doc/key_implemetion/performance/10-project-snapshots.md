@@ -4,7 +4,7 @@
 
 工程保存的是当前运行时对象的可恢复数据，不是源模型路径，也不是 C++ 内存镜像。入口为 Engine 的 [ProjectArchive.h](../../../src/Framework/Engine/PublicHeader/ProjectArchive.h) / [ProjectArchive.cpp](../../../src/Framework/Engine/Private/ProjectArchive.cpp)，宿主为 [EditorApplication](../../../src/Editor/Editor/Private/EditorApplication.cpp)，场景所有者为 [EditorScene](../../../src/Editor/SceneEditor/Private/EditorScene.cpp)。模块关系见 [Engine 架构](../../architecture/engine.md) 和 [编辑器架构](../../architecture/app/editor.md)。
 
-ProjectNode 保存 Name、Id 和 unique_ptr<SceneComponent>。ProjectSnapshot 包含 Nodes 与 Assets：后者是工程内容对象，包括尚未实例化的资产，不是 GPU 保活列表或第二套 AssetManager。组件继续强引用 StaticMeshAsset/MaterialAsset；资产拥有实际资源，组件独占 MaterialInstance。序列化过程中的编号表只在单次读写期间存在，不缓存原文件路径。
+ProjectNode 保存 Name、Id 和 unique_ptr<SceneComponent>。ProjectSnapshot 包含 Nodes 与 Assets，后者包含尚未实例化的工程内容。组件保留用于编辑和保存的资产元数据，实际资源通过运行时 Key 查找。恢复时分配新的运行时 Key，序列化仍使用单次读写的快照编号。 [资源管理](05-assets-materials-and-instance-data.md#文件资产与运行时资源)
 
 当前支持基础 SceneComponent、StaticMeshComponent、点光、聚光、平行光、天空光，以及网格、材质和普通颜色纹理。新增组件必须明确增加格式处理；不能把未知类型静默转换为基础节点。编辑相机、布局比例、选择、编辑轴状态、GPU 句柄、代理、Fence、RDG、任务和窗口均不属于工程内容。
 
@@ -80,6 +80,8 @@ EditorScene::ReplaceObjects 在一个尚未绘制的新 SceneInterface 上 Add/F
 
 几何扫描与写盘随顶点、索引和参数数量线性增长；当前保存纹理逐子资源同步读回，加载逐子资源上传，复杂工程会阻塞 UI。父关系验证及恢复的图处理为 O(N)，实际组件变换通知的代价还取决于层级深度。加载会重建距离场，未增加通用重新导入或热重载机制。
 
-距离场 Atlas 仍固定为 128³、块大小 64³，仅 8 个槽位。原实现未在网格资产销毁时归还，反复恢复会耗尽槽位，并在 Allocate 返回 false 后上传零尺寸区域。StaticMeshAsset 析构现在通过 DistanceFieldManager::ReleaseMeshDistanceField 归还其网格各 LOD 的分配；构建中途失败也回滚本次分配并报错。释放要求调用方已按原约定完成场景 Remove/Flush 及相关 GPU 完成点，方法本身不新增等待。准备新场景时旧场景仍占槽，所以过大的新旧场景同时存在时会明确失败并保留旧场景；本次没有扩容 Atlas 或改变槽位身份规则。
+距离场 Atlas 固定为 128³、块大小 64³，共 8 个槽位。StaticMeshRenderData 析构通过 DistanceFieldManager::ReleaseMeshDistanceField 归还各 LOD 的分配，构建中途失败会回滚本次分配。场景释放实际对象前需完成 Remove/Flush 及相关 GPU 使用。替换期间旧场景可能仍占槽，新旧场景同时超出容量时恢复失败，旧场景保持可用。 [资源回收](05-assets-materials-and-instance-data.md#文件资产与运行时资源)
 
 验证入口为普通 Launcher 的 Editor 应用、Project Save/Save As/Ctrl+S，以及忽略目录中的独立诊断驱动。运行范围和已知校验问题见 [开发记录](../../dev/bugfix/故障与修复记录-2026-11-03.md)。编译、像素读回、异常保留和正常退出应分别记录，不能由文件存在推断保存内容正确。
+
+运行时 Key 改造后的工程回归使用 `out/diagnostics/asset-resource-project/Smoke.cpp` 构建 `AssetResourceProjectSmoke.exe`，通过实际 Launcher Loop 启动 Vulkan Editor。驱动在临时工程中加载网格、材质和纹理，删除三种源文件后保存快照。重新打开从快照分配新 Key、重建网格索引缓冲，GPU 纹理读回为原始 RGBA (245, 37, 17, 255)。活动场景存在时连续 12 次打开带节点父关系环的快照，均因该环被拒绝，暂存网格回收后未耗尽 8 个距离场槽位。失败前后视口像素一致，随后保存、关闭和重开也得到相同像素，进程退出码为 0。启动日志仍含此前记录的 SSR 深度金字塔与 HZB Shader 报错。

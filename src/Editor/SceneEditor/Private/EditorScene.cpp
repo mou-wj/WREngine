@@ -1,6 +1,7 @@
 #include "EditorScene.h"
 #include "EditorViewAxes.h"
 #include "AssetManager.h"
+#include "AssetResourceMgr.h"
 #include "EnvironmentLightResourceManager.h"
 #include "LightComponent.h"
 #include "EngineGlobal.h"
@@ -401,6 +402,7 @@ namespace Editor
         m_bSceneDirty = false;
         m_Objects.erase(std::remove_if(m_Objects.begin(),m_Objects.end(),[&](const auto& object) { return removed.contains(object.Component.get()); }),m_Objects.end());
         Engine::EnvironmentLightResourceManager::Get().ReleaseUnused();
+        Engine::AssetResourceMgr::ReleaseUnused();
         m_bModified = true;
         Select(m_Objects.empty() ? -1 : std::min(m_SelectedIndex, static_cast<int>(m_Objects.size()) - 1));
         LOG_INFO("[Editor] Removed node; count=%zu", m_Objects.size());

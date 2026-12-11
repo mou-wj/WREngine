@@ -12,6 +12,7 @@
 #include "ToolShaders.h"
 #include "Window.h"
 #include "AssetManager.h"
+#include "AssetResourceMgr.h"
 #include <unordered_map>
 #include "TestBase.h"
 #include "PathInfo.h"
@@ -463,6 +464,18 @@ namespace Test {
                 if (graphicsQueue) graphicsQueue->WaitIdle();
                 if (computeQueue) computeQueue->WaitIdle();
             }
+            if (m_Scene && m_StaticMeshComponent)
+            {
+                m_Scene->RemovePrimitive(m_StaticMeshComponent);
+                m_Scene->FlushPendingUpdates();
+            }
+            delete m_StaticMeshComponent;
+            m_StaticMeshComponent = nullptr;
+            delete m_Scene;
+            m_Scene = nullptr;
+            m_StaticMeshAsset.reset();
+            AssetManager::Get().Clear();
+            AssetResourceMgr::ReleaseUnused();
             GMeshMaterialShaderMap.Clear();
             RHIPipelineStateCache::ClearAll();
             GRenderTargetPool.Clear();
@@ -479,8 +492,8 @@ namespace Test {
         SlateCore::WindowSP m_Window;
         RenderCore::Shader* m_BlitTextureShader0;
         std::shared_ptr<StaticMeshAsset> m_StaticMeshAsset;
-        StaticMeshComponent* m_StaticMeshComponent;
-        Engine::SceneInterface* m_Scene;
+        StaticMeshComponent* m_StaticMeshComponent = nullptr;
+        Engine::SceneInterface* m_Scene = nullptr;
         RHI::RHIGraphicsPipelineStateDesc m_PipelineDesc;
         Shader* m_VertexShader;
         Shader* m_PixelShader;

@@ -1,6 +1,6 @@
 #pragma once
 #include "Asset.h"
-#include <vector>
+#include "AssetResourceMgr.h"
 
 namespace Engine {
 class Material;
@@ -15,17 +15,20 @@ public:
     const std::string& GetPath() const override { return m_Path; }
     bool Load() override;
     bool SaveToFile(const std::string& path) const;
-    Material* GetMaterial() const { return m_MaterialPtr.get(); }
+    AssetResourceKey GetResourceKey() const { return m_ResourceKey; }
+    // Borrowed while this asset is held. Use the resource manager for independent ownership.
+    Material* GetMaterial() const { return AssetResourceMgr::FindMaterial(m_ResourceKey).get(); }
 
-    // Embedded/imported materials still have an asset owner; they need no separate file.
+    // Embedded and reconstructed materials have metadata but need no separate file.
     static std::shared_ptr<MaterialAsset> Create(
         const std::string& path, const std::string& name, std::unique_ptr<Material> material);
 
 private:
+    friend class AssetResourceMgr;
     void SetSourcePath(const std::string& path) override { m_Path=path; }
     std::string m_Name;
     std::string m_Path;
-    std::unique_ptr<Material> m_MaterialPtr;
+    AssetResourceKey m_ResourceKey = AssetResourceKey::Invalid;
 };
 
 }

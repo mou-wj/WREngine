@@ -29,7 +29,7 @@ namespace Engine
         //----------------------------------------
 
         void SetStaticMesh(StaticMesh* inMesh);
-        StaticMesh* GetStaticMesh() const { return m_Mesh; }
+        StaticMesh* GetStaticMesh() const { return m_Mesh.get(); }
 
         //----------------------------------------
         // Material Override
@@ -91,9 +91,9 @@ namespace Engine
 
     private:
         Core::BoxSphereBounds CalcBounds(const Core::Mat4& localToWorld) override;
-        // CPU-side mesh asset reference
+        // File metadata is kept for the editor and project archive.
         std::shared_ptr<StaticMeshAsset> m_MeshAsset;
-        StaticMesh* m_Mesh = nullptr;
+        std::shared_ptr<StaticMesh> m_Mesh;
 
         // Material overrides (same concept as UE OverrideMaterials)
         std::vector<std::shared_ptr<MaterialAsset>> m_OverrideMaterials;

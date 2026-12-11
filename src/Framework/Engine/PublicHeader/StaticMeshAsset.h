@@ -1,5 +1,6 @@
 #pragma once
 #include "Asset.h"
+#include "AssetResourceMgr.h"
 
 namespace Engine {
 class StaticMesh;
@@ -17,13 +18,15 @@ public:
     const std::string& GetName() const override { return m_Name; }
     const std::string& GetPath() const override { return m_Path; }
     bool Load() override;
-    StaticMesh* GetMesh() const { return m_Mesh.get(); }
+    AssetResourceKey GetResourceKey() const { return m_ResourceKey; }
+    // Borrowed while this asset is held. Use the resource manager for independent ownership.
+    StaticMesh* GetMesh() const { return AssetResourceMgr::FindStaticMesh(m_ResourceKey).get(); }
 
 private:
     void SetSourcePath(const std::string& path) override { m_Path=path; }
     std::string m_Name;
     std::string m_Path;
-    std::shared_ptr<StaticMesh> m_Mesh;
+    AssetResourceKey m_ResourceKey = AssetResourceKey::Invalid;
 };
 
 }

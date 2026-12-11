@@ -34,7 +34,11 @@ class MaterialContractTest : public TestBase
 {
 public:
     void Setup() override {}
-    void Teardown() override { Engine::AssetManager::Get().Clear(); }
+    void Teardown() override
+    {
+        Engine::AssetManager::Get().Clear();
+        Engine::AssetResourceMgr::ReleaseUnused();
+    }
     void Run() override
     {
         using namespace Engine;

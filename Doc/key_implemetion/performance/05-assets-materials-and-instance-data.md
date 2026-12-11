@@ -6,11 +6,23 @@
 
 | 表 | 引用 | 用途 |
 | --- | --- | --- |
-| m_ResidentAssets | 强引用 | 管理器主动驻留资源 |
+| m_ResidentAssets | 强引用 | 管理器主动驻留资产元数据 |
 | m_LoadedAssets | 弱引用 | 查找仍被组件或其他资产持有的对象，避免重复加载 |
 | m_Loading | LoadRequest 强引用 | 合并同路径的在途加载 |
 
 Registry 只保存名字、规范化路径和类型，不拥有实际资源。NormalizePath 使用 absolute + lexically_normal + generic_string，不解析文件系统符号链接，也不是大小写无关的资源 GUID；不同文本是否对应同一实际文件，不能单凭“规范化”名称保证。
+
+## 文件资产与运行时资源
+
+`AssetManager::AllocateResourceKey` 分配进程内递增 Key。文件加载由原有 `AssetManager::LoadSync` 合并同一路径的请求，实际加载者在调用具体资产的 `Load` 时，将新 Key 传给 `AssetResourceMgr` 的内部加载接口。纹理复用 `RenderCore::CreateTexture`，网格复用 glTF 导入、LOD 上传及距离场构建，材质复用 JSON 解析和纹理依赖加载。成功登记后，资产才公布 Key。基础形状、嵌入材质与工程恢复也登记独立 Key，文件路径可以为空。快照编号仍只在一次保存或加载中有效。 [管理器接口](../../../src/Framework/Engine/PublicHeader/AssetResourceMgr.h) [实现](../../../src/Framework/Engine/Private/AssetResourceMgr.cpp)
+
+三种资源表都在 `AssetResourceMgr.cpp` 内部。每个条目保留来源资产弱引用、资源驻留强引用和用于退役后查找的资源弱引用。资产的 `GetTexture`、`GetMesh`、`GetMaterial` 在持有对应资产期间提供借用指针。需要独立持有实际对象时，通过 `AssetResourceMgr` 的 `FindTexture`、`FindStaticMesh` 或 `FindMaterial` 取得共享引用。无效、过期或类型不匹配的 Key 返回空引用。网格组件与材质实例在绑定时取得实际对象的引用，同时保留界面和保存所需的元数据。材质纹理参数继续使用 TextureAsset 提供来源及 Key。
+
+移动文件只更新元数据和路径表。删除会移除路径查询与文件驻留，已经分配的 Key 沿用原对象。在旧运行时引用仍存活时重新导入同一个路径会分配不同的 Key。资产析构本身只销毁元数据，实际资源继续由管理器和使用者持有。
+
+`ReleaseUnused` 在控制线程的已有 GPU 完成点执行。它按网格、材质、纹理的顺序扫描。来源资产已消失时移出驻留引用，锁外释放对象。若调用者仍持有资源，原 Key 可经弱引用继续查询。失效的弱条目在下一次扫描时移除。网格的距离场槽位随 `StaticMeshRenderData` 释放，因此外部继续持有渲染数据时也保留该分配。编辑器在移除节点及切换、关闭工程后的现有完成点执行回收，失败的工程恢复也在同一流程中清理。Engine 关闭先停止并等待文件加载、清理环境光，再清三张表及距离场 Atlas。
+
+资源表锁只覆盖登记、查找和摘除，导入、GPU 提交和析构都在锁外。查找平均 O(1)，显式回收与条目数成正比。查找返回的共享引用只保证 CPU 所有权，最后一个引用释放前仍需遵守各资源现有的 GPU 完成点。此改动沿用原加载线程及后端约束，网格距离场分配和回收仍须按现有控制线程流程串行。 [架构](../../architecture/engine.md#7-文件资产与运行时资源管理)
 
 ## 虚拟几何的 RHI 资源生命周期
 
@@ -47,7 +59,7 @@ WaitForLoads 锁外等待 task/request，反复收集直至无任务；Shutdown 
 
 ## 所有权和材质编辑
 
-MaterialAsset 独占 Material；网格组件引用资产，并按需独占 MaterialInstance。材质实例不是 Asset，稀疏保存覆盖；Material 和 Instance 的纹理值强引用 TextureAsset。母材质对所属资产为弱引用，避免环。
+MaterialAsset 保存母材质的运行时 Key。网格组件按需创建独占的 MaterialInstance。实例直接引用父材质并稀疏保存覆盖，Material 和 Instance 的纹理参数引用 TextureAsset。母材质到来源元数据为弱引用。
 
 [Material.cpp](../../../src/Framework/Engine/Private/Material.cpp) 发布不可变参数/状态快照。动态参数仅改变 Parameters revision；CullMode/TwoSided/BlendMode 改 RenderState；ShadingModel 改 Compilation 并替换 MaterialResource。批次捕获 shared_ptr，保证它仍被引用期间 CPU 参数不被编辑覆盖，不等于 GPU 自动安全退休。
 
@@ -86,11 +98,11 @@ GetResources 为检查工具提供控制线程上的已构建结果快照，返�
 
 ## 基础几何资产的创建入口
 
-[StaticMeshAsset::CreateShape](../../../src/Framework/Engine/Private/Shape.cpp) 使用 EBasicMeshShape 选择既有生成器；每次创建一份 StaticMesh/LOD、顶点和索引资源、默认白色 MaterialAsset 依赖及局部距离场。生成算法不复制到 Editor，组件也不放宽“必须由资产拥有”的检查。返回的资产强引用网格，网格弱引用资产，组件在 SetStaticMesh 时保留资产。没有注册第二套缓存或常驻表；移除组件并释放最后一个资产引用后，网格包装随之销毁，相关 RHI 完成点继续遵循原资源约定。默认材质和距离场 Atlas 的全局生命周期仍属于原模块，不因网格资产析构而整体释放。
+[StaticMeshAsset::CreateShape](../../../src/Framework/Engine/Private/Shape.cpp) 用 EBasicMeshShape 选择既有生成器，创建独立 StaticMesh/LOD、顶点和索引资源、默认白色材质依赖及局部距离场。资源登记到 AssetResourceMgr 后返回带 Key 的元数据。组件在 SetStaticMesh 时取得网格和元数据引用。
 
 `builtin://shape/名称` 是内存资产身份，重复创建同类几何仍是不同资产实例，不通过 AssetManager 的文件路径归一化或加载合并。该标识不传给 LoadSync；工程快照保存实际几何并通过 StaticMeshAsset::Create 恢复。EditorApplication 在下一帧绘制前执行创建，再沿 AddMesh/Flush 注册；创建、距离场构建与上传同步执行，可能阻塞该帧。不能在任意后台线程调用，也没有以 CPU shared_ptr 替代 GPU 完成点。工程内容、共享关系和独占实例保存见 [快照实现](10-project-snapshots.md)，右键菜单时序见 [UI 实现](08-ui-rendering-and-window-lifetime.md)。
 
-StaticMeshAsset 析构沿实际所有权释放各 LOD 的距离场 Atlas 槽位；原 Atlas 全局纹理仍由模块拥有，不随单个网格释放。DistanceFieldManager 的分配失败会回滚并报错，避免反复打开工程后继续上传零尺寸分配。调用方须先完成场景移除和原 GPU 完成点；固定 8 槽以及新旧场景同时准备的限制见 [工程快照](10-project-snapshots.md#代价和验证)。
+StaticMeshRenderData 析构归还各 LOD 的距离场 Atlas 槽位。调用方先完成场景移除和原 GPU 完成点，再释放实际对象引用。DistanceFieldManager 分配失败时回滚本次分配并报错。 [工程快照](10-project-snapshots.md#代价和验证)
 
 ## 实例数据的两次索引
 
@@ -134,7 +146,7 @@ ImportFile 的执行顺序为：
 
 网格卡片只为普通 GLB/glTF 文件发布 EDITOR_ASSET_PATH，载荷为含结束符的 UTF-8 路径副本，不是 StaticMeshAsset/组件裸指针。SceneEditor 的 EditorSceneViewportWidget 仅在该载荷活动时显示透明逻辑投放区域；接受后调用宿主保存路径，下一 TickFrame 在当前工程 Content 内重新校验路径，通过 LoadSync<StaticMeshAsset> 和 EditorScene::AddMesh 创建世界原点的静态网格并选中。资源导入与场景实例化是两次显式操作，不把鼠标屏幕位置当成已实现的射线落点。
 
-Project Close 先等待该窗口既有提交完成值，在下一帧绘制开始前清空面板引用/场景组件，消费场景移除命令后释放组件，最后 AssetManager::Clear 移除驻留引用；仍被其他使用方引用的输入资产继续有效；环境光计算结果由管理器在组件清理后显式释放。没有更改 Engine 的强/弱资产表或资源拥有关系。工程描述与清理调用链见 [Editor 架构](../../architecture/app/editor.md)，CPU/GPU 时序见 [UI 生命周期](08-ui-rendering-and-window-lifetime.md)。
+Project Close 先等待窗口既有提交完成值，在下一帧绘制前清空面板引用和场景组件。场景先消费移除命令，再释放组件及未使用的环境光结果。宿主调用 AssetManager::Clear 移除文件驻留，随后回收未使用的运行时资源。 [Editor 架构](../../architecture/app/editor.md) [CPU/GPU 时序](08-ui-rendering-and-window-lifetime.md)
 
 材质卡片使用 EDITOR_MATERIAL_PATH；路径与归一化落点由宿主保存，下一 TickFrame 在当前 Content 内重新核查并经 LoadSync<MaterialAsset> 加载。SceneEditor::ApplyMaterialAt 的最近几何命中决定组件及 Section.MaterialIndex，沿用 StaticMeshComponent::SetMaterial。组件强引用 MaterialAsset，旧槽位实例由原接口清理；网格默认材质、其他槽位和其他组件不变，不新建材质实例或另一套资产缓存。失败/背景投递不修改组件，错误显示于宿主菜单状态；工程关闭也清理尚未执行的材质路径。数学见 [视口拾取](../algorithm/01-ray-triangle-and-distance.md)。
 
@@ -162,7 +174,7 @@ DeleteFilePath 同样先等待加载，再检查支持的引用。源子树之�
 
 文件成功移动后调用 UpdateSourcePaths(source,destination)，删除使用空 destination。接口要求控制线程串行、先完成 WaitForLoads，检测到尚未收尾的请求/任务则拒绝，不能从加载回调中调用；等待须在改文件前完成，避免异步 loader 正在读旧路径。管理器持有自身 mutex 时只更新已有强/弱路径表、资产源路径和 Registry 元数据；Registry 使用独立短锁，当前没有同时持有 Registry 锁再取 Manager 锁的反向调用链。被移除/替换的驻留引用收集在局部 vector，离开 Manager 锁后才析构，不在锁内执行资源析构或 RHI 操作。
 
-移动覆盖 source 本身及目录后代的键，保留 shared_ptr、实际纹理/网格/Material 和用户显示名，后续从新路径 LoadSync 返回原对象。IAsset::SetSourcePath 为受保护虚接口，由管理器协调调用，三个文件资产只改 m_Path；新增文件资产需实现此能力。删除移除源路径查询/驻留/Registry，将仍存活对象的源路径置空；已有组件、材质、检查窗口或工程对象的强引用继续拥有内容。重新导入旧文件名会新建资产，不能通过旧弱缓存返回已删除文件的对象。文件来源名与运行时资源身份不混同，不为文件移动重新加载所有 GPU 资源，也不强制删除场景节点。
+移动覆盖 source 及目录后代的路径键，保留其对象、运行时 Key 和显示名。从新路径调用 LoadSync 返回同一资产。删除移除源路径查询、文件驻留及 Registry 项，将仍存活对象的路径置空。后续导入原文件名会得到新的资产和资源 Key，场景仍可使用已取得的运行时资源。 [资源回收](#文件资产与运行时资源)
 
 这些操作不改变工程快照保存格式，也不引入 GPU WaitIdle、Frame、全局保活表或 Renderer 依赖。已有资源的实际 GPU 使用仍须由原所有者和访问完成点控制；磁盘删除不是任意线程安全的 GPU 卸载 API。普通材质 Save copy 能使用移动后的 TextureAsset 路径；源已删除的纹理属于运行时对象，仍通过工程二进制快照保存，不能伪装成存在的独立纹理文件引用。验证与已知限制见 [2026-11-04 记录](../../dev/bugfix/故障与修复记录-2026-11-04.md#资源目录操作与单文件导入)。
 

@@ -30,15 +30,18 @@ namespace Engine
     void StaticMeshComponent::SetStaticMesh(StaticMesh* inMesh)
     {
         auto asset = inMesh ? inMesh->GetAsset() : nullptr;
-        if (inMesh && !asset)
-            throw std::invalid_argument("StaticMeshComponent requires an asset-owned mesh");
-        if (m_Mesh != inMesh)
+        auto resource = asset ? AssetResourceMgr::FindStaticMesh(asset->GetResourceKey()) : nullptr;
+        if (resource.get() != inMesh)
+        {
+            throw std::invalid_argument("StaticMeshComponent requires a registered mesh resource");
+        }
+        if (m_Mesh.get() != inMesh)
         {
             m_MaterialInstances.clear();
             m_OverrideMaterials.clear();
         }
         m_MeshAsset = std::move(asset);
-        m_Mesh = inMesh;
+        m_Mesh = std::move(resource);
 
         // Bounds may change
         UpdateWorldTransform();
@@ -51,7 +54,7 @@ namespace Engine
     {
         auto asset = material ? material->GetAsset() : nullptr;
         if (material && (!asset || material != asset->GetMaterial()))
-            throw std::invalid_argument("SetMaterial requires a MaterialAsset's base material");
+            throw std::invalid_argument("SetMaterial requires the base material registered for the asset");
         if (slotIndex >= m_OverrideMaterials.size()) m_OverrideMaterials.resize(slotIndex + 1);
         if (slotIndex >= m_MaterialInstances.size()) m_MaterialInstances.resize(slotIndex + 1);
         m_MaterialInstances[slotIndex].reset();

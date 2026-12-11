@@ -109,7 +109,7 @@ public:
 protected:
     bool SetParameterValueImpl(std::unique_ptr<MaterialParameter> parameter) override;
 private:
-    friend class MaterialAsset;
+    friend class AssetResourceMgr;
     std::weak_ptr<MaterialAsset> m_OwnerAsset;
     uint64_t m_Revision = 0;
     MaterialRevisions m_Revisions;
@@ -140,6 +140,7 @@ protected:
     bool SetParameterValueImpl(std::unique_ptr<MaterialParameter> parameter) override;
 private:
     std::shared_ptr<MaterialAsset> m_ParentAsset;
+    std::shared_ptr<Material> m_ParentMaterial;
     uint64_t m_Revision = 0;
     mutable uint64_t m_CachedParentRevision = 0;
     MaterialParameterMap m_OverriddenParameters;

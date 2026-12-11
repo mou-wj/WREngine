@@ -9,7 +9,7 @@
 
 namespace Engine
 {
-    // The scene owns components; their assets continue to own actual resources.
+    // The scene owns components. Snapshot references are restored as runtime resources with new keys.
     struct ProjectNode
     {
         std::string Name;

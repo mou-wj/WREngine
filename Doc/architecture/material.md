@@ -5,17 +5,18 @@
 当前版本实现内置 `BuiltinSurface` 材质程序的运行时与编辑器数据基础，继续放在 Engine、Renderer 和 RenderCore 现有模块中。没有新增资产管理模块，也没有材质图编辑器或材质实例资产。
 
 ```text
-MaterialAsset --独占拥有--> Material
+MaterialAsset --运行时 Key--> AssetResourceMgr --持有--> Material
 StaticMeshComponent --资产引用--> MaterialAsset
 StaticMeshComponent --按槽位独占、按需创建--> MaterialInstance
-MaterialInstance --父资产引用--> MaterialAsset
-Material / MaterialInstance --参数引用--> TextureAsset --拥有--> RenderTexture
+MaterialInstance --父材质引用--> Material
+Material / MaterialInstance --参数引用--> TextureAsset
+TextureAsset --运行时 Key--> AssetResourceMgr --持有--> RenderTexture
 Material --引用--> MaterialResource --复用--> 全局 ShaderMap
 绘制批次 / Pass 闭包 --共享引用--> 不可变 MaterialRenderProxy
 RenderCore 全局资源 --拥有--> 公共白纹理 / 平面法线纹理
 ```
 
-Material 到所属资产仍为弱引用。渲染快照不反向强引用 MaterialAsset，不形成所有权环；它独立保存有效参数、纹理资产引用和 MaterialResource。组件释放或材质编辑不会修改已经发布的快照。
+Material 到来源资产为弱引用。渲染快照独立保存有效参数、纹理资产引用和 MaterialResource。组件释放或材质编辑不会修改已经发布的快照。 [运行时资源生命周期](../key_implemetion/performance/05-assets-materials-and-instance-data.md#文件资产与运行时资源)
 
 ## 2. 文件职责
 
@@ -87,7 +88,7 @@ Renderer 通过快照读取 BlendMode、ShadingModel、剔除配置和参数，�
 
 ## 6. Shader 参数与支持范围
 
-参数构建覆盖现有 MaterialUniformData 全部字段和五种纹理。默认 Metallic=0.8、Roughness=0.2、Specular=0.5、AO=1，保留现有场景外观；UVTiling=(1,1)、Opacity=1、NormalIntensity=1。缺省纹理由 RenderCore 的 GlobalWhiteTexture / GlobalFlatNormalTexture 提供，在 InitGlobalRenderResource 创建并上传，在 ReleaseGlobalRenderResource 释放；不包装成 TextureAsset，也不写入材质参数或资产依赖。用户实际指定的纹理仍由 TextureAsset 拥有。
+参数构建覆盖现有 MaterialUniformData 全部字段和五种纹理。默认 Metallic=0.8、Roughness=0.2、Specular=0.5、AO=1，保留现有场景外观；UVTiling=(1,1)、Opacity=1、NormalIntensity=1。缺省纹理由 RenderCore 的 GlobalWhiteTexture / GlobalFlatNormalTexture 提供，在 InitGlobalRenderResource 创建并上传，在 ReleaseGlobalRenderResource 释放；不包装成 TextureAsset，也不写入材质参数或资产依赖。用户指定的纹理由 TextureAsset 提供查询 Key，实际对象由 AssetResourceMgr 持有。
 
 TextureMask 与 MaterialParametersHelper.sf 一致：BaseColor=bit0、Opacity=bit1、Normal=bit2、ORM=bit3、Emissive=bit4。Forward / Deferred 不再强制 Lit，Unlit 使用材质的 BaseColor 与 Emissive 输入。
 

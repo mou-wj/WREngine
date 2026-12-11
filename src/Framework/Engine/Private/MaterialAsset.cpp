@@ -15,25 +15,41 @@ MaterialAsset::~MaterialAsset() = default;
 std::shared_ptr<MaterialAsset> MaterialAsset::Create(
     const std::string& path, const std::string& name, std::unique_ptr<Material> material)
 {
-    if (!material) throw std::invalid_argument("MaterialAsset cannot own a null material");
     auto asset = std::make_shared<MaterialAsset>(path.empty() ? std::string{} : AssetManager::NormalizePath(path));
     asset->m_Name = name.empty() ? Core::GetFileName(path) : name;
-    material->m_OwnerAsset = asset;
-    asset->m_MaterialPtr = std::move(material);
+    const auto key = AssetManager::AllocateResourceKey();
+    AssetResourceMgr::RegisterMaterial(key, asset, std::move(material));
+    asset->m_ResourceKey = key;
     return asset;
 }
 
 bool MaterialAsset::Load()
 {
+    if (m_ResourceKey != AssetResourceKey::Invalid)
+    {
+        LOG_ERROR("Material asset '%s': in-place reload requires dependency invalidation", m_Path.c_str());
+        return false;
+    }
+    const auto key = AssetManager::AllocateResourceKey();
+    if (!AssetResourceMgr::LoadMaterial(key, std::static_pointer_cast<MaterialAsset>(shared_from_this())))
+    {
+        return false;
+    }
+    m_ResourceKey = key;
+    return true;
+}
+
+bool AssetResourceMgr::LoadMaterial(AssetResourceKey key, const std::shared_ptr<MaterialAsset>& asset)
+{
+    const auto& sourcePath = asset->GetPath();
     try
     {
-        if (m_MaterialPtr) throw std::runtime_error("In-place material reload requires dependency invalidation");
-        std::ifstream file(m_Path);
+        std::ifstream file(sourcePath);
         if (!file) throw std::runtime_error("Cannot open material file");
         nlohmann::json data;
         file >> data;
         if (data.value("version", 1) != 1) throw std::runtime_error("Unsupported material schema version");
-        auto material = std::make_unique<Material>();
+        auto material = std::make_shared<Material>();
         const auto blend = data.value("blendMode", std::string("Opaque"));
         material->SetBlendMode(ParseBlendMode(blend));
         const auto shading = data.value("shadingModel", std::string("Unlit"));
@@ -72,19 +88,19 @@ bool MaterialAsset::Load()
                     continue;
                 }
                 auto path = std::filesystem::path(value.get<std::string>());
-                if (path.is_relative()) path = std::filesystem::path(m_Path).parent_path() / path;
+                if (path.is_relative()) path = std::filesystem::path(sourcePath).parent_path() / path;
                 auto texture = AssetManager::Get().LoadSync<TextureAsset>(path.generic_string());
                 if (!texture) throw std::runtime_error("Cannot load material texture: " + path.generic_string());
                 material->SetParameter(name, texture);
             }
-        material->m_OwnerAsset = std::static_pointer_cast<MaterialAsset>(shared_from_this());
-        m_Name = data.value("name", m_Name);
-        m_MaterialPtr = std::move(material);
+        auto name = data.value("name", asset->GetName());
+        RegisterMaterial(key, asset, std::move(material));
+        asset->m_Name = std::move(name);
         return true;
     }
     catch (const std::exception& ex)
     {
-        LOG_ERROR("Material asset '%s': %s", m_Path.c_str(), ex.what());
+        LOG_ERROR("Material asset '%s': %s", sourcePath.c_str(), ex.what());
         return false;
     }
 }
@@ -92,24 +108,25 @@ bool MaterialAsset::SaveToFile(const std::string& path) const
 {
     try
     {
-        if (!m_MaterialPtr) throw std::runtime_error("Cannot save an unloaded material");
+        const auto material = AssetResourceMgr::FindMaterial(m_ResourceKey);
+        if (!material) throw std::runtime_error("Cannot save an unloaded material");
         if (path.find('#') != std::string::npos) throw std::runtime_error("Save embedded materials to a standalone file");
         nlohmann::json data;
         data["version"] = 1;
         data["name"] = m_Name;
-        data["blendMode"] = GetBlendModeName(m_MaterialPtr->GetBlendMode());
-        data["shadingModel"] = GetShadingModelName(m_MaterialPtr->GetShadingModel());
-        data["staticParameters"]["twoSided"] = m_MaterialPtr->IsTwoSided();
-        switch (m_MaterialPtr->GetCullMode())
+        data["blendMode"] = GetBlendModeName(material->GetBlendMode());
+        data["shadingModel"] = GetShadingModelName(material->GetShadingModel());
+        data["staticParameters"]["twoSided"] = material->IsTwoSided();
+        switch (material->GetCullMode())
         {
         case RHI::ERHICullMode::None: data["cullMode"] = "None"; break;
         case RHI::ERHICullMode::Front: data["cullMode"] = "Front"; break;
         case RHI::ERHICullMode::Back: data["cullMode"] = "Back"; break;
         }
 
-        for (const auto& definition : m_MaterialPtr->GetParameterDefinitions())
+        for (const auto& definition : material->GetParameterDefinitions())
         {
-            const auto value = m_MaterialPtr->GetParameter(definition.Name,definition.Type)->GetValueVariant();
+            const auto value = material->GetParameter(definition.Name,definition.Type)->GetValueVariant();
             if (const auto* scalar = std::get_if<float>(&value)) data["scalarParameters"][definition.Name] = *scalar;
             else if (const auto* vector = std::get_if<std::array<float,4>>(&value)) data["vectorParameters"][definition.Name] = *vector;
             else if (const auto* texture = std::get_if<std::shared_ptr<TextureAsset>>(&value))

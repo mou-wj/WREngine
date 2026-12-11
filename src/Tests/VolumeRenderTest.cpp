@@ -1,4 +1,6 @@
 #include "TestBase.h"
+#include "AssetManager.h"
+#include "AssetResourceMgr.h"
 #include "../Framework/Renderer/Private/Volume/AtmosphereRender.h"
 #include "../Framework/Renderer/Private/Volume/VolumeRendering.h"
 #include "../Framework/Renderer/Private/Volume/WaterRender.h"
@@ -996,6 +998,8 @@ namespace Test
         {
             m_Renderer->ShutdownModule();
             RHIPipelineStateCache::ClearAll();
+            Engine::AssetManager::Get().Clear();
+            Engine::AssetResourceMgr::ReleaseUnused();
             Engine::GDistanceFieldMgr.Release();
             GRHIApi->Shutdown();
             delete GRHIApi;

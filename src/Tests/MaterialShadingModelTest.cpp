@@ -1,4 +1,6 @@
 #include "TestBase.h"
+#include "AssetManager.h"
+#include "AssetResourceMgr.h"
 #include "Camera.h"
 #include "DistanceFieldMgr.h"
 #include "EnvironmentLightResourceManager.h"
@@ -140,6 +142,8 @@ namespace Test
             m_bReady = false;
             m_Renderer->ShutdownModule();
             RHIPipelineStateCache::ClearAll();
+            AssetManager::Get().Clear();
+            AssetResourceMgr::ReleaseUnused();
             GDistanceFieldMgr.Release();
             GRHIApi->Shutdown();
             delete GRHIApi;

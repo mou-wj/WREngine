@@ -1,11 +1,17 @@
 // StaticMesh.cpp
 #include "StaticMesh.h"
+#include "DistanceFieldMgr.h"
 #include "MaterialAsset.h"
 #include "Material.h"
 #include "PrimitiveSceneProxy.h"
 #include "StaticMeshProxy.h"
 #include "RenderResource.h"
 namespace Engine {
+    StaticMeshRenderData::~StaticMeshRenderData()
+    {
+        GDistanceFieldMgr.ReleaseMeshDistanceField(*this);
+    }
+
     MaterialInterface* StaticMesh::GetMaterial(size_t index) const
     {
         const auto asset = GetMaterialAsset(index);

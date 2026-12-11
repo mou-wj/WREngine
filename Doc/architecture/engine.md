@@ -343,9 +343,9 @@ SceneComponent* m_RootComponent = nullptr;
 
 ---
 
-## 7. 资源管理：`AssetManager` / `AssetRegistry`
+## 7. 文件资产与运行时资源管理
 
-资产管理保留在 Engine 内部，不新增独立编译模块。资产拥有其加载的资源，管理器负责资产的定位、加载请求与驻留；组件拥有仅供自身使用的运行时材质实例。环境光的 IBL 计算产物由 EnvironmentLightResourceManager 管理，输入使用 TextureAsset，生成结果不定义为文件资产。
+`AssetManager` 负责文件定位、加载请求与元数据驻留。图片、网格和材质资产保存来源信息及 `AssetResourceKey`，由 `AssetResourceMgr` 统一提供运行时资源访问，按类型管理内部资源表。网格组件持有实际网格，并按需创建独占的材质实例。环境光的 IBL 计算产物继续由 `EnvironmentLightResourceManager` 管理。
 
 ### 7.1 文件与职责
 
@@ -354,24 +354,27 @@ SceneComponent* m_RootComponent = nullptr;
 | `Asset.h` | `IAsset`、资产共享引用、`AssetInfo` 元数据 |
 | `AssetRegistry.h/.cpp` | 路径/名称元数据查询，返回快照；不持有实际资源 |
 | `AssetManager.h/.cpp` | 规范化路径、类型检查、请求合并、驻留和关闭；模板只包装通用实现 |
-| `TextureAsset.h/.cpp` | 拥有纹理，封装纹理加载 |
-| `StaticMeshAsset.h/.cpp`、`Shape.cpp` | 拥有网格，封装 glTF 加载、基础几何资产创建和材质依赖构建 |
-| `MaterialAsset.h/.cpp` | 独占拥有 `Material`，读取材质 JSON，保留纹理资产依赖 |
+| `AssetResourceMgr.h/.cpp` | 三类运行时资源的按 Key 登记、查找和回收 |
+| `TextureAsset.h/.cpp` | 纹理文件元数据，提供 Key 和已有纹理访问入口 |
+| `StaticMeshAsset.h/.cpp`、`Shape.cpp` | 网格元数据，提供 glTF 加载、基础几何创建和材质依赖构建入口 |
+| `MaterialAsset.h/.cpp` | 材质元数据，提供 JSON 读取、保存及已有材质访问入口 |
 | `EnvironmentLightResourceManager.h/.cpp` | 接收 TextureAsset，构建/复用非资产的环境光结果，应用到天空光并显式释放 |
 
-为兼容原调用方，`AssetManager.h` 暂时包含上述文件资产头；这些头主要使用前置声明，文件解析及图形资源相关依赖位于具体实现中。环境光管理器由使用方直接包含，不进入 AssetManager 或 AssetRegistry。没有新增 `MaterialInstanceAsset`，也没有引入尚无实际用途的加载器注册框架。
+为兼容原调用方，`AssetManager.h` 仍包含三种文件资产头。图形资源相关依赖位于具体实现中。环境光管理器由使用方直接包含。材质实例仍属于组件。
 
-文件组织操作由 AssetEditor 执行，Engine::AssetManager::UpdateSourcePaths 只协调资产元数据和路径表：移动后沿用原资源对象，删除源文件则解除源路径及缓存关联。IAsset 的受保护 SetSourcePath 只允许管理器协调调用，三个文件资产覆写；未支持该能力的其他派生类型明确报错。编辑前由控制线程 WaitForLoads，文件操作成功后才更新表；不是任意并发文件热重载机制。名称与运行时内容不因目录移动重建，仍被组件/材质/工具拥有的资源不会因删除磁盘源而强制销毁。锁和生命周期见 [文件操作实现](../key_implemetion/performance/05-assets-materials-and-instance-data.md#资源文件移动重命名与删除)。
+文件组织操作由 AssetEditor 执行。控制线程先调用 `WaitForLoads`，文件操作成功后再用 `UpdateSourcePaths` 更新路径索引及元数据。移动沿用原 Key，删除路径后已有 Key 仍可查询运行时对象。重新导入同一路径会获得新 Key。资源回收由运行时管理器在已有 GPU 完成点处理。 [文件操作](../key_implemetion/performance/05-assets-materials-and-instance-data.md#资源文件移动重命名与删除)
 
 ### 7.2 资源所有权
 
 ```text
-AssetManager --驻留引用--> StaticMeshAsset --拥有--> StaticMesh
-StaticMeshComponent --使用引用--> StaticMeshAsset
-StaticMesh --材质依赖引用--> MaterialAsset --独占拥有--> Material
-MaterialAsset --纹理依赖引用--> TextureAsset --拥有--> RenderTexture
+AssetManager --驻留--> TextureAsset / StaticMeshAsset / MaterialAsset
+文件资产 --运行时 Key--> AssetResourceMgr
+AssetResourceMgr --按类型持有--> RenderTexture / StaticMesh / Material
+StaticMeshComponent --使用引用--> StaticMesh
+StaticMesh / 组件材质覆盖 --依赖元数据--> MaterialAsset
+Material / MaterialInstance --纹理参数引用--> TextureAsset
 StaticMeshComponent --独占拥有--> MaterialInstance（按槽位、按需创建）
-MaterialInstance --父资产引用--> MaterialAsset
+MaterialInstance --使用引用--> 父 Material
 EnvironmentLightResourceManager --拥有--> EnvironmentLightResource --输入引用--> TextureAsset
 EnvironmentLightResource --拥有--> diffuse/specular IBL RenderTexture
 SkyLightComponent --使用引用--> EnvironmentLightResource
@@ -379,11 +382,11 @@ SkyLightComponent --使用引用--> EnvironmentLightResource
 
 环境光入口为 [EnvironmentLightResourceManager](../../src/Framework/Engine/PublicHeader/EnvironmentLightResourceManager.h)：Build(input) 按输入 TextureAsset 对象身份复用结果，GetDefaultEnvironment 生成无文件依赖的中性灰环境，ApplyEnvironment(sky,result) 绑定或用空引用解除绑定。EnvironmentLightResource 只保存输入和生成纹理，没有 IAsset、Path、Load 或文件注册语义。新建天空光使用默认环境；通用 TextureAsset 属性允许选用资源面板的输入并生成、关联，Reset 恢复默认。控制线程在场景 Remove/Flush 和原 GPU 完成点之后调用 ReleaseUnused；Engine 关闭时 Clear。初始化、引用关系、失败清理及限制见 [环境光工程实现](../key_implemetion/performance/05-assets-materials-and-instance-data.md#环境光计算产物管理)。
 
-`StaticMesh` 和 `Material` 到所属 Asset 的反向引用为弱引用，避免所有权环。兼容接口仍允许传入资产资源的裸指针，但组件会据此获取并保留所属资产；不接受无资产归属的网格或材质。
+`StaticMesh` 和 `Material` 到来源元数据的反向引用为弱引用。组件兼容接口仍接受已登记对象的裸指针。网格组件通过 Key 取得实际网格的共享引用，同时保留供编辑及快照使用的资产元数据。独立使用者通过 `AssetResourceMgr` 的 `FindTexture`、`FindStaticMesh` 或 `FindMaterial` 取得运行时共享引用。 [生命周期与清理点](../key_implemetion/performance/05-assets-materials-and-instance-data.md#文件资产与运行时资源)
 
 glTF 内嵌材质使用 `MaterialAsset::Create` 创建子资产，由网格保存依赖引用，不创建材质实例。子资产路径形如 `模型路径#material/索引`，当前不单独写盘或注册到全局管理器。缺失材质的 primitive 显式加载并引用默认 `MaterialAsset`，调用方不必预加载默认材质。
 
-`StaticMeshAsset::CreateShape(EBasicMeshShape)` 在既有 Shape.cpp 中复用几何生成器，创建独立网格、默认材质依赖及距离场，设置资源到资产的弱引用，供组件保留资产。它不借用全局 GStaticMesh_*，不增加缓存；builtin 标识不交给 LoadSync。工程保存实际顶点/索引数据，加载由 StaticMeshAsset::Create 接收恢复的网格，不重新调用生成器或读取源模型。分配和释放条件见 [资产实现](../key_implemetion/performance/05-assets-materials-and-instance-data.md)。
+`StaticMeshAsset::CreateShape(EBasicMeshShape)` 复用 Shape.cpp 的几何生成器，创建独立网格、默认材质依赖及距离场，并登记运行时 Key。builtin 标识用于描述来源。工程保存实际顶点和索引，加载由 `StaticMeshAsset::Create` 登记恢复的网格。 [分配和释放条件](../key_implemetion/performance/05-assets-materials-and-instance-data.md#基础几何资产的创建入口)
 
 虚拟几何的 CPU Build 和原 RHI 缓冲仍由 StaticMeshRenderData::VirtualGeometryData 持有。新增的 VirtualGeometryPageStorage 在 Engine 内提供派生 Page 文件的构建、压缩和独立读取，不创建 GPU 或后台线程；InitializeStreamingResources 为同一资源创建有限物理槽，原 InitializeResources 保留全量上传行为。GPU 驻留与请求调度属于 Renderer 的显式 Cache，未加入 AssetManager 或工程保存格式，职责与调用约定见 [虚拟几何流送](../key_implemetion/performance/11-virtual-geometry-streaming.md)。
 
@@ -408,7 +411,7 @@ component.SetMaterialParameterValue<
 component.ResetMaterialInstance(0);
 ```
 
-实例只保存参数覆盖，并强引用父 `MaterialAsset`；父材质版本变化后重建有效参数，保留实例自己的覆盖。参数内部键区分名称、语义和类型，允许同名颜色值与纹理参数共存。材质 JSON 接受旧 `parameters` 和现有分组格式 `scalarParameters/vectorParameters/textureParameters`，常用名称统一映射到渲染侧的 `BaseColor/Roughness/Metallic/Normal`。
+实例保存参数覆盖和父材质的共享引用，并保留父资产元数据供编辑和保存。父材质版本变化后重建有效参数，保留实例自己的覆盖。参数内部键区分名称、语义和类型，允许同名颜色值与纹理参数共存。材质 JSON 接受旧 `parameters` 和现有分组格式 `scalarParameters/vectorParameters/textureParameters`，常用名称统一映射到渲染侧的 `BaseColor/Roughness/Metallic/Normal`。
 
 `StaticMeshDrawBuild` 从组件 `GetMaterial` 取有效材质，使运行时实例参与实际绘制。编辑器以后应调用组件编辑接口；直接修改 `MaterialAsset::GetMaterial()` 会修改共享母材质，不代表只编辑选中的网格。
 

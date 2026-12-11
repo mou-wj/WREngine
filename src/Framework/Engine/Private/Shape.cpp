@@ -476,10 +476,8 @@ std::shared_ptr<StaticMeshAsset> StaticMeshAsset::CreateShape(EBasicMeshShape sh
     if (!material) throw std::runtime_error("Cannot load the basic mesh default material");
     mesh->AddMaterial(std::move(material));
     GDistanceFieldMgr.BuildMeshDistanceField(*mesh->GetRenderData());
-    auto asset = std::make_shared<StaticMeshAsset>(std::string("builtin://shape/") + name);
-    asset->m_Name = name;
-    asset->m_Mesh = std::move(mesh);
-    asset->m_Mesh->SetAsset(asset);
+    auto asset = Create(name, std::move(mesh));
+    asset->m_Path = std::string("builtin://shape/") + name;
     return asset;
 }
 

@@ -1,4 +1,9 @@
 #include "TestBase.h"
+#include "AssetManager.h"
+#include "AssetResourceMgr.h"
+#include "PathInfo.h"
+#include <filesystem>
+#include <fstream>
 #include <string_view>
 #include "Material.h"
 #include "MaterialShaderParameter.h"
@@ -73,10 +78,13 @@ public:
         if (parameters.TextureData.NormalTexture->GetRHITexture() != secondTexture->GetRHI() ||
             parameters.TextureData.NormalTexture->GetRHITexture() == firstRHI)
             throw std::runtime_error("Texture replacement reused a different resource with the same name");
+        CheckFileTextureLifetime();
         std::cout << "Material uniforms, GPU-initialized defaults, normal mask and texture replacement bindings passed" << std::endl;
     }
     void Teardown() override
     {
+        Engine::AssetManager::Get().Clear();
+        Engine::AssetResourceMgr::ReleaseUnused();
         Engine::GMeshMaterialShaderMap.Clear();
         Engine::GMaterialShaderMap.Clear();
         RenderCore::ReleaseGlobalRenderResource();
@@ -85,6 +93,40 @@ public:
         m_Api.reset();
     }
 private:
+    static void CheckFileTextureLifetime()
+    {
+        using namespace Engine;
+        namespace fs = std::filesystem;
+        const auto directory = fs::path(Core::GetProjectDir()) / "out/diagnostics/asset-resource-manager";
+        fs::create_directories(directory);
+        const auto path = directory / "readback.ppm";
+        {
+            std::ofstream file(path, std::ios::binary);
+            file << "P6\n1 1\n255\n" << char(30) << char(73) << char(119);
+            if (!file) throw std::runtime_error("Cannot write the texture lifetime fixture");
+        }
+        auto& assets = AssetManager::Get();
+        auto asset = assets.LoadSync<TextureAsset>(path.generic_string());
+        if (!asset) throw std::runtime_error("Cannot load the texture lifetime fixture");
+        const auto key = asset->GetResourceKey();
+        auto texture = AssetResourceMgr::FindTexture(key);
+        assets.WaitForLoads();
+        fs::remove(path);
+        assets.UpdateSourcePaths(path.generic_string(), {});
+        asset.reset();
+        AssetResourceMgr::ReleaseUnused();
+        if (!texture || AssetResourceMgr::FindTexture(key) != texture)
+            throw std::runtime_error("File deletion invalidated a retained GPU texture");
+        std::array<uint8_t, 4> pixel{};
+        texture->ReadData(pixel.data(), 0, 0);
+        if (pixel != std::array<uint8_t, 4>{30, 73, 119, 255})
+            throw std::runtime_error("Retained texture pixels changed after file deletion");
+        texture.reset();
+        if (AssetResourceMgr::FindTexture(key))
+            throw std::runtime_error("Texture survived after releasing its final runtime reference");
+        std::cout << "GPU texture readback after asset deletion passed" << std::endl;
+    }
+
     std::unique_ptr<RHI::RHIApi> m_Api;
 };
 REGISTER_RENDER_TEST("MaterialBindingTest",MaterialBindingTest);

@@ -1,4 +1,5 @@
 #include "TestBase.h"
+#include "AssetResourceMgr.h"
 #include "../Framework/Renderer/Private/GI/SurfaceCacheMaterial.h"
 #include "DistanceFieldMgr.h"
 #include "GlobalShader.h"
@@ -396,6 +397,7 @@ namespace Test
             GShaderMap.Clear();
             RHIPipelineStateCache::ClearAll();
             GTransientResourceAllocator.ReleaseRHI();
+            Engine::AssetResourceMgr::ReleaseUnused();
             ReleaseGlobalRenderResource();
             GRHIApi->Shutdown();
             delete GRHIApi;

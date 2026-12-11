@@ -1,6 +1,8 @@
 #include "TestBase.h"
 #include "AssetManager.h"
+#include "AssetResourceMgr.h"
 #include "Material.h"
+#include "RenderResource.h"
 #include "StaticMeshComponent.h"
 #include "PathInfo.h"
 #include <atomic>
@@ -56,6 +58,55 @@ class WrongTypeAsset : public CountingAsset
 public:
     using CountingAsset::CountingAsset;
 };
+
+void TestResourceLifetime(Engine::AssetManager& manager, const std::string& path)
+{
+    using namespace Engine;
+    namespace fs = std::filesystem;
+    const std::string moved = path + ".moved.json";
+    auto asset = manager.LoadSync<MaterialAsset>(path);
+    const auto key = asset->GetResourceKey();
+    auto resource = AssetResourceMgr::FindMaterial(key);
+    Require(resource && resource.get() == asset->GetMaterial(), "Material key did not resolve the loaded resource");
+
+    manager.WaitForLoads();
+    fs::rename(path, moved);
+    manager.UpdateSourcePaths(path, moved);
+    Require(manager.LoadSync<MaterialAsset>(moved) == asset && asset->GetResourceKey() == key,
+        "Moving the file changed the resource identity");
+
+    fs::copy_file(moved, path, fs::copy_options::overwrite_existing);
+    auto replacement = manager.LoadSync<MaterialAsset>(path);
+    Require(replacement && replacement->GetResourceKey() != key && replacement->GetMaterial() != resource.get(),
+        "Reimport at the same path reused a different generation's resource");
+
+    std::weak_ptr<MaterialAsset> removedAsset = asset;
+    fs::remove(moved);
+    manager.UpdateSourcePaths(moved, {});
+    Require(asset->GetPath().empty() && !manager.GetAssetShared<MaterialAsset>(moved),
+        "Deleted material remained discoverable by its file path");
+    asset.reset();
+    Require(removedAsset.expired() && AssetResourceMgr::FindMaterial(key) == resource &&
+        std::abs(Roughness(resource.get()) - 0.5f) < 0.0001f, "Deleting the file or its asset destroyed the runtime material");
+
+    auto mesh = StaticMeshAsset::Create("Runtime mesh", std::make_shared<StaticMesh>(std::make_shared<StaticMeshRenderData>()));
+    auto texture = TextureAsset::Create("Runtime texture", std::make_shared<RenderCore::RenderTexture>(RHI::RHITextureDesc{}));
+    const auto meshKey = mesh->GetResourceKey();
+    const auto textureKey = texture->GetResourceKey();
+    Require(meshKey != textureKey && meshKey != key && textureKey != key, "Resource keys collided across managers");
+    Require(!AssetResourceMgr::FindTexture(meshKey) && !AssetResourceMgr::FindStaticMesh(key) &&
+        !AssetResourceMgr::FindMaterial(textureKey), "A resource key resolved to the wrong type");
+    mesh.reset();
+    texture.reset();
+    Require(AssetResourceMgr::FindStaticMesh(meshKey) && AssetResourceMgr::FindTexture(textureKey),
+        "Destroying asset metadata removed its runtime resource");
+    AssetResourceMgr::ReleaseUnused();
+    Require(!AssetResourceMgr::FindStaticMesh(meshKey) && !AssetResourceMgr::FindTexture(textureKey),
+        "Unused runtime mesh or texture leaked after collection");
+    Require(AssetResourceMgr::FindMaterial(key) == resource, "Collection invalidated a retained runtime material");
+    resource.reset();
+    Require(!AssetResourceMgr::FindMaterial(key), "Material leaked after the final runtime reference was released");
+}
 }
 
 class AssetOwnershipTest : public TestBase
@@ -77,7 +128,11 @@ public:
         })";
         if (!file) throw std::runtime_error("Cannot write asset ownership fixture");
     }
-    void Teardown() override { Engine::AssetManager::Get().Clear(); }
+    void Teardown() override
+    {
+        Engine::AssetManager::Get().Clear();
+        Engine::AssetResourceMgr::ReleaseUnused();
+    }
 
     void Run() override
     {
@@ -128,6 +183,7 @@ public:
         Require(!lifetime.expired(), "Second component lost its material owner");
         second.SetMaterial(0, nullptr);
         Require(lifetime.expired(), "Material dependency leaked after the last component released it");
+        TestResourceLifetime(manager, path);
 
         auto started = Gate.Started.get_future();
         std::shared_ptr<CountingAsset> results[2];
@@ -151,7 +207,7 @@ public:
         try { manager.LoadSync<WrongTypeAsset>(countingPath); }
         catch (const std::invalid_argument&) { rejected = true; }
         Require(rejected, "A cached asset was returned as the wrong type");
-        std::cout << "Asset ownership, lazy material instances, JSON, indexing and request coalescing passed" << std::endl;
+        std::cout << "Asset and runtime resource lifetimes, material instances, indexing and request coalescing passed" << std::endl;
     }
 };
 

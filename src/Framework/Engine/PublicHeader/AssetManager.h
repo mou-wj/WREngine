@@ -67,7 +67,7 @@ public:
         return nullptr;
     }
 
-    // Release residency only; components and asset dependencies can keep assets alive.
+    // Release file asset residency. Runtime resource retirement is independent.
     void Unload(const std::string& path);
     void Clear();
     std::vector<AssetSP> GetResidentAssets() const;
@@ -79,6 +79,10 @@ public:
     void Shutdown();
 
 private:
+    friend class TextureAsset;
+    friend class StaticMeshAsset;
+    friend class MaterialAsset;
+    static AssetResourceKey AllocateResourceKey();
     using AssetFactory = std::function<AssetSP(const std::string&)>;
     struct LoadRequest
     {

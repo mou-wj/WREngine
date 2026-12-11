@@ -11,20 +11,15 @@
 using namespace RenderCore;
 namespace Engine {
 StaticMeshAsset::StaticMeshAsset(const std::string& path) : m_Name(Core::GetFileName(path)), m_Path(path) {}
-StaticMeshAsset::~StaticMeshAsset()
-{
-    // Scene removal and its explicit completion point precede destruction of the asset owner.
-    if (m_Mesh) if (auto data=m_Mesh->GetRenderData()) GDistanceFieldMgr.ReleaseMeshDistanceField(*data);
-}
+StaticMeshAsset::~StaticMeshAsset() = default;
 std::shared_ptr<StaticMeshAsset> StaticMeshAsset::Create(const std::string& name, std::shared_ptr<StaticMesh> mesh)
 {
-    if (!mesh) throw std::invalid_argument("Cannot adopt a null project mesh");
-    if (mesh->GetAsset()) throw std::invalid_argument("Mesh already has an asset owner");
     auto asset = std::make_shared<StaticMeshAsset>(name);
     asset->m_Name = name;
     asset->m_Path.clear(); // Project objects have no source-file identity.
-    asset->m_Mesh = std::move(mesh);
-    asset->m_Mesh->SetAsset(asset);
+    const auto key = AssetManager::AllocateResourceKey();
+    AssetResourceMgr::RegisterStaticMesh(key, asset, std::move(mesh));
+    asset->m_ResourceKey = key;
     return asset;
 }
     namespace
@@ -237,10 +232,29 @@ std::shared_ptr<StaticMeshAsset> StaticMeshAsset::Create(const std::string& name
         }
         return staticMesh;
     }
-	bool StaticMeshAsset::Load()
-	{
-		m_Mesh = LoadMesh(m_Path);
-        if (m_Mesh) m_Mesh->SetAsset(std::static_pointer_cast<StaticMeshAsset>(shared_from_this()));
-        return m_Mesh != nullptr;
-	}
+    bool AssetResourceMgr::LoadStaticMesh(AssetResourceKey key, const std::shared_ptr<StaticMeshAsset>& asset)
+    {
+        auto mesh = LoadMesh(asset->GetPath());
+        if (!mesh)
+        {
+            return false;
+        }
+        RegisterStaticMesh(key, asset, std::move(mesh));
+        return true;
+    }
+
+    bool StaticMeshAsset::Load()
+    {
+        if (m_ResourceKey != AssetResourceKey::Invalid)
+        {
+            return GetMesh() != nullptr;
+        }
+        const auto key = AssetManager::AllocateResourceKey();
+        if (!AssetResourceMgr::LoadStaticMesh(key, std::static_pointer_cast<StaticMeshAsset>(shared_from_this())))
+        {
+            return false;
+        }
+        m_ResourceKey = key;
+        return true;
+    }
 }

@@ -123,9 +123,16 @@ std::shared_ptr<const MaterialRenderProxy> Material::GetRenderProxyShared() cons
 }
 MaterialInstance::MaterialInstance(std::shared_ptr<MaterialAsset> parent) : m_ParentAsset(std::move(parent))
 {
-    if (!m_ParentAsset || !m_ParentAsset->GetMaterial()) throw std::invalid_argument("A material instance requires a loaded parent MaterialAsset");
+    if (m_ParentAsset)
+    {
+        m_ParentMaterial = AssetResourceMgr::FindMaterial(m_ParentAsset->GetResourceKey());
+    }
+    if (!m_ParentMaterial)
+    {
+        throw std::invalid_argument("A material instance requires a registered parent material");
+    }
 }
-const Material* MaterialInstance::GetMaterial() const { return m_ParentAsset->GetMaterial(); }
+const Material* MaterialInstance::GetMaterial() const { return m_ParentMaterial.get(); }
 EBlendMode MaterialInstance::GetBlendMode() const { return GetMaterial()->GetBlendMode(); }
 EShadingModel MaterialInstance::GetShadingModel() const { return GetMaterial()->GetShadingModel(); }
 uint64_t MaterialInstance::GetRevision() const { return m_Revision + GetMaterial()->GetRevision(); }

@@ -2,6 +2,7 @@
 #include "IEngine.h"
 #include "DistanceFieldMgr.h"
 #include "AssetManager.h"
+#include "AssetResourceMgr.h"
 #include "EnvironmentLightResourceManager.h"
 namespace Engine {
 
@@ -31,6 +32,7 @@ namespace Engine {
             EngineObj->Shutdown();
             EngineObj.reset();
         }
+        AssetResourceMgr::Clear();
         GDistanceFieldMgr.Release();
         m_bLoaded = false;
     }

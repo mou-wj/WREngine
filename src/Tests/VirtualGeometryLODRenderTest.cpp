@@ -1,4 +1,5 @@
 #include "TestBase.h"
+#include "AssetResourceMgr.h"
 #include "../Framework/Renderer/Private/VirtualGeometry/VirtualGeometryMaterialResolvePass.h"
 #include "../Framework/Renderer/Private/VirtualGeometry/VirtualGeometryLODSelection.h"
 #include "StaticMesh.h"
@@ -302,6 +303,7 @@ namespace Test
             RenderCore::GShaderMap.Clear();
             RHI::RHIPipelineStateCache::ClearAll();
             RenderCore::GTransientResourceAllocator.ReleaseRHI();
+            Engine::AssetResourceMgr::ReleaseUnused();
             RenderCore::ReleaseGlobalRenderResource();
             RHI::GRHIApi->Shutdown();
             delete RHI::GRHIApi;

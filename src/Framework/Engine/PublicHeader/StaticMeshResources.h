@@ -90,7 +90,7 @@ namespace Engine {
     public:
 
         StaticMeshRenderData() = default;
-        ~StaticMeshRenderData() = default;
+        ~StaticMeshRenderData();
 
         // LOD resources (LOD0 = highest detail)
         std::vector<LODResource> LODResources;

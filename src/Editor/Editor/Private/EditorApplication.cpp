@@ -13,6 +13,7 @@
 #include "AgentViewer.h"
 #include "Widgets/ImFileDialogWidget.h"
 #include "AssetManager.h"
+#include "AssetResourceMgr.h"
 #include "StaticMeshAsset.h"
 #include "PathInfo.h"
 #include "imgui.h"
@@ -507,12 +508,23 @@ namespace Editor
         const auto content=fs::weakly_canonical(root/"Content");
         const auto relative=content.lexically_relative(root);
         if (relative.empty() || relative.is_absolute() || *relative.begin()=="..") throw std::runtime_error("Project content must stay inside its directory");
-        auto objects=Engine::ProjectArchive::Load(root);
-        fs::create_directories(content); // Saved snapshots do not depend on the import folder.
         m_Window->WaitForLastDraw();
-        m_Scene->ReplaceObjects(std::move(objects));
+        try
+        {
+            auto objects = Engine::ProjectArchive::Load(root);
+            fs::create_directories(content); // Saved snapshots do not depend on the import folder.
+            m_Scene->ReplaceObjects(std::move(objects));
+        }
+        catch (...)
+        {
+            Engine::AssetResourceMgr::ReleaseUnused();
+            throw;
+        }
         m_AgentViewer->SetSceneProject(MaterialLibrary::PathText(root.filename()));
-        ResetProjectPanels(); Engine::AssetManager::Get().Clear(); m_ProjectDirectory=root;
+        ResetProjectPanels();
+        Engine::AssetManager::Get().Clear();
+        Engine::AssetResourceMgr::ReleaseUnused();
+        m_ProjectDirectory=root;
         m_ScenePanel->SetCreationEnabled(true);
         m_AssetPanel->SetContentRoot(content); m_MaterialPanel->SetContentRoot(content); m_ProjectError.clear();
         m_AssetPanel->SetProjectAssets(m_Scene->GetProjectAssets());
@@ -521,7 +533,9 @@ namespace Editor
     {
         m_Window->WaitForLastDraw();
         ResetProjectPanels();
-        m_Scene->ClearObjects(); Engine::AssetManager::Get().Clear();
+        m_Scene->ClearObjects();
+        Engine::AssetManager::Get().Clear();
+        Engine::AssetResourceMgr::ReleaseUnused();
         m_AgentViewer->SetSceneProject({});
         m_ProjectDirectory.clear(); m_ProjectError.clear();
     }
