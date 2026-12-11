@@ -9,6 +9,14 @@ namespace Editor
     {
         using Json = AgentToolRegistry::Json;
 
+        AgentToolRegistry::Step Completed(Json result)
+        {
+            return [result = std::move(result)](bool bCancel)
+            {
+                return bCancel ? AgentToolRegistry::Failure("Cancelled", "The tool was not executed.") : result;
+            };
+        }
+
         std::string ValidateArguments(const Json& schema, Json& value, const std::string& path)
         {
             const auto type = schema.value("type", "");
@@ -90,12 +98,28 @@ namespace Editor
 
     bool AgentToolRegistry::Register(std::string name, std::string description, Json parameters, Execute execute)
     {
-        if (name.empty() || !execute || std::ranges::any_of(m_Tools, [&](const Tool& tool) { return tool.Definition["name"] == name; }))
+        if (!execute)
+        {
+            return false;
+        }
+        return RegisterIncremental(std::move(name), std::move(description), std::move(parameters),
+            [execute = std::move(execute)](const Json& arguments) -> Step
+            {
+                return [execute, arguments](bool bCancel)
+                {
+                    return bCancel ? Failure("Cancelled", "The tool was not executed.") : execute(arguments);
+                };
+            });
+    }
+
+    bool AgentToolRegistry::RegisterIncremental(std::string name, std::string description, Json parameters, Prepare prepare)
+    {
+        if (name.empty() || !prepare || std::ranges::any_of(m_Tools, [&](const Tool& tool) { return tool.Definition["name"] == name; }))
         {
             return false;
         }
         parameters["additionalProperties"] = false;
-        m_Tools.push_back({{{"name", std::move(name)}, {"description", std::move(description)}, {"parameters", std::move(parameters)}}, std::move(execute)});
+        m_Tools.push_back({{{"name", std::move(name)}, {"description", std::move(description)}, {"parameters", std::move(parameters)}}, std::move(prepare)});
         return true;
     }
 
@@ -109,21 +133,47 @@ namespace Editor
         return definitions;
     }
 
-    AgentToolRegistry::Json AgentToolRegistry::Invoke(const std::string& name, Json arguments) const
+    AgentToolRegistry::Step AgentToolRegistry::Begin(const std::string& name, Json arguments) const
     {
         const auto tool = std::ranges::find_if(m_Tools, [&](const Tool& candidate) { return candidate.Definition["name"] == name; });
         if (tool == m_Tools.end())
         {
-            return Failure("UnknownTool", "No registered tool named " + name + ".");
+            return Completed(Failure("UnknownTool", "No registered tool named " + name + "."));
         }
         try
         {
             auto error = ValidateArguments(tool->Definition["parameters"], arguments, "Arguments");
-            return error.empty() ? tool->ExecuteFunction(arguments) : Failure("InvalidArguments", std::move(error));
+            if (!error.empty())
+            {
+                return Completed(Failure("InvalidArguments", std::move(error)));
+            }
+            return [step = tool->PrepareFunction(arguments)](bool bCancel) -> std::optional<Json>
+            {
+                try
+                {
+                    return step(bCancel);
+                }
+                catch (const std::exception& exception)
+                {
+                    return Failure("ExecutionFailed", exception.what());
+                }
+            };
         }
         catch (const std::exception& exception)
         {
-            return Failure("ExecutionFailed", exception.what());
+            return Completed(Failure("ExecutionFailed", exception.what()));
+        }
+    }
+
+    AgentToolRegistry::Json AgentToolRegistry::Invoke(const std::string& name, Json arguments) const
+    {
+        auto step = Begin(name, std::move(arguments));
+        while (true)
+        {
+            if (auto result = step(false))
+            {
+                return std::move(*result);
+            }
         }
     }
 

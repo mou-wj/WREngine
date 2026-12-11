@@ -21,6 +21,11 @@ Ollama 由用户在引擎外运行。默认地址为 `http://127.0.0.1:11434`。
 | GetSupportedLightTypes | 列出 DirectionalLight、PointLight、SpotLight、SkyLight 及各类型可用参数。 |
 | AddShape | 创建一个基础网格，返回节点 ID、名称和实际位置、旋转、缩放。 |
 | AddLight | 创建一个光源，返回节点 ID、名称和实际可用属性。 |
+| AddSceneObjects | 在同一批中创建指定数量的基础形状和光源，支持随机类型、随机位置和固定属性。返回成功数、失败数、取消数及已创建节点的 ID。 |
+
+例如可以发送「在 X、Z 各 -10 到 10 米、Y 为 0 的区域随机添加 20 个基础形状，再在 Y 为 3 米的平面随机添加 6 盏点光源，关闭点光源阴影」。批量工具通过 `Items` 指定多组类型和数量，每项可带名称、变换或灯光属性。`Type` 可指定具体类型，也可使用 `ShapeType` 或 `LightType` 指定具体形状或光源。选择 `RandomShape`、`RandomLight` 或 `Random` 时，可用 `Choices` 限定候选类型。需要重现随机结果时可指定 `Seed`。
+
+每批最多 128 个对象，可用多批处理更多对象。随机位置可指定 `PositionMin` 和 `PositionMax`，同一轴的两个值相同表示固定该轴。随机类型或同一组的多个对象在省略位置时默认散布。也可用 `RandomPosition=true` 为单个对象启用默认散布范围，`RandomPosition=false` 则关闭默认散布。需要全部对象放在同一点时显式设置 `Position`。默认 X、Z 在原点前后各 5 米内取样，形状 Y 为 0，灯光 Y 为 1 到 5 米。默认随机池包含四种基础形状及点光、聚光和方向光，天空光可显式指定。运行过程中个别对象失败时继续处理其余对象。Stop 会保留已创建的节点，并取消该批尚未执行的节点。
 
 位置以米计，世界 +X 向右、+Y 向上、+Z 为前视观察侧。Euler 旋转使用度，矩阵顺序为 Rz·Ry·Rx。Spot 和 Directional 的变换后局部 +X 是照射方向。灯光颜色参数使用线性 RGB，强度沿用 Engine 的光照倍率。点光不接收旋转，Spot 的内外半角以度传入，Directional 的位置只改变示意图标，Sky 无变换或光照参数且每个场景最多一个。
 

@@ -74,7 +74,7 @@ MaterialEditor 不再引用场景模块或资产面板类型。公共 MaterialEd
 
 EditorApplication 为 RenderGraphViewer 标记每个编辑器绘制帧的捕获边界。采集由 RenderCore 完成，窗口只持有已发布的只读数据，独立预览沿用各自的构图和绘制入口。 [操作说明](../../specification/rendergraphviewer_spec.md)
 
-EditorApplication 把当前 EditorScene 借给 AgentViewer。AgentViewer 私有的 EngineTools 使用 SceneEditor 公共创建入口，场景节点和组件仍由 EditorScene 持有。宿主在工程切换时取消待执行工具，并在每帧场景及界面绘制前消费新结果。 [通信与执行时序](../../key_implemetion/performance/22-agent-viewer.md)
+EditorApplication 把当前 EditorScene 借给 AgentViewer。EngineTools 使用 SceneEditor 公共创建入口，场景节点和组件由 EditorScene 持有。宿主在每帧绘制场景及界面前推进创建，工程切换时取消待执行对象。 [通信与执行时序](../../key_implemetion/performance/22-agent-viewer.md)
 
 ### 光源节点与场景提示绘制
 
@@ -135,7 +135,7 @@ UI 确认只保存工程操作及路径，在下一 TickFrame 的绘制前执行
 
 只有 Objects 子区域中未被列表项占用的空白处才打开创建菜单。Add light 提供 Point light、Spot light、Directional light、Sky light；Add mesh 提供 Engine::Shape 已有的 Cube、Sphere、Plane、Cylinder。未打开工程时禁用创建，已有天空光时禁用第二个 Sky light。新节点位于世界原点并自动选中，光源继续使用既有属性面板、拾取和提示绘制。
 
-EditorScenePanel 只通过 SetOnAddObject 回调提交 EEditorSceneObject 值，EditorApplication 保存一个待执行值，在下一 TickFrame、窗口 Draw 和属性栏布局更新之前调用 EditorScene::AddObject。关闭或切换工程清空该请求，失败写入已有工程错误提示；不在生成 ImDrawData 期间分配模型资源或刷新场景。基础几何由 StaticMeshAsset::CreateShape 复用 Engine 生成器并拥有资源，随后沿 AddMesh 注册组件，不直接将无资产归属的全局 StaticMesh 交给组件。所有权和完成点见 [资产实现](../../key_implemetion/performance/05-assets-materials-and-instance-data.md) 与 [UI 生命周期](../../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md)。
+EditorScenePanel 通过 SetOnAddObject 提交 EEditorSceneObject 值，EditorApplication 在下一 TickFrame、窗口 Draw 和属性栏布局更新前调用 EditorScene::AddObject。关闭或切换工程时清空该请求，失败写入已有工程错误提示。首次创建一种基础形状时调用 StaticMeshAsset::CreateShape。已有同类基础节点时共享网格及局部距离场，每次仍通过 AddMesh 注册独立组件。 [资产实现](../../key_implemetion/performance/05-assets-materials-and-instance-data.md) [UI 生命周期](../../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md)
 
 实际界面、基础几何 VF 组合修复和后端验证限制见 [2026-11-01 记录](../../dev/bugfix/故障与修复记录-2026-11-01.md)。
 

@@ -340,14 +340,18 @@ namespace Editor
         auto& calls = m_Messages.back().ToolCalls;
         if (m_bCancelled || !bEnableTools)
         {
+            const bool bCommit = m_bHasToolResult || (m_ActiveTool && !m_Turn.empty());
             for (; m_NextTool < calls.size(); ++m_NextTool)
             {
                 auto& call = calls[m_NextTool];
                 call.State = EAgentToolState::Cancelled;
-                call.Result = AgentToolRegistry::Failure("Cancelled", "The tool was not executed.");
-                m_Turn.push_back({{"role", "tool"}, {"tool_name", call.Name}, {"content", call.Result.dump()}});
+                const auto result = m_ActiveTool ? m_ActiveTool(true) : std::nullopt;
+                call.Result = result.value_or(AgentToolRegistry::Failure("Cancelled", "The tool was not executed."));
+                m_ActiveTool = {};
+                m_Turn.push_back({{"role", "tool"}, {"tool_name", call.Name},
+                    {"content", call.Result.dump(-1, ' ', false, Json::error_handler_t::replace)}});
             }
-            FinishChat(m_bHasToolResult);
+            FinishChat(bCommit);
             return;
         }
         if (m_NextTool == calls.size())
@@ -359,9 +363,16 @@ namespace Editor
         if (call.State == EAgentToolState::Pending)
         {
             call.State = EAgentToolState::Executing;
+            m_ActiveTool = m_ToolRegistry.Begin(call.Name, call.Arguments);
             return;
         }
-        call.Result = m_ToolRegistry.Invoke(call.Name, call.Arguments);
+        auto result = m_ActiveTool(false);
+        if (!result)
+        {
+            return;
+        }
+        m_ActiveTool = {};
+        call.Result = std::move(*result);
         call.State = call.Result.value("Success", false) ? EAgentToolState::Success : EAgentToolState::Failed;
         m_Turn.push_back({{"role", "tool"}, {"tool_name", call.Name}, {"content", call.Result.dump(-1, ' ', false, Json::error_handler_t::replace)}});
         m_bHasToolResult = true;
@@ -379,6 +390,7 @@ namespace Editor
         }
         m_Turn.clear();
         m_ChatOptions.clear();
+        m_ActiveTool = {};
         m_Action = EAction::None;
         m_Status = !m_bConnected ? "Disconnected" : m_bCancelled ? "Stopped" : "Ready";
     }
@@ -409,6 +421,7 @@ namespace Editor
     {
         Stop();
         m_History.clear();
+        m_Turn.clear();
         m_bHasToolResult = false;
     }
 

@@ -100,7 +100,9 @@ GetResources 为检查工具提供控制线程上的已构建结果快照，返�
 
 [StaticMeshAsset::CreateShape](../../../src/Framework/Engine/Private/Shape.cpp) 用 EBasicMeshShape 选择既有生成器，创建独立 StaticMesh/LOD、顶点和索引资源、默认白色材质依赖及局部距离场。资源登记到 AssetResourceMgr 后返回带 Key 的元数据。组件在 SetStaticMesh 时取得网格和元数据引用。
 
-`builtin://shape/名称` 是内存资产身份，重复创建同类几何仍是不同资产实例，不通过 AssetManager 的文件路径归一化或加载合并。该标识不传给 LoadSync；工程快照保存实际几何并通过 StaticMeshAsset::Create 恢复。EditorApplication 在下一帧绘制前执行创建，再沿 AddMesh/Flush 注册；创建、距离场构建与上传同步执行，可能阻塞该帧。不能在任意后台线程调用，也没有以 CPU shared_ptr 替代 GPU 完成点。工程内容、共享关系和独占实例保存见 [快照实现](10-project-snapshots.md)，右键菜单时序见 [UI 实现](08-ui-rendering-and-window-lifetime.md)。
+EditorScene::AddObject 先在当前节点中查找保留相同内置形状来源的网格。复用时组件共享资源 Key、网格和局部距离场，各节点保持独立变换及材质覆盖。首次创建仍由 CreateShape 分配资源。 [Agent 批量执行](22-agent-viewer.md#场景操作与工程切换)
+
+`builtin://shape/名称` 标识内存资产的基础形状来源。直接调用 CreateShape 每次都会构建资产，EditorScene 的复用发生在进入 CreateShape 之前。工程快照保存几何并通过 StaticMeshAsset::Create 恢复。EditorApplication 在绘制前执行创建，再沿 AddMesh/Flush 注册。首次创建该形状时，距离场构建与上传同步执行，可能占用较多帧时间。工程内容、共享关系和独占实例保存见 [快照实现](10-project-snapshots.md)，现有 GPU 完成点与右键菜单时序见 [UI 实现](08-ui-rendering-and-window-lifetime.md)。
 
 StaticMeshRenderData 析构归还各 LOD 的距离场 Atlas 槽位。调用方先完成场景移除和原 GPU 完成点，再释放实际对象引用。DistanceFieldManager 分配失败时回滚本次分配并报错。 [工程快照](10-project-snapshots.md#代价和验证)
 

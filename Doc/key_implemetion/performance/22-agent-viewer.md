@@ -12,13 +12,15 @@ EditorApplication 拥有 AgentViewer，Inspector 借用该实例绘制标签。A
 
 AgentToolRegistry 保存在 Agent 内部。一个工具的参数描述同时用于生成 Ollama 的 `tools` Schema 和运行时校验，校验包含必选项、默认值、未知字段、类型、数组长度和取值范围。工具调用失败返回结构化结果，网络线程继续只负责传输。
 
-`Agent::ReadToolCalls` 收集 assistant 消息中的原生 `tool_calls`，按调用 ID 或索引识别重传，兼容 Ollama 首条调用省略索引的形式。收到完整回复后，`CompleteChatRound` 才安排执行。Editor 每次 Tick 最多执行一个工具，待处理和执行结果均由 Editor 线程维护。收到 Stop 后取消剩余调用，无需等待另一个线程回传工具结果。已执行的调用以及对应的取消结果保留在会话中，模型能区分已完成和未完成的操作。
+`Agent::ReadToolCalls` 收集 assistant 消息中的原生 `tool_calls`，按调用 ID 或索引识别重传，兼容 Ollama 首条调用省略索引的形式。收到完整回复后，`CompleteChatRound` 才安排执行。Editor 每次 Tick 推进一步，普通工具执行一次调用，批量场景工具最多创建一个节点。待处理和执行结果均由 Editor 线程维护。收到 Stop 后取消当前批次未执行的对象及后续调用。已完成的对象 ID 和取消数量随结果保留在会话中。
 
 每一批实际结果作为 `role=tool` 消息写入本轮对话，经原来的 HTTP worker 返回模型。用户请求最多执行六轮、十六次工具调用。达到限额或流中断时停止派发。 [Agent](../../../src/Editor/AgentViewer/Private/Agent.cpp) [AgentToolRegistry](../../../src/Editor/AgentViewer/Private/AgentToolRegistry.cpp)
 
 ## 场景操作与工程切换
 
-EngineTools 注册五个场景工具。注册时捕获 EditorScene 及当前工程名的借用引用。工具通过 `EditorScene::AddObject` 复用基础网格资产、默认材质及光源默认参数。该入口在注册渲染代理之前应用可选名称和组件属性，随后由原场景所有权、变更标记、选择、Flush 和工程快照消费；返回节点的原生 `uint64_t` ID。组件不会流入 HTTP worker，传回的工具结果只含 JSON 值。网格创建仍承担原路径的几何、SDF 和 GPU 工作；一帧至多派发一次调用，单个场景调用的耗时沿用手动创建路径。
+EngineTools 注册六个场景工具，捕获 EditorScene 及当前工程名的借用引用。工具通过 `EditorScene::AddObject` 在注册渲染代理前应用名称和组件属性，沿用原场景所有权、选择、Flush 及工程快照流程，返回原生 `uint64_t` ID。已有同类基础形状时，EditorScene 查找其存活节点并共享网格、默认材质及局部距离场，每个组件独立保有变换和材质覆盖。每类几何首次创建仍执行构建、SDF 生成和上传。
+
+`AddSceneObjects` 将每批最多 128 个对象的类型、数量、候选池、位置范围和固定属性展开成有序列表。具体类型由 `Type`、`ShapeType` 或 `LightType` 提供。模型同时发送同类随机选择器和具体类型时，创建以具体类型为准。类型确定后通过原有 AddShape 或 AddLight 工具校验和执行。准备和执行都在 Editor 线程，Ollama worker 只传输 JSON。执行阶段个别创建失败后继续下一项，最终返回所有成功节点的 ID、类型计数和少量创建及失败示例。Stop 在节点之间取消余项，工程切换取消未执行的部分并清除旧请求的模型上下文。
 
 EditorApplication 负责在打开、关闭或另存为其他工程时调用 `AgentViewer::SetSceneProject`。这一步在同一线程的工具派发前取消旧请求，清除其模型上下文，并更新当前工程。后续 Tick 会丢弃旧网络事件或取消队列中的场景操作。已实际创建的节点由原工程管理，Stop 无撤销语义。窗口释放时先完成既有绘制生命周期，AgentViewer 随后停止 worker，最后销毁 EditorScene。 [EngineTools](../../../src/Editor/AgentViewer/Private/EngineTools.cpp) [EditorScene](../../../src/Editor/SceneEditor/Private/EditorScene.cpp) [EditorApplication](../../../src/Editor/Editor/Private/EditorApplication.cpp)
 
@@ -29,3 +31,5 @@ Windows x64 Debug 构建 `Langcher` 后，以 `-app=Editor` 启动 Vulkan 编辑
 原生工具调用使用 Ollama 0.6.5 和 `qwen2.5:3b` 复测。Editor 展开 Add 记录显示输入 7369、9445 和 C++ 结果 16814，随后退出。独立协议测试复用实际 Agent、AgentToolRegistry 与 WinHTTP 客户端，覆盖 NDJSON 分包、同轮多个调用、多轮结果回传、重复调用事件、默认值、未注册工具、非法类型及范围、流中断、停止、禁用和轮数限制。另以真实 Ollama 核对了同一次对话的两个求和结果及 UTC 时间。
 
 场景集成测试通过 Launcher 的模块初始化启动 Vulkan，并用真实 `qwen2.5:3b` 调用五工具注册表。分别核对了单球、(10,0,0) 的立方体、两倍缩放球、点光、投影方向光、红色聚光、三球两点光、原点球与其上方点光，八条指令共创建七个网格和六盏光。异常测试检查空工程、无效类型、参数范围、失败前未登记节点、重复天空光，以及 Stop、禁用工具和切换工程时的待执行请求。随后在 `Langcher -app=Editor` 中用 `qwen2.5:7b` 真正创建并显示球、立方体及两盏光，在 Node Properties 核对方向光强度 4 和投影开关，保存后检查快照坐标和节点类型。启动日志仍出现已记录的 HZB、反射深度金字塔及全局光照贴图 Shader 编译报错，涉及的渲染代码不在 AgentViewer 改动范围。 [既有故障记录](../../dev/bugfix/故障与修复记录-2026-12-08.md)
+
+批量场景集成复测覆盖固定和随机位置、随机类型、同类网格复用、部分失败、分帧执行及工程切换。使用本地 `qwen2.5:7b` 检查了三条中文请求实际创建的节点。 [批量创建故障及复测记录](../../dev/bugfix/故障与修复记录-2026-12-11.md)

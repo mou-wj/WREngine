@@ -215,14 +215,32 @@ namespace Editor
     {
         if (!CanAddObject(type)) throw std::runtime_error("The scene is unavailable or already has a sky light");
         using Shape = Engine::EBasicMeshShape;
+        const auto addShape = [&](Shape shape, const char* shapeName) -> const Object&
+        {
+            // Reuse the live geometry and its local distance field. Each component still owns its own properties.
+            const auto path = std::string("builtin://shape/") + shapeName;
+            for (const auto& object : m_Objects)
+            {
+                if (const auto* component = dynamic_cast<const Engine::StaticMeshComponent*>(object.Component.get()))
+                {
+                    const auto* mesh = component->GetStaticMesh();
+                    const auto asset = mesh ? mesh->GetAsset() : nullptr;
+                    if (asset && asset->GetPath() == path)
+                    {
+                        return AddMesh(asset, objectName, configure);
+                    }
+                }
+            }
+            return AddMesh(Engine::StaticMeshAsset::CreateShape(shape), objectName, configure);
+        };
         std::unique_ptr<Engine::LightComponent> light;
         const char* name;
         switch (type)
         {
-        case EEditorSceneObject::Cube: return AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Cube), objectName, configure);
-        case EEditorSceneObject::Sphere: return AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Sphere), objectName, configure);
-        case EEditorSceneObject::Plane: return AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Plane), objectName, configure);
-        case EEditorSceneObject::Cylinder: return AddMesh(Engine::StaticMeshAsset::CreateShape(Shape::Cylinder), objectName, configure);
+        case EEditorSceneObject::Cube: return addShape(Shape::Cube, "Cube");
+        case EEditorSceneObject::Sphere: return addShape(Shape::Sphere, "Sphere");
+        case EEditorSceneObject::Plane: return addShape(Shape::Plane, "Plane");
+        case EEditorSceneObject::Cylinder: return addShape(Shape::Cylinder, "Cylinder");
         case EEditorSceneObject::PointLight:
         {
             auto point = std::make_unique<Engine::PointLightComponent>();

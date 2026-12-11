@@ -103,6 +103,7 @@ namespace Editor
         OllamaClient::Json m_Turn = OllamaClient::Json::array();
         OllamaClient::Json m_ChatOptions;
         OllamaClient::Json m_RoundCalls = OllamaClient::Json::array();
+        AgentToolRegistry::Step m_ActiveTool;
         size_t m_NextTool = 0;
         size_t m_ToolCount = 0;
         size_t m_ToolRounds = 0;
