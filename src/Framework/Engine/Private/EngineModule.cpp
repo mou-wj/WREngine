@@ -4,6 +4,7 @@
 #include "AssetManager.h"
 #include "AssetResourceMgr.h"
 #include "EnvironmentLightResourceManager.h"
+#include "RenderThread.h"
 namespace Engine {
 
     std::unique_ptr<Engine> EngineObj;
@@ -18,22 +19,26 @@ namespace Engine {
     {
         EngineObj = std::make_unique<IEngine>();
         EngineObj->Init();
-        GDistanceFieldMgr.Initialize();
-
+        RenderCore::StartRenderThread();
         m_bLoaded = true;
+        RenderCore::ExecuteSync("Initialize engine render resources", [] { GDistanceFieldMgr.Initialize(); });
     }
 
     void EngineModule::ShutdownModule()
     {
         AssetManager::Get().Shutdown();
-        EnvironmentLightResourceManager::Get().Clear();
         if (EngineObj)
         {
             EngineObj->Shutdown();
             EngineObj.reset();
         }
-        AssetResourceMgr::Clear();
-        GDistanceFieldMgr.Release();
+        RenderCore::EnqueueRenderCommand("Release engine render resources", []
+        {
+            EnvironmentLightResourceManager::Get().Clear();
+            AssetResourceMgr::Clear();
+            GDistanceFieldMgr.Release();
+        });
+        RenderCore::StopRenderThread();
         m_bLoaded = false;
     }
 

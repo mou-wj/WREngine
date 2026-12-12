@@ -3,6 +3,7 @@
 #include "RHIApi.h"
 #include "RenderResource.h"
 #include "RenderResourceTracker.h"
+#include "RenderThread.h"
 #include <stdexcept>
 namespace SlateRHIRenderer
 {
@@ -36,6 +37,31 @@ namespace SlateRHIRenderer
         state.Width = size.X; state.Height = size.Y;
         auto slot = state.Swapchain->AcquireNextSlot();
         if (!slot.Texture) return 0;
+        uint64_t drawSubmission = 0;
+        RenderCore::ExecuteSync("Draw Slate window", [&]
+        {
+            drawSubmission = SubmitDraw(state, slot, draw);
+        });
+
+        RHIWaitInfo ready;
+        ready.QueueType = EQueueType::Graphics;
+        ready.Value = drawSubmission;
+        GRHIApi->GetPresentExecutor()->Present(state.Swapchain.get(), ready);
+        // A completion marker also covers backends whose Present is queued on a worker.
+        // Signal a window-specific fence without blocking the CPU or draining unrelated submissions.
+        auto* completionContext = queue->AcquireCommandContext();
+        RHICommandListBase completion(completionContext);
+        completion.SetImmediate(true);
+        completion.Begin();
+        completion.End();
+        state.LastSubmission = queue->ExecuteContext(completionContext);
+        return state.LastSubmission;
+    }
+
+    uint64_t SlateRHIRenderer::SubmitDraw(WindowViewportInfo& state, const RHISwapchain::RHISwapchainSlot& slot,
+        const DrawCallback& draw)
+    {
+        auto* queue = GRHIApi->GetQueue(EQueueType::Graphics);
         auto* context = dynamic_cast<RHIGraphicContex*>(queue->AcquireCommandContext());
         if (!context) throw std::runtime_error("Window renderer requires a graphics context");
         RHIGraphicCommandList cmd(context);
@@ -63,18 +89,6 @@ namespace SlateRHIRenderer
             buffer->GetTracker().UpdateLastAccessFence(accessFence);
         }
         state.Access[slot.Texture] = ERHIResourceAccess::Present;
-        RHIWaitInfo ready;
-        ready.QueueType = EQueueType::Graphics;
-        ready.Value = drawSubmission;
-        GRHIApi->GetPresentExecutor()->Present(state.Swapchain.get(), ready);
-        // A completion marker also covers backends whose Present is queued on a worker.
-        // Signal a window-specific fence without blocking the CPU or draining unrelated submissions.
-        auto* completionContext = queue->AcquireCommandContext();
-        RHICommandListBase completion(completionContext);
-        completion.SetImmediate(true);
-        completion.Begin();
-        completion.End();
-        state.LastSubmission = queue->ExecuteContext(completionContext);
-        return state.LastSubmission;
+        return drawSubmission;
     }
 }

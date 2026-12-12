@@ -3,6 +3,7 @@
 #include "Material.h"
 #include "MaterialAsset.h"
 #include "RenderResource.h"
+#include "RenderThread.h"
 #include "StaticMesh.h"
 #include "StaticMeshAsset.h"
 #include "TextureAsset.h"
@@ -74,6 +75,10 @@ namespace Engine
                     }
                 }
                 // Destruction of dependent assets and RHI resources happens outside the table lock.
+                if (!retired.empty())
+                {
+                    RenderCore::ExecuteSync("Release unused asset resources", [&] { retired.clear(); });
+                }
             }
 
             void Clear()
@@ -105,7 +110,8 @@ namespace Engine
 
     bool AssetResourceMgr::LoadTexture(AssetResourceKey key, const std::shared_ptr<TextureAsset>& asset)
     {
-        auto texture = RenderCore::CreateTexture(asset->GetPath());
+        RenderCore::RenderTextureSP texture;
+        RenderCore::ExecuteSync("Load asset texture", [&] { texture = RenderCore::CreateTexture(asset->GetPath()); });
         if (!texture)
         {
             return false;

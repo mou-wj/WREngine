@@ -43,12 +43,13 @@ void EngineModule::StartupModule()
 {
     EngineObj = std::make_unique<IEngine>();
     EngineObj->Init();
-    GDistanceFieldMgr.Initialize();
+    RenderCore::StartRenderThread();
+    RenderCore::ExecuteSync("Initialize engine render resources", [] { GDistanceFieldMgr.Initialize(); });
     m_bLoaded = true;
 }
 ```
 
-这说明 `Engine` 模块的生命周期是由 `ModuleManager` 驱动的，而不是由业务层直接创建和销毁。
+模块管理器在 RHI 后端之后启动 Engine。Engine 持有渲染线程的运行期，使 Renderer 和应用能在此期间初始化并释放资源。关闭时 Engine 停止后台加载，在渲染线程释放运行时资产、环境纹理与距离场图集，再排空并停止该线程。 [线程时序](../key_implemetion/performance/01-task-and-render-threads.md)
 
 ---
 

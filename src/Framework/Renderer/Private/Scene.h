@@ -281,6 +281,7 @@ namespace Renderer {
         friend class SceneRenderer;
         friend class RenderModule;
         void UpdateGPUResourceIfNeeded();
+        void ApplyPendingUpdates();
         void UpdatePrimitiveGPUResource();
         void EnsureDistanceFieldResources();
 

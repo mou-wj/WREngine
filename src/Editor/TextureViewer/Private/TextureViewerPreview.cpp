@@ -3,6 +3,7 @@
 #include "ShaderCompiler.h"
 #include "ShaderParameter.h"
 #include "RenderGraphBuilder.h"
+#include "RenderThread.h"
 #include "RHIPipelineStateCache.h"
 #include <algorithm>
 #include <stdexcept>
@@ -72,8 +73,23 @@ namespace Editor
         }
     }
     void TextureViewerPreview::Reset()
-    { WaitForLastDraw(); m_Color.reset(); m_Source={}; }
+    {
+        if (m_Color || m_Source.Asset || m_Source.Environment)
+        {
+            ExecuteSync("Release texture preview resources", [this]
+            {
+                WaitForLastDraw();
+                m_Color.reset();
+                m_Source = {};
+            });
+        }
+    }
     void TextureViewerPreview::Render(const TextureViewerSource& source,int mip,int slice)
+    {
+        ExecuteSync("Draw texture preview", [&] { RenderPreview(source, mip, slice); });
+    }
+
+    void TextureViewerPreview::RenderPreview(const TextureViewerSource& source, int mip, int slice)
     {
         auto* texture=source.GetTexture(); const auto error=UnsupportedReason(texture);
         if (!error.empty()) throw std::runtime_error(error);

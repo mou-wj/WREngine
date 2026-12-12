@@ -2,6 +2,7 @@
 #define NOMINMAX
 #endif
 #include "Scene.h"
+#include "RenderThread.h"
 #include "PostProcess/AntiAliasingPostProcess.h"
 #include "PostProcess/FrameInterpolation.h"
 #include "SceneView.h"
@@ -292,12 +293,11 @@ namespace Renderer {
 
     Scene::Scene()
     {
-		m_ShadowMapAllocator.Initialize(
-			ShadowAllocatorDesc{
-				{ 4096, 4096 } // SpotShadowAtlas
-			});
-         
+        RenderCore::ExecuteSync("Initialize scene resources", [this]
+        {
+            m_ShadowMapAllocator.Initialize(ShadowAllocatorDesc{{4096, 4096}});
             EnsureDistanceFieldResources();
+        });
     }
 
     Scene::~Scene()
@@ -427,6 +427,11 @@ namespace Renderer {
     }
 
     void Scene::FlushPendingUpdates()
+    {
+        RenderCore::ExecuteSync("Apply scene updates", [this] { ApplyPendingUpdates(); });
+    }
+
+    void Scene::ApplyPendingUpdates()
     {
         std::vector<
             SceneCommand>

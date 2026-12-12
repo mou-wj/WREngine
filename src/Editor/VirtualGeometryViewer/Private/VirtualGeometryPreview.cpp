@@ -5,6 +5,7 @@
 #include "LightComponent.h"
 #include "Transform.hpp"
 #include "GlobalShader.h"
+#include "RenderThread.h"
 #include "RHIPipelineStateCache.h"
 #include "../../../Framework/Renderer/Private/VirtualGeometry/VirtualGeometryRasterPass.h"
 #include "../../../Framework/Renderer/Private/VirtualGeometry/VirtualGeometryMaterialResolvePass.h"
@@ -289,24 +290,30 @@ namespace Editor
 
     void VirtualGeometryPreview::Reset()
     {
-        WaitForLastDraw();
-        m_Streaming.reset();
+        if (m_Color || m_Streaming || m_Data || m_LightScene)
+        {
+            RenderCore::ExecuteSync("Release virtual geometry preview resources", [this]
+            {
+                WaitForLastDraw();
+                m_Streaming.reset();
+                if (m_LightScene && m_Light)
+                {
+                    m_LightScene->RemoveLight(m_Light.get());
+                    m_LightScene->FlushPendingUpdates();
+                }
+                m_LightScene.reset();
+                m_Color.reset();
+                m_Data.reset();
+            });
+        }
         if (!m_PageArchive.empty())
         {
             std::error_code error;
             std::filesystem::remove(m_PageArchive, error);
             m_PageArchive.clear();
         }
-        if (m_LightScene && m_Light)
-        {
-            m_LightScene->RemoveLight(m_Light.get());
-            m_LightScene->FlushPendingUpdates();
-        }
         m_Light.reset();
-        m_LightScene.reset();
         m_DefaultMaterial.reset();
-        m_Color.reset();
-        m_Data.reset();
         m_Asset.reset();
         m_SelectedClusters.clear();
         m_bGPUCapture = false;
@@ -349,6 +356,18 @@ namespace Editor
                                        bool wireframe, bool gpuSelection, bool frustumCulling, bool captureGPU,
                                        uint32_t rasterMode, float softwareClusterPixels, bool measureFrame,
                                        bool streaming, uint64_t streamingBudget)
+    {
+        RenderCore::ExecuteSync("Draw virtual geometry preview", [&]
+        {
+            RenderPreview(size, mipLevel, material, yaw, pitch, distance, dynamicLOD, targetPixelError, wireframe,
+                gpuSelection, frustumCulling, captureGPU, rasterMode, softwareClusterPixels, measureFrame, streaming, streamingBudget);
+        });
+    }
+
+    void VirtualGeometryPreview::RenderPreview(Core::Int2 size, uint32_t mipLevel, bool material,
+        float yaw, float pitch, float distance, bool dynamicLOD, float targetPixelError, bool wireframe, bool gpuSelection,
+        bool frustumCulling, bool captureGPU, uint32_t rasterMode, float softwareClusterPixels, bool measureFrame,
+        bool streaming, uint64_t streamingBudget)
     {
         using namespace RenderCore;
         using namespace RHI;

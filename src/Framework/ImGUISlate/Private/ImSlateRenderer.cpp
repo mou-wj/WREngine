@@ -183,10 +183,11 @@ namespace ImGUISlate
             if (ImGui::GetIO().MouseDrawCursor) cursor = SlateCore::EMouseCursor::None;
             m_Window->SetMouseCursor(cursor);
         }
-        // CPU draw data is translated now; queued backends only retain RHI commands and owned uploads.
-        const auto fence = m_WindowRenderer->Render(m_Window, [this](RHI::RHIGraphicCommandList& cmd,
+        // The synchronous draw borrows the finalized lists until submission, before ImGui can begin another frame.
+        auto* drawData = ImGui::GetDrawData();
+        const auto fence = m_WindowRenderer->Render(m_Window, [this, drawData](RHI::RHIGraphicCommandList& cmd,
             RHI::RHITexture* target, std::vector<RHI::RHIWaitInfo>& waits, SlateCore::SlateRenderer::DrawResources& resources)
-        { m_Backend->RenderDrawData(ImGui::GetDrawData(), cmd, target, waits, resources); });
+        { m_Backend->RenderDrawData(drawData, cmd, target, waits, resources); });
         if (fence)
         {
             m_LastSubmission = fence;

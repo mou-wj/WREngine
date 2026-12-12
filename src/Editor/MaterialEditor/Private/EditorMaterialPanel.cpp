@@ -9,6 +9,7 @@
 #include "LightComponent.h"
 #include "PathInfo.h"
 #include "RHIApi.h"
+#include "RenderThread.h"
 #include "SceneInterface.h"
 #include "SceneView.h"
 #include "Shape.h"
@@ -41,6 +42,11 @@ namespace Editor
             m_Scene->RemovePrimitive(&m_Sphere);
             m_Scene->RemoveLight(&m_Light);
             m_Scene->FlushPendingUpdates();
+            RenderCore::ExecuteSync("Release material preview resources", [this]
+            {
+                m_Color.reset();
+                m_Scene.reset();
+            });
         }
 
         explicit MaterialPreview(RenderCore::RenderInterface& renderer)
@@ -60,8 +66,11 @@ namespace Editor
             desc.Format = RHI::ERHIFormat::R32G32B32A32_Float;
             desc.Usage = RHI::ERHITextureCreateFlag::RenderTarget | RHI::ERHITextureCreateFlag::ShaderResource |
                 RHI::ERHITextureCreateFlag::UAV | RHI::ERHITextureCreateFlag::TransferSrc;
-            m_Color = std::make_unique<RenderCore::RenderTexture>(desc);
-            m_Color->InitRHIResource();
+            RenderCore::ExecuteSync("Initialize material preview target", [&]
+            {
+                m_Color = std::make_unique<RenderCore::RenderTexture>(desc);
+                m_Color->InitRHIResource();
+            });
         }
 
         RenderCore::RenderTexture* GetRenderTarget() override { return m_Color.get(); }

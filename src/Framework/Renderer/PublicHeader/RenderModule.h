@@ -21,6 +21,9 @@ namespace Renderer {
         void PreComputeIBL(RenderCore::RenderTexture* inHdrTexture, RenderCore::RenderTexture* outDiffuseIbl, RenderCore::RenderTexture* outSpecularIbl) override;
 
     private:
+        void RenderScene(Engine::SceneViewFamily* views);
+        void ComputeIBL(RenderCore::RenderTexture* inHdrTexture, RenderCore::RenderTexture* outDiffuseIbl,
+            RenderCore::RenderTexture* outSpecularIbl);
         void InitIBLLut();
     private:
         bool m_bLoaded = false;

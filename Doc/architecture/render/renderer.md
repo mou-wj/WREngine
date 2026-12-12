@@ -93,6 +93,8 @@ static bool ShouldCompilePermutation(
 3. 在场景中收集 mesh/material/camera/view 信息
 4. 调度渲染图执行
 
+Launcher 的 `RenderModule::BeginRender` 同步交付视图族，由渲染线程构图并提交。组件编辑、取景和视图族创建在调用线程完成，视图族及输出目标借用到该调用返回。Shader Map、渲染目标池与瞬态资源分配器在渲染线程初始化或释放。 [线程职责和执行时序](../../key_implemetion/performance/01-task-and-render-threads.md)
+
 Virtual Geometry 的可选流送由 Renderer::VirtualGeometryStreaming 管理每资源的 GPU Page Cache、驻留反馈和后台读取任务，Engine 的 PageStorage 负责压缩文件。Raster 沿原 Shader 参数、RDG 和队列 Fence 编排上传与选择，主场景 Renderer 不自动创建 Cache，也没有替换 RenderCore 的资源所有权或提交机制；接口与生命周期见 [流送实现](../../key_implemetion/performance/11-virtual-geometry-streaming.md)。
 
 Private/GI 的 SurfaceCacheMaterial 与 SurfaceCacheDirectLighting 分别提供表面材质捕获/查询和独立的漫反射直接出射 Radiance 缓存：使用 Engine 静态网格、材质代理和局部 SDF，分别持有材质与光照 Atlas，复用现有灯光、阴影绘制、MeshMaterialShader 和 RDG，由消费者显式重捕获/重算并检查版本；不改变场景、全局距离场或 RHI 的职责，也不自动加入主场景光照。后续 GI 消费者显式持有和调用该缓存，接口及生命周期见 [Surface Cache 工程实现](../../key_implemetion/performance/12-surface-cache-material.md)，投影与查询见 [算法专题](../../key_implemetion/algorithm/16-surface-cache-material.md)。

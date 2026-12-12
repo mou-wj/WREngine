@@ -1,6 +1,7 @@
 #include "AppViewportClient.h"
 #include "Module.h"
 #include "RenderModule.h"
+#include "RenderThread.h"
 #include "Math.hpp"
 #include "EngineGlobal.h"
 #include "EnvironmentLightResourceManager.h"
@@ -107,8 +108,11 @@ namespace App {
         EnvironmentLightResourceManager::Get().ReleaseUnused();
 
 		m_StaticMeshAsset.reset();
-        delete m_Scene;
-		m_Scene = nullptr;
+        if (m_Scene)
+        {
+            EnqueueRenderCommand("Release application scene resources", [scene = m_Scene] { delete scene; });
+            m_Scene = nullptr;
+        }
         AssetManager::Get().Clear();
     }
 

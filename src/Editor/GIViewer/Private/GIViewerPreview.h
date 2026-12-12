@@ -27,6 +27,11 @@ namespace Editor
         const LumenViewerDebugSample* GetDebugSample() const { return m_Renderer.GetDebugSample(); }
 
     private:
+        bool RenderPreview(const GIViewerSource& source, Core::Int2 size, ELumenViewerMode mode,
+            bool bShowCardData, ELumenViewerCardView cardView, float cardExposureEV,
+            const LumenViewerRadiositySettings& radiosity, const LumenViewerWorldCacheSettings& worldCache,
+            bool bUseHardwareTracing, const LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel,
+            bool bProbeOverlay, bool bProbeOverlayNormal);
         void WaitForLastDraw();
         Core::Float3 OrbitDirection() const;
         std::unique_ptr<RenderCore::RenderTexture> m_Color;
@@ -40,5 +45,6 @@ namespace Editor
         float m_MaxDistance = 100.0f;
         int m_DragButton = -1;
         bool m_bDragging = false;
+        bool m_bResetCachePending = false;
     };
 }

@@ -7,8 +7,6 @@
 #include <queue>
 #include <mutex>
 #include <condition_variable>
-#include "RHICommandList.h"
-#include "RHICommandContex.h"
 namespace RenderCore {
 
 // 渲染命令结构体，包含名称和执行lambda
@@ -35,7 +33,6 @@ RENDERCORE_API void ExecuteSync(const RenderCommand& cmd);
 
 RENDERCORE_API void ExecuteSync(const std::string& cmdName, const std::function<void()>& cmdFunc);
 
-
 // 简化版渲染线程管理类
 class RENDERCORE_API RenderThread
 {
@@ -51,18 +48,16 @@ public:
 
     void ExecuteSync(const RenderCommand& cmd);
 
-    bool IsRunning() const { return m_bRunning.load(); }
-
-
 private:
+    enum class State { NotStarted, Running, Stopping, Stopped };
     void ThreadFunc();
 
     std::thread m_WorkerThread;
-    std::atomic<bool> m_bRunning{ false };
+    std::atomic<State> m_State{ State::NotStarted };
     std::queue<RenderCommand> m_CommandQueue;
+    std::mutex m_LifecycleMutex;
     std::mutex m_QueueMutex;
     std::condition_variable m_QueueCV;
-    std::condition_variable m_CmdFinishCV;
 };
 
 

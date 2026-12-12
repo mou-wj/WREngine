@@ -1,4 +1,5 @@
 #include "StaticMeshAsset.h"
+#include "RenderThread.h"
 #include "AssetManager.h"
 #include "StaticMesh.h"
 #include "Material.h"
@@ -222,7 +223,7 @@ std::shared_ptr<StaticMeshAsset> StaticMeshAsset::Create(const std::string& name
                     section.MaterialIndex = defaultMaterialIndex;
                 lod.Sections.push_back(section);
             }
-            lod.InitializeResources();
+            RenderCore::ExecuteSync("Initialize imported mesh LOD", [&] { lod.InitializeResources(); });
 			
             renderData->AddLOD(std::move(lod));
         }

@@ -8,6 +8,8 @@ Widget 表示区域与事件目标，SceneViewport 渲染场景到 RenderTexture
 
 ImGui 生成布局与 ImDrawData，项目后端消费绘制数据；没有拦截同名 GL 函数，也不依赖 imgui_impl_opengl3 发出 GL 命令。实际原生调用仍由当前 RHI 后端完成，OpenGL 仍须进入 context worker。
 
+窗口线程先取得后备缓冲。渲染线程执行 `SlateRHIRenderer::SubmitDraw`，同步借用当帧 ImDrawData，更新字体资源，录制并提交合成命令，在实际提交处更新采样 Tracker。返回后窗口线程执行 Present 和窗口完成标记。CPU 等待保证本次录制及提交完成，GPU 完成仍由原 Fence 判断。 [渲染命令协议](01-task-and-render-threads.md#renderthread-的队列协议)
+
 ## 当前鼠标位置与既有按下所有权
 
 平台消息在下一次 NewFrame 前入队，ImGuiIO::WantCaptureMouse 表示上一帧的捕获结论，不能直接用它拦截当前窗口坐标的事件。真实 ImMainWindow 诊断已复现：先悬停 GUI 使该标记为 true，再在同一批消息中移入空场景并按下右键，SceneViewport 收不到按下；新打开 popup 后也可能出现相反的漏发。

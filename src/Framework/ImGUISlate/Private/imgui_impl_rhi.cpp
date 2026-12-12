@@ -2,6 +2,7 @@
 #include "RHIApi.h"
 #include "ShaderCompiler.h"
 #include "RHIPipelineStateCache.h"
+#include "RenderThread.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -59,17 +60,20 @@ float4 PSMain(VertexOutput input) : SV_Target0 { return input.Color * GUITexture
 
     ImGuiRHIBackend::ImGuiRHIBackend()
     {
-        auto vs = CompileGUI(ERHIShaderFrequency::Vertex, "VSMain");
-        auto ps = CompileGUI(ERHIShaderFrequency::Fragment, "PSMain");
-        m_VertexShader = GRHIApi->CreateVertexShader(vs.PackedBinaryData);
-        m_PixelShader = GRHIApi->CreateFragmentShader(ps.PackedBinaryData);
-        m_VertexParameters = vs.ParameterMap;
-        m_PixelParameters = ps.ParameterMap;
-        RHISamplerDesc sampler;
-        sampler.AddressU = sampler.AddressV = sampler.AddressW = ERHIAddressMode::ClampToEdge;
-        m_Sampler = GRHIApi->CreateSampler(sampler);
-        if (!m_VertexShader || !m_PixelShader || !m_Sampler)
-            throw std::runtime_error("Failed to create ImGui RHI resources");
+        ExecuteSync("Initialize ImGui render resources", [this]
+        {
+            auto vs = CompileGUI(ERHIShaderFrequency::Vertex, "VSMain");
+            auto ps = CompileGUI(ERHIShaderFrequency::Fragment, "PSMain");
+            m_VertexShader = GRHIApi->CreateVertexShader(vs.PackedBinaryData);
+            m_PixelShader = GRHIApi->CreateFragmentShader(ps.PackedBinaryData);
+            m_VertexParameters = vs.ParameterMap;
+            m_PixelParameters = ps.ParameterMap;
+            RHISamplerDesc sampler;
+            sampler.AddressU = sampler.AddressV = sampler.AddressW = ERHIAddressMode::ClampToEdge;
+            m_Sampler = GRHIApi->CreateSampler(sampler);
+            if (!m_VertexShader || !m_PixelShader || !m_Sampler)
+                throw std::runtime_error("Failed to create ImGui RHI resources");
+        });
         auto& io = ImGui::GetIO();
         io.BackendRendererName = "imgui_impl_rhi";
         io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures;
@@ -85,6 +89,15 @@ float4 PSMain(VertexOutput input) : SV_Target0 { return input.Color * GUITexture
             entry.first->SetTexID(ImTextureID_Invalid);
             entry.first->SetStatus(ImTextureStatus_Destroyed);
         }
+        ExecuteSync("Release ImGui render resources", [this]
+        {
+            m_Frames = {};
+            m_Textures.clear();
+            m_Pipelines.clear();
+            m_Sampler.reset();
+            m_PixelShader.reset();
+            m_VertexShader.reset();
+        });
         auto& io = ImGui::GetIO();
         io.BackendRendererName = nullptr;
         io.BackendFlags &= ~(ImGuiBackendFlags_RendererHasVtxOffset | ImGuiBackendFlags_RendererHasTextures);

@@ -231,7 +231,7 @@ public:
 - `EnqueueRenderCommand(...)`
 - `ExecuteSync(...)`
 
-这说明 `RenderCore` 还承担了“渲染线程调度”的角色，使得渲染工作与游戏线程解耦。
+Engine 在 RHI 后端启动后创建一个渲染工作线程。需要在返回前取得结果或保证借用对象有效的调用，用 `ExecuteSync` 等待一批 CPU 工作。能独立持有对象的清理命令用 `EnqueueRenderCommand` 交给 FIFO。`RenderResource` 在调用它的线程直接操作资源。独立工具从未启动全局渲染线程时，其同步入口直接执行。停机时拒绝外部新命令，独立 RHI 线程未启用。 [队列协议与关闭时序](../../key_implemetion/performance/01-task-and-render-threads.md)
 
 ---
 

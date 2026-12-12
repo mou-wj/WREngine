@@ -14,13 +14,16 @@ namespace Engine{
     {
         _client = inClient;
 
-        InitRHIResource();
+        ExecuteSync("Initialize scene viewport target", [this] { InitRHIResource(); });
 
     }
 
     SceneViewport::~SceneViewport()
     {
-
+        if (m_ViewportTexture)
+        {
+            ExecuteSync("Release scene viewport target", [this] { ReleaseRHIResource(); });
+        }
     }
 
     int SceneViewport::GetWidth() const
@@ -40,8 +43,11 @@ namespace Engine{
 
         m_Width = inWidth;
         m_Height = inHeight;
-        ReleaseRHIResource();
-        InitRHIResource();
+        ExecuteSync("Resize scene viewport target", [this]
+        {
+            ReleaseRHIResource();
+            InitRHIResource();
+        });
 
         if (_client)
         {
@@ -97,7 +103,7 @@ namespace Engine{
     void SceneViewport::ReleaseRHIResource()
     {
 
-        //RenderTarget = nullptr;
+        m_ViewportTexture.reset();
     }
     bool SceneViewport::OnMouseMove(const SlateCore::MouseMoveEvent& event)
     {

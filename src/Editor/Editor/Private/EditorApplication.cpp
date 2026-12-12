@@ -21,6 +21,7 @@
 #include <fstream>
 #include "ImMainWindow.h"
 #include "SceneViewport.h"
+#include "RenderThread.h"
 #include "SlateWidget.h"
 #include "SlateRHIModule.h"
 #include "StaticMeshComponent.h"
@@ -380,7 +381,11 @@ namespace Editor
         m_AssetPanel.reset();
         m_ScenePanel.reset();
         m_ViewportWidget.reset();
-        m_Viewport.reset();
+        if (m_Viewport)
+        {
+            auto viewport = std::make_shared<decltype(m_Viewport)>(std::move(m_Viewport));
+            RenderCore::EnqueueRenderCommand("Release editor viewport", [viewport] { viewport->reset(); });
+        }
         m_Scene.reset();
         if (GetApplication() == this) SetApplication(nullptr);
     }

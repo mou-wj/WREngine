@@ -15,6 +15,7 @@
 #include "RHIPipelineStateCache.h"
 #include "StaticMeshComponent.h"
 #include "StaticMesh.h"
+#include "AssetManager.h"
 #include "StaticMeshResources.h"
 #include "PrimitiveComponent.h"
 #include "Shape.h"
@@ -45,33 +46,35 @@ namespace Renderer {
 
     void RenderModule::StartupModule()
     {
-        // Start the render thread.
-        RenderCore::StartRenderThread();
-		InitGlobalRenderResource();
-        GTransientResourceAllocator.InitRHI();
-        GMeshMaterialShaderMap.Initialize();
-        GMaterialShaderMap.Initialize();
-        GShaderMap.Initialize();
-        //初始化ibl lut
-        InitIBLLut();
-        Engine::InitializeShapeStaticMeshes();
+        ExecuteSync("Initialize renderer", [this]
+        {
+            InitGlobalRenderResource();
+            GTransientResourceAllocator.InitRHI();
+            GMeshMaterialShaderMap.Initialize();
+            GMaterialShaderMap.Initialize();
+            GShaderMap.Initialize();
+            InitIBLLut();
+            Engine::InitializeShapeStaticMeshes();
+        });
         m_bLoaded = true;
     }
 
     void RenderModule::ShutdownModule()
     {
         m_bLoaded = false;
-        GRenderTargetPool.Clear();
-        GTransientResourceAllocator.ReleaseRHI();
-		GMeshMaterialShaderMap.Clear();
-        GMaterialShaderMap.Clear();
-		GShaderMap.Clear();
-        ReleaseGlobalRenderResource();
-        GlobalIBLLutTexture.reset();
-        Engine::ReleaseShapeStaticMeshes();
-        // Stop the render thread.
-        RenderCore::StopRenderThread();
-		
+        Engine::AssetManager::Get().WaitForLoads();
+        ExecuteSync("Release renderer", []
+        {
+            // The backend transient manager completes outstanding GPU use during its teardown.
+            GTransientResourceAllocator.ReleaseRHI();
+            GRenderTargetPool.Clear();
+            GMeshMaterialShaderMap.Clear();
+            GMaterialShaderMap.Clear();
+            GShaderMap.Clear();
+            ReleaseGlobalRenderResource();
+            GlobalIBLLutTexture.reset();
+            Engine::ReleaseShapeStaticMeshes();
+        });
     }
 
     bool RenderModule::IsLoaded() const
@@ -82,7 +85,11 @@ namespace Renderer {
 
     void RenderModule::BeginRender(Engine::SceneViewFamily* views)
     {
+        ExecuteSync("Render scene", [this, views] { RenderScene(views); });
+    }
 
+    void RenderModule::RenderScene(Engine::SceneViewFamily* views)
+    {
         const auto sceneSetting = views->Scene->GetSceneSetting();
         RenderCore::RenderGraphBuilder builder;
         auto colorTex = views->RenderTarget->GetRenderTarget();
@@ -278,6 +285,15 @@ namespace Renderer {
         return new Scene();
     }
     void RenderModule::PreComputeIBL(RenderCore::RenderTexture* inHdrTexture, RenderCore::RenderTexture* outDiffuseIbl, RenderCore::RenderTexture* outSpecularIbl) {
+        ExecuteSync("Precompute environment lighting", [=, this]
+        {
+            ComputeIBL(inHdrTexture, outDiffuseIbl, outSpecularIbl);
+        });
+    }
+
+    void RenderModule::ComputeIBL(RenderCore::RenderTexture* inHdrTexture, RenderCore::RenderTexture* outDiffuseIbl,
+        RenderCore::RenderTexture* outSpecularIbl)
+    {
         if (!inHdrTexture || !outDiffuseIbl || !outSpecularIbl) return;
         IBLPrecomputeParameters params;
         uint32_t roughnessCount = outDiffuseIbl->GetRHI()->GetDesc().MipLevels;

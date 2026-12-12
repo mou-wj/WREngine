@@ -3,6 +3,7 @@
 #include "ImSlateRenderer.h"
 #include "ImWidget.h"
 #include "ImMainWindow.h"
+#include "RenderThread.h"
 
 #include "imgui.h"
 #include <stdexcept>
@@ -44,7 +45,11 @@ void Application::Shutdown()
     _window.reset();
     _imGuiWidget.reset();
     _sceneSlateWidget.reset();
-    _sceneMainViewport.reset();
+    if (_sceneMainViewport)
+    {
+        auto viewport = std::make_shared<decltype(_sceneMainViewport)>(std::move(_sceneMainViewport));
+        RenderCore::EnqueueRenderCommand("Release application viewport", [viewport] { viewport->reset(); });
+    }
     if (_sceneViewportClient) _sceneViewportClient->ReleaseResources();
     _sceneViewportClient.reset();
 }

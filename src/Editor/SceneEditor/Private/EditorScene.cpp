@@ -1,4 +1,5 @@
 #include "EditorScene.h"
+#include "RenderThread.h"
 #include "EditorViewAxes.h"
 #include "AssetManager.h"
 #include "AssetResourceMgr.h"
@@ -166,7 +167,8 @@ namespace Editor
         m_Scene->FlushPendingUpdates();
         m_Objects.clear();
         Engine::EnvironmentLightResourceManager::Get().ReleaseUnused();
-        m_Scene.reset();
+        auto scene = std::make_shared<decltype(m_Scene)>(std::move(m_Scene));
+        RenderCore::EnqueueRenderCommand("Release editor scene resources", [scene] { scene->reset(); });
         m_SelectedIndex = -1;
     }
 
@@ -572,8 +574,6 @@ namespace Editor
         if (m_bSceneDirty)
         {
             WaitForLastDraw();
-            m_Scene->FlushPendingUpdates();
-            m_bSceneDirty = false;
         }
         const float aspect = static_cast<float>(viewport->GetWidth()) / std::max(1, viewport->GetHeight());
         m_Camera.SetPerspective(Core::DegToRad(45.0f), aspect, 0.1f, 1000);
@@ -603,7 +603,20 @@ namespace Editor
         m_ViewFamily.ClearViews();
         m_ViewFamily.AddView(view);
         m_ViewFamily.BuildAllViews();
-        Engine::GetRenderModuleInstance()->BeginRender(&m_ViewFamily);
+        auto* renderer = Engine::GetRenderModuleInstance();
+        if (m_bSceneDirty)
+        {
+            RenderCore::ExecuteSync("Update and draw editor scene", [this, renderer]
+            {
+                m_Scene->FlushPendingUpdates();
+                m_bSceneDirty = false;
+                renderer->BeginRender(&m_ViewFamily);
+            });
+        }
+        else
+        {
+            renderer->BeginRender(&m_ViewFamily);
+        }
     }
     bool EditorScene::OnMouseButton(const SlateCore::MouseButtonEvent& event)
     {

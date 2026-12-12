@@ -20,6 +20,8 @@ namespace Editor
         RenderCore::RenderTexture* GetTexture() const { return m_Color.get(); }
         bool HasGeneratedNormals() const { return m_bGeneratedNormals; }
     private:
+        void RenderPreview(Core::Int2 size, bool wireframe, bool normals, float normalLength,
+            float yaw, float pitch, float distance);
         void WaitForLastDraw();
         std::shared_ptr<Engine::StaticMeshAsset> m_Asset;
         std::unique_ptr<RenderCore::RenderTexture> m_Color;

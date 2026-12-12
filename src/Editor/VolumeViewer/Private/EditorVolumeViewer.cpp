@@ -7,6 +7,7 @@
 #include "EnvironmentLightResourceManager.h"
 #include "LightComponent.h"
 #include "RHIApi.h"
+#include "RenderThread.h"
 #include "SceneInterface.h"
 #include "SceneView.h"
 #include "Shape.h"
@@ -64,10 +65,16 @@ namespace Editor
 
         void Reset()
         {
-            WaitForDraw();
-            m_History.Release();
-            m_Color.reset();
-            m_DemoDensity.reset();
+            if (m_Color || m_DemoDensity)
+            {
+                RenderCore::ExecuteSync("Release volume preview targets", [this]
+                {
+                    WaitForDraw();
+                    m_History.Release();
+                    m_Color.reset();
+                    m_DemoDensity.reset();
+                });
+            }
             if (m_Scene)
             {
                 for (const auto& mesh : m_Meshes)
@@ -85,7 +92,7 @@ namespace Editor
                 m_Point.reset();
                 m_Spot.reset();
                 m_Sky.reset();
-                m_Scene.reset();
+                RenderCore::ExecuteSync("Release volume preview scene", [this] { m_Scene.reset(); });
                 Engine::EnvironmentLightResourceManager::Get().ReleaseUnused();
             }
         }
@@ -161,8 +168,11 @@ namespace Editor
                 desc.Usage = RHI::ERHITextureCreateFlag::RenderTarget | RHI::ERHITextureCreateFlag::ShaderResource |
                     RHI::ERHITextureCreateFlag::UAV | RHI::ERHITextureCreateFlag::TransferSrc |
                     RHI::ERHITextureCreateFlag::TransferDest;
-                m_Color = std::make_unique<RenderCore::RenderTexture>(desc);
-                m_Color->InitRHIResource();
+                RenderCore::ExecuteSync("Resize volume preview target", [&]
+                {
+                    m_Color = std::make_unique<RenderCore::RenderTexture>(desc);
+                    m_Color->InitRHIResource();
+                });
             }
 
             const auto direction = OrbitDirection();
@@ -196,7 +206,10 @@ namespace Editor
                 {
                     if (!m_DemoDensity)
                     {
-                        m_DemoDensity = Renderer::CreateVolumePreviewDensityTexture();
+                        RenderCore::ExecuteSync("Initialize volume preview density", [this]
+                        {
+                            m_DemoDensity = Renderer::CreateVolumePreviewDensityTexture();
+                        });
                     }
                     local.DensityField.Texture = m_DemoDensity.get();
                 }

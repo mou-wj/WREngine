@@ -9,6 +9,7 @@
 #include "ShaderParameter.h"
 #include "ShaderCompiler.h"
 #include "RenderGraphBuilder.h"
+#include "RenderThread.h"
 #include "RHIPipelineStateCache.h"
 #include <algorithm>
 #include <cmath>
@@ -75,7 +76,17 @@ namespace Editor
     }
     void MeshViewerPreview::Reset()
     {
-        WaitForLastDraw(); m_Color.reset(); m_Vertices.reset(); m_Indices.reset(); m_Asset.reset();
+        if (m_Color || m_Vertices || m_Indices)
+        {
+            ExecuteSync("Release mesh preview resources", [this]
+            {
+                WaitForLastDraw();
+                m_Color.reset();
+                m_Vertices.reset();
+                m_Indices.reset();
+            });
+        }
+        m_Asset.reset();
         m_VertexCount=m_IndexCount=0; m_Lod=-1; m_bGeneratedNormals=false;
     }
     void MeshViewerPreview::SetMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset,int lodIndex)
@@ -144,13 +155,22 @@ namespace Editor
             desc.Usage=ERHIBufferUsageFlag::ShaderResource | ERHIBufferUsageFlag::TransferDst; desc.DebugName=name;
             auto result=std::make_unique<RenderBuffer>(desc); result->InitRHIResource(); result->UploadData(data,size); return result;
         };
-        m_Vertices=upload(packed.data(),static_cast<uint32_t>(packed.size()*sizeof(Core::Float4)),sizeof(Core::Float4),"MeshViewerVertices");
-        m_Indices=upload(indices.data(),static_cast<uint32_t>(indices.size()*sizeof(uint32_t)),sizeof(uint32_t),"MeshViewerIndices");
+        ExecuteSync("Upload mesh preview geometry", [&]
+        {
+            m_Vertices=upload(packed.data(),static_cast<uint32_t>(packed.size()*sizeof(Core::Float4)),sizeof(Core::Float4),"MeshViewerVertices");
+            m_Indices=upload(indices.data(),static_cast<uint32_t>(indices.size()*sizeof(uint32_t)),sizeof(uint32_t),"MeshViewerIndices");
+        });
         const auto center=(bounds.Min+bounds.Max)*0.5f;
         m_CenterAndScale={center.X,center.Y,center.Z,1/std::max(0.00001f,(bounds.Max-bounds.Min).Length()*0.5f)};
         m_VertexCount=static_cast<uint32_t>(count); m_IndexCount=static_cast<uint32_t>(indices.size()); m_Asset=asset; m_Lod=lodIndex;
     }
     void MeshViewerPreview::Render(Core::Int2 size,bool wireframe,bool normals,float normalLength,float yaw,float pitch,float distance)
+    {
+        ExecuteSync("Draw mesh preview", [&] { RenderPreview(size, wireframe, normals, normalLength, yaw, pitch, distance); });
+    }
+
+    void MeshViewerPreview::RenderPreview(Core::Int2 size, bool wireframe, bool normals, float normalLength,
+        float yaw, float pitch, float distance)
     {
         if (!m_Vertices || !m_Indices) return;
         if (!m_Color || m_Color->GetRHI()->GetDesc().Width!=size.X || m_Color->GetRHI()->GetDesc().Height!=size.Y)

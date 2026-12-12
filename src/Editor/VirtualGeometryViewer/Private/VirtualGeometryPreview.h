@@ -31,6 +31,9 @@ namespace Editor
         double GetCompletedFrameMilliseconds() const { return m_CompletedFrameMilliseconds; }
         const Renderer::VirtualGeometryStreamingStatistics* GetStreamingStatistics() const;
     private:
+        void RenderPreview(Core::Int2 size, uint32_t mipLevel, bool material, float yaw, float pitch, float distance,
+            bool dynamicLOD, float targetPixelError, bool wireframe, bool gpuSelection, bool frustumCulling, bool captureGPU,
+            uint32_t rasterMode, float softwareClusterPixels, bool measureFrame, bool streaming, uint64_t streamingBudget);
         void WaitForLastDraw();
         std::shared_ptr<Engine::StaticMeshAsset> m_Asset;
         std::shared_ptr<Engine::StaticMeshRenderData> m_Data;

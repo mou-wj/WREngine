@@ -2,6 +2,7 @@
 
 #include "PrimitiveComponent.h"
 #include "RenderGraphBuilder.h"
+#include "RenderThread.h"
 #include "RHIApi.h"
 #include "SceneInterface.h"
 #include "Transform.hpp"
@@ -33,16 +34,20 @@ namespace Editor
 
     void GIViewerPreview::Reset()
     {
-        m_Renderer.Reset(m_Color.get());
-        m_Color.reset();
+        RenderCore::ExecuteSync("Release GI preview", [this]
+        {
+            m_Renderer.Reset(m_Color.get());
+            m_Color.reset();
+        });
         m_CameraScene = nullptr;
         m_DragButton = -1;
         m_bDragging = false;
+        m_bResetCachePending = false;
     }
 
     void GIViewerPreview::ResetCache()
     {
-        m_Renderer.Reset(m_Color.get());
+        m_bResetCachePending = true;
     }
 
     void GIViewerPreview::ResetCamera(const GIViewerSource& source)
@@ -147,6 +152,26 @@ namespace Editor
     }
 
     bool GIViewerPreview::Render(const GIViewerSource& source, Core::Int2 size, ELumenViewerMode mode,
+        bool bShowCardData, ELumenViewerCardView cardView, float cardExposureEV,
+        const LumenViewerRadiositySettings& radiosity, const LumenViewerWorldCacheSettings& worldCache,
+        bool bUseHardwareTracing, const LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel,
+        bool bProbeOverlay, bool bProbeOverlayNormal)
+    {
+        bool hasCache = false;
+        RenderCore::ExecuteSync("Draw GI preview", [&]
+        {
+            if (m_bResetCachePending)
+            {
+                m_Renderer.Reset(m_Color.get());
+                m_bResetCachePending = false;
+            }
+            hasCache = RenderPreview(source, size, mode, bShowCardData, cardView, cardExposureEV, radiosity,
+                worldCache, bUseHardwareTracing, denoiser, inspectPixel, bProbeOverlay, bProbeOverlayNormal);
+        });
+        return hasCache;
+    }
+
+    bool GIViewerPreview::RenderPreview(const GIViewerSource& source, Core::Int2 size, ELumenViewerMode mode,
         bool bShowCardData, ELumenViewerCardView cardView, float cardExposureEV,
         const LumenViewerRadiositySettings& radiosity, const LumenViewerWorldCacheSettings& worldCache,
         bool bUseHardwareTracing, const LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel,

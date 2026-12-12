@@ -5,6 +5,7 @@
 #include "DistanceFieldMgr.h"
 #include "PathInfo.h"
 #include "StaticMeshResources.h"
+#include "RenderThread.h"
 #include "BoxSphereBounds.h"
 #include <memory>
 #include <vector>
@@ -67,7 +68,7 @@ static std::shared_ptr<StaticMesh> CreateStaticMeshFromData(
     auto renderData = std::make_shared<StaticMeshRenderData>();
     LODResource lod;
     FillLODFromData(lod, std::move(positions), std::move(uVs), std::move(normals), std::move(tangents), std::move(indices));
-    lod.InitializeResources();
+    RenderCore::ExecuteSync("Initialize shape mesh LOD", [&] { lod.InitializeResources(); });
     ComputeBoundsFromPositions(renderData->Bounds, lod.VertexBuffers.PositionBuffer.Vertices);
     renderData->AddLOD(std::move(lod));
     return std::make_shared<StaticMesh>(renderData);

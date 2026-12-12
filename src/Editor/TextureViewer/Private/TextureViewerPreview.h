@@ -12,6 +12,7 @@ namespace Editor
         void Reset();
         RenderCore::RenderTexture* GetTexture() const { return m_Color.get(); }
     private:
+        void RenderPreview(const TextureViewerSource& source, int mip, int slice);
         void WaitForLastDraw();
         TextureViewerSource m_Source;
         std::unique_ptr<RenderCore::RenderTexture> m_Color;

@@ -12,6 +12,7 @@
 #include "DistanceFieldMgr.h"
 #include "EngineGlobal.h"
 #include "RenderResource.h"
+#include "RenderThread.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
 #include <atomic>
@@ -301,10 +302,13 @@ namespace Engine
                 {
                     // Persist only level zero. Higher levels are derived on load.
                     std::vector<uint8_t> pixels(static_cast<size_t>(TextureBytes(desc, 0)));
-                    const auto before=texture->GetTracker().GetSubresourceAccess(RHI::RHISubresourceRange(0,slice,0));
-                    Require(before!=RHI::ERHIResourceAccess::Unknown,"cannot save uninitialized texture contents");
-                    texture->ReadData(pixels.data(), 0, slice);
-                    SetTextureAccess(texture,0,slice,before);
+                    RenderCore::ExecuteSync("Read project texture slice", [&]
+                    {
+                        const auto before = texture->GetTracker().GetSubresourceAccess(RHI::RHISubresourceRange(0,slice,0));
+                        Require(before != RHI::ERHIResourceAccess::Unknown, "cannot save uninitialized texture contents");
+                        texture->ReadData(pixels.data(), 0, slice);
+                        SetTextureAccess(texture, 0, slice, before);
+                    });
                     slices.push_back(m_Texture.Write(pixels));
                 }
                 Data["textures"].push_back({{"id",id}, {"name",name}, {"type",TextureType(desc.Type)}, {"format",TextureFormat(desc.Format).Name},
@@ -507,7 +511,8 @@ namespace Engine
             ValidateTexture(desc); const auto& slices=record.at("data");
             Require(slices.is_array() && slices.size()==desc.ArraySize,"texture base slice count mismatch");
             desc.Usage=RHI::ERHITextureCreateFlag::ShaderResource | RHI::ERHITextureCreateFlag::TransferSrc | RHI::ERHITextureCreateFlag::TransferDest;
-            auto texture=std::make_shared<RenderCore::RenderTexture>(desc); texture->InitRHIResource();
+            auto texture = std::make_shared<RenderCore::RenderTexture>(desc);
+            RenderCore::ExecuteSync("Initialize project texture", [&] { texture->InitRHIResource(); });
             for (uint32_t slice=0;slice<desc.ArraySize;++slice)
             {
                 auto bytes=pixels.Read<uint8_t>(slices[slice]);
@@ -516,8 +521,11 @@ namespace Engine
                 {
                     RHI::RHIUpdateTextureRegion region; region.Width=std::max(1u,desc.Width>>mip); region.Height=std::max(1u,desc.Height>>mip);
                     region.Depth=1; region.MipLevel=mip; region.ArraySlice=slice;
-                    texture->UploadData(bytes.data(),region);
-                    SetTextureAccess(texture.get(),mip,slice,RHI::ERHIResourceAccess::SRV);
+                    RenderCore::ExecuteSync("Upload project texture subresource", [&]
+                    {
+                        texture->UploadData(bytes.data(), region);
+                        SetTextureAccess(texture.get(), mip, slice, RHI::ERHIResourceAccess::SRV);
+                    });
                     if (mip+1<desc.MipLevels) bytes=DownsampleTexture(bytes,TextureFormat(desc.Format),region.Width,region.Height);
                 }
             }
@@ -559,7 +567,7 @@ namespace Engine
             for (auto& lod:renderData->LODResources) {
                 const auto& positions=lod.VertexBuffers.PositionBuffer.Vertices;
                 for (size_t i=0;i<positions.size();i+=3) renderData->Bounds.ExpandBy({positions[i],positions[i+1],positions[i+2]});
-                lod.InitializeResources();
+                RenderCore::ExecuteSync("Initialize project mesh LOD", [&] { lod.InitializeResources(); });
             }
             GDistanceFieldMgr.BuildMeshDistanceField(*renderData);
             Insert(meshes,record.at("id"),StaticMeshAsset::Create(record.at("name").get<std::string>(),std::move(mesh)));

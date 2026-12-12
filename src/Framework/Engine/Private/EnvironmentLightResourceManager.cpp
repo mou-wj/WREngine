@@ -2,6 +2,7 @@
 #include "TextureAsset.h"
 #include "LightComponent.h"
 #include "RenderResource.h"
+#include "RenderThread.h"
 #include "EngineGlobal.h"
 #include <stdexcept>
 #include <array>
@@ -36,9 +37,6 @@ namespace Engine
         desc.Width = 1; desc.Height = 1; desc.Format = RHI::ERHIFormat::R8G8B8A8_UNorm;
         desc.Usage = RHI::ERHITextureCreateFlag::ShaderResource | RHI::ERHITextureCreateFlag::TransferDest;
         m_DefaultInput = std::make_shared<RenderCore::RenderTexture>(desc);
-        m_DefaultInput->InitRHIResource();
-        const std::array<uint8_t,4> pixel{128,128,128,255};
-        m_DefaultInput->UploadData(pixel.data(),0,0);
         m_DefaultEnvironment = BuildResource(m_DefaultInput.get(),nullptr);
         return m_DefaultEnvironment;
     }
@@ -59,11 +57,20 @@ namespace Engine
         desc.Usage = RHI::ERHITextureCreateFlag::ShaderResource | RHI::ERHITextureCreateFlag::UAV;
         desc.MipLevels = 1;
         resource->m_DiffuseIrradiance = std::make_shared<RenderCore::RenderTexture>(desc);
-        resource->m_DiffuseIrradiance->InitRHIResource();
         desc.MipLevels = 6;
         resource->m_SpecularPrefilter = std::make_shared<RenderCore::RenderTexture>(desc);
-        resource->m_SpecularPrefilter->InitRHIResource();
-        renderer->PreComputeIBL(input, resource->m_DiffuseIrradiance.get(), resource->m_SpecularPrefilter.get());
+        RenderCore::ExecuteSync("Build environment light textures", [&]
+        {
+            if (!inputAsset)
+            {
+                const std::array<uint8_t, 4> pixel{128, 128, 128, 255};
+                input->InitRHIResource();
+                input->UploadData(pixel.data(), 0, 0);
+            }
+            resource->m_DiffuseIrradiance->InitRHIResource();
+            resource->m_SpecularPrefilter->InitRHIResource();
+            renderer->PreComputeIBL(input, resource->m_DiffuseIrradiance.get(), resource->m_SpecularPrefilter.get());
+        });
 
         const auto fence = resource->m_SpecularPrefilter->GetTracker().GetLastAccessFence();
         const auto diffuseFence = resource->m_DiffuseIrradiance->GetTracker().GetLastAccessFence();
@@ -86,12 +93,34 @@ namespace Engine
 
     void EnvironmentLightResourceManager::ReleaseUnused()
     {
-        if (m_DefaultEnvironment && m_DefaultEnvironment.use_count() == 1) {
-            m_DefaultEnvironment.reset(); m_DefaultInput.reset();
+        std::vector<std::shared_ptr<const EnvironmentLightResource>> retired;
+        RenderCore::RenderTextureSP defaultInput;
+        if (m_DefaultEnvironment && m_DefaultEnvironment.use_count() == 1)
+        {
+            retired.push_back(std::move(m_DefaultEnvironment));
+            defaultInput = std::move(m_DefaultInput);
         }
         for (auto it = m_Resources.begin(); it != m_Resources.end();)
-            if (it->second.use_count() == 1) it = m_Resources.erase(it);
-            else ++it;
+        {
+            if (it->second.use_count() == 1)
+            {
+                retired.push_back(std::move(it->second));
+                it = m_Resources.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+        if (!retired.empty())
+        {
+            // Callers can collect the now-unreferenced input assets right after this call.
+            RenderCore::ExecuteSync("Release unused environment textures", [&]
+            {
+                retired.clear();
+                defaultInput.reset();
+            });
+        }
     }
 
     std::vector<std::shared_ptr<const EnvironmentLightResource>> EnvironmentLightResourceManager::GetResources() const
