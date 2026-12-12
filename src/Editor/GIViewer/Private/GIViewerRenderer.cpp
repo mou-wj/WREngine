@@ -16,7 +16,7 @@
 #include "GI/SurfaceCacheRadiosity.h"
 #include "GI/WorldRadianceCache.h"
 #include "GI/VoxelLighting.h"
-#include "GI/GIViewerInspection.h"
+#include "GIViewerInspection.h"
 #include "GlobalShader.h"
 #include "RHIApi.h"
 #include "RHIPipelineStateCache.h"
@@ -27,8 +27,10 @@
 #include <memory>
 #include <vector>
 
-namespace Renderer
+namespace Editor
 {
+    using namespace Renderer;
+
     class GIViewerRendererState
     {
     public:
@@ -94,6 +96,79 @@ namespace Renderer
 
         IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardSceneVS, "GIViewerCardSceneVS", "/editor/GIViewer/GIViewerCardScene.sf", "MainVS", ERHIShaderFrequency::Vertex);
         IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardScenePS, "GIViewerCardScenePS", "/editor/GIViewer/GIViewerCardScene.sf", "MainPS", ERHIShaderFrequency::Fragment);
+
+        BEGIN_SHADER_PARAMETER_STRUCT(GIViewerProbeOverlayParameters)
+            SHADER_PARAMETER(Core::UInt2, ScreenSize)
+            SHADER_PARAMETER(Core::UInt2, ProbeGridSize)
+            SHADER_PARAMETER(uint32_t, TileSize)
+            SHADER_PARAMETER(uint32_t, RayCount)
+            SHADER_PARAMETER(uint32_t, ViewMode)
+            SHADER_PARAMETER(uint32_t, bShowNormal)
+            SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(ScreenProbeRecord, Probes)
+            SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQuery, Queries)
+            SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(ScreenProbeRadianceRecord, Radiance)
+            SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, Background)
+            SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
+        END_SHADER_PARAMETER_STRUCT(GIViewerProbeOverlayParameters)
+
+        class GIViewerProbeOverlayCS : public GlobalShader
+        {
+        public:
+            DECLARE_GLOBAL_SHADER_TYPE(GIViewerProbeOverlayCS)
+            static const ShaderParametersMetadata* GetShaderParameterMetadata() { return GIViewerProbeOverlayParameters::GetMetaData(); }
+        };
+
+        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerProbeOverlayCS, "GIViewerProbeOverlayCS",
+            "/editor/GIViewer/GIViewerProbeOverlay.sf", "MainCS", ERHIShaderFrequency::Compute);
+
+        bool AddProbeOverlayPass(RenderGraphBuilder& builder, const ScreenProbeGatherOutput& probes, uint32_t tileSize,
+            RenderGraphTextureRef background, RenderGraphTextureRef color, ELumenViewerMode mode, bool bShowNormal)
+        {
+            auto* shader = GShaderMap.GetShader<GIViewerProbeOverlayCS>(0);
+            if (!shader)
+            {
+                return false;
+            }
+
+            const auto makeSRV = [&builder](RenderGraphBufferRef buffer)
+            {
+                const auto& desc = buffer->GetDesc();
+                RenderGraphBufferSRVDesc srv;
+                srv.Buffer = buffer;
+                srv.Stride = desc.Stride;
+                srv.NumElements = static_cast<uint32_t>(desc.Size / desc.Stride);
+                return builder.CreateBufferSRV(buffer->GetName() + ".OverlaySRV", srv);
+            };
+            const Core::UInt2 size{color->GetDesc().Width, color->GetDesc().Height};
+            auto* params = builder.AllocateParameter<GIViewerProbeOverlayParameters>();
+            params->ScreenSize = size;
+            params->ProbeGridSize = probes.ProbeGridSize;
+            params->TileSize = tileSize;
+            params->RayCount = probes.RayCount;
+            params->ViewMode = static_cast<uint32_t>(mode) - static_cast<uint32_t>(ELumenViewerMode::ProbePlacement);
+            params->bShowNormal = bShowNormal ? 1u : 0u;
+            params->Probes = makeSRV(probes.Probes);
+            params->Queries = makeSRV(probes.Queries);
+            params->Radiance = makeSRV(probes.Radiance);
+            params->Background = background;
+            RenderGraphTextureUAVDesc uav;
+            uav.Texture = color;
+            uav.Format = color->GetDesc().Format;
+            params->Output = builder.CreateTextureUAV("LumenViewer.ProbeOverlay.UAV", uav);
+
+            RHIComputePipelineStateDesc desc;
+            desc.ComputeShader = static_cast<RHIComputeShader*>(shader->GetRHIShader());
+            auto* pipeline = RHIPipelineStateCache::GetOrCreateComputePipelineState(desc);
+            builder.AddPass("LumenViewer.ProbeOverlay", GIViewerProbeOverlayParameters::GetMetaData(), params,
+                EPassFlag::Compute, [=](RHICommandListBase& list)
+            {
+                auto& cmd = static_cast<RHIComputeCommandList&>(list);
+                cmd.SetComputePipelineState(pipeline);
+                SetShaderParameters(cmd, shader, params);
+                cmd.Dispatch((size.X + 7) / 8, (size.Y + 7) / 8, 1);
+            });
+            return true;
+        }
 
         void WaitForTexture(RenderCore::RenderTexture* texture)
         {
@@ -749,24 +824,19 @@ namespace Renderer
             inspectProbes(probes, &filtered);
             return true;
         }
+        const bool bViewerProbeView = bPlacementOverlay ||
+            (mode >= ELumenViewerMode::ProbeRayDirections && mode <= ELumenViewerMode::ProbeRadiance);
+        if (bViewerProbeView)
+        {
+            probeInput.bWriteDefaultDebug = false;
+        }
         else
         {
             probeInput.DebugOutput = color;
             switch (mode)
             {
             case ELumenViewerMode::ProbePlacement:
-                probeInput.DebugMode = bPlacementOverlay ? 7u : 0u;
-                probeInput.DebugBackground = bPlacementOverlay ? sceneColor : nullptr;
-                probeInput.bDebugNormal = bPlacementOverlay && bProbeOverlayNormal;
-                break;
-            case ELumenViewerMode::ProbeRayDirections:
-                probeInput.DebugMode = 1;
-                break;
-            case ELumenViewerMode::ProbeHitRatio:
-                probeInput.DebugMode = 2;
-                break;
-            case ELumenViewerMode::ProbeRadiance:
-                probeInput.DebugMode = 3;
+                probeInput.DebugMode = 0;
                 break;
             case ELumenViewerMode::ProbeWorldCacheHits:
                 probeInput.DebugMode = 5;
@@ -781,6 +851,11 @@ namespace Renderer
         }
 
         const auto probes = AddScreenProbeGatherPasses(builder, material, lighting, probeInput);
+        if (bViewerProbeView && !AddProbeOverlayPass(builder, probes, probeInput.TileSize,
+            bPlacementOverlay ? sceneColor : probes.IndirectDiffuse, color, mode, bProbeOverlayNormal))
+        {
+            return false;
+        }
         inspectProbes(probes);
         return true;
     }

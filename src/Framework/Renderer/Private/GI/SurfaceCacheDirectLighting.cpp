@@ -85,7 +85,7 @@ namespace Renderer
     };
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheDirectCS, "SurfaceCacheDirectCS", "/GI/SurfaceCacheDirect.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingLookupCS, "SurfaceCacheLightingLookupCS", "/GI/SurfaceCacheLightingLookup.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingDebugCS, "SurfaceCacheLightingDebugCS", "/GI/SurfaceCacheLightingDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingDebugCS, "SurfaceCacheLightingDebugCS", "/editor/GIViewer/SurfaceCacheLightingDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheShadowPS, "SurfaceCacheShadowPS", "/tools/DepthShadowPassPS.sf", "MainPS", ERHIShaderFrequency::Fragment);
 
     namespace

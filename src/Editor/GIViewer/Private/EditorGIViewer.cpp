@@ -11,41 +11,41 @@ namespace Editor
         struct ViewerModeOption
         {
             const char* Name;
-            Renderer::ELumenViewerMode Mode;
+            ELumenViewerMode Mode;
         };
 
         constexpr ViewerModeOption Modes[] = {
-            {"Scene", Renderer::ELumenViewerMode::Scene},
-            {"Mesh Cards in Scene", Renderer::ELumenViewerMode::MeshCards},
-            {"World Probes / Radiance Atlas", Renderer::ELumenViewerMode::WorldProbeAtlas},
-            {"Voxel Lighting / Axis Slice", Renderer::ELumenViewerMode::VoxelLightingSlice},
-            {"Screen Probes / Placement", Renderer::ELumenViewerMode::ProbePlacement},
-            {"Screen Probes / Ray Directions", Renderer::ELumenViewerMode::ProbeRayDirections},
-            {"Screen Probes / Hit Ratio", Renderer::ELumenViewerMode::ProbeHitRatio},
-            {"Screen Probes / Radiance", Renderer::ELumenViewerMode::ProbeRadiance},
-            {"Screen Probes / Cache Source", Renderer::ELumenViewerMode::ProbeWorldCacheHits},
-            {"Screen Probes / Trace Source", Renderer::ELumenViewerMode::ProbeTraceSource},
-            {"GI / Raw", Renderer::ELumenViewerMode::ProbeRawDiffuse},
-            {"GI / Temporal", Renderer::ELumenViewerMode::ProbeTemporalDiffuse},
-            {"GI / Spatial Filtered", Renderer::ELumenViewerMode::IndirectDiffuse},
-            {"GI / History Validity", Renderer::ELumenViewerMode::ProbeHistoryValidity},
-            {"GI / History Weight", Renderer::ELumenViewerMode::ProbeHistoryWeight},
-            {"GI / Reprojection Error", Renderer::ELumenViewerMode::ProbeReprojectionError},
-            {"GI / History Length", Renderer::ELumenViewerMode::ProbeHistoryLength},
-            {"GI / Luminance Deviation", Renderer::ELumenViewerMode::ProbeVariance},
-            {"GI / Composite", Renderer::ELumenViewerMode::ProbeComposite},
-            {"Reflections / Composite", Renderer::ELumenViewerMode::ReflectionComposite},
-            {"Reflections / Ray Direction", Renderer::ELumenViewerMode::ReflectionRayDirection},
-            {"Reflections / Screen Hit", Renderer::ELumenViewerMode::ReflectionScreenHit},
-            {"Reflections / Geometry Hit", Renderer::ELumenViewerMode::ReflectionSDFHit},
-            {"Reflections / Hit Instance", Renderer::ELumenViewerMode::ReflectionHitInstance},
-            {"Reflections / Source", Renderer::ELumenViewerMode::ReflectionSource},
-            {"Reflections / Roughness", Renderer::ELumenViewerMode::ReflectionRoughness},
-            {"Reflections / Radiance", Renderer::ELumenViewerMode::ReflectionRadiance},
-            {"Reflections / Contribution", Renderer::ELumenViewerMode::ReflectionContribution}
+            {"Scene", ELumenViewerMode::Scene},
+            {"Mesh Cards in Scene", ELumenViewerMode::MeshCards},
+            {"World Probes / Radiance Atlas", ELumenViewerMode::WorldProbeAtlas},
+            {"Voxel Lighting / Axis Slice", ELumenViewerMode::VoxelLightingSlice},
+            {"Screen Probes / Placement", ELumenViewerMode::ProbePlacement},
+            {"Screen Probes / Ray Directions", ELumenViewerMode::ProbeRayDirections},
+            {"Screen Probes / Hit Ratio", ELumenViewerMode::ProbeHitRatio},
+            {"Screen Probes / Radiance", ELumenViewerMode::ProbeRadiance},
+            {"Screen Probes / Cache Source", ELumenViewerMode::ProbeWorldCacheHits},
+            {"Screen Probes / Trace Source", ELumenViewerMode::ProbeTraceSource},
+            {"GI / Raw", ELumenViewerMode::ProbeRawDiffuse},
+            {"GI / Temporal", ELumenViewerMode::ProbeTemporalDiffuse},
+            {"GI / Spatial Filtered", ELumenViewerMode::IndirectDiffuse},
+            {"GI / History Validity", ELumenViewerMode::ProbeHistoryValidity},
+            {"GI / History Weight", ELumenViewerMode::ProbeHistoryWeight},
+            {"GI / Reprojection Error", ELumenViewerMode::ProbeReprojectionError},
+            {"GI / History Length", ELumenViewerMode::ProbeHistoryLength},
+            {"GI / Luminance Deviation", ELumenViewerMode::ProbeVariance},
+            {"GI / Composite", ELumenViewerMode::ProbeComposite},
+            {"Reflections / Composite", ELumenViewerMode::ReflectionComposite},
+            {"Reflections / Ray Direction", ELumenViewerMode::ReflectionRayDirection},
+            {"Reflections / Screen Hit", ELumenViewerMode::ReflectionScreenHit},
+            {"Reflections / Geometry Hit", ELumenViewerMode::ReflectionSDFHit},
+            {"Reflections / Hit Instance", ELumenViewerMode::ReflectionHitInstance},
+            {"Reflections / Source", ELumenViewerMode::ReflectionSource},
+            {"Reflections / Roughness", ELumenViewerMode::ReflectionRoughness},
+            {"Reflections / Radiance", ELumenViewerMode::ReflectionRadiance},
+            {"Reflections / Contribution", ELumenViewerMode::ReflectionContribution}
         };
 
-        const char* GetModeName(Renderer::ELumenViewerMode mode)
+        const char* GetModeName(ELumenViewerMode mode)
         {
             for (const auto& option : Modes)
             {
@@ -57,7 +57,7 @@ namespace Editor
             return "Scene";
         }
 
-        void DrawCardViewSelector(Renderer::ELumenViewerCardView& view)
+        void DrawCardViewSelector(ELumenViewerCardView& view)
         {
             constexpr const char* viewNames[] = {"Base Color", "World Normal", "Coverage", "Roughness", "Metallic",
                 "Direct Lighting (Diffuse)", "Indirect / Radiosity", "Direct + Indirect", "Radiosity Delta"};
@@ -67,7 +67,7 @@ namespace Editor
             const int count = static_cast<int>(std::size(viewNames));
             if (ImGui::Combo("##Surface Cache channel", &current, viewNames, count, count))
             {
-                view = static_cast<Renderer::ELumenViewerCardView>(current);
+                view = static_cast<ELumenViewerCardView>(current);
             }
         }
     }
@@ -137,40 +137,40 @@ namespace Editor
                 ImGui::Text("Iteration %u / %u", m_Preview->GetRadiosityIteration(), m_Radiosity.IterationLimit);
             };
             ImGui::BeginChild("Lumen GI stages", {300, 0}, ImGuiChildFlags_Borders);
-            if (ImGui::Selectable("Scene", m_Mode == Renderer::ELumenViewerMode::Scene))
+            if (ImGui::Selectable("Scene", m_Mode == ELumenViewerMode::Scene))
             {
-                m_Mode = Renderer::ELumenViewerMode::Scene;
+                m_Mode = ELumenViewerMode::Scene;
             }
-            if (ImGui::Selectable("Mesh Cards in Scene", m_Mode == Renderer::ELumenViewerMode::MeshCards))
+            if (ImGui::Selectable("Mesh Cards in Scene", m_Mode == ELumenViewerMode::MeshCards))
             {
-                m_Mode = Renderer::ELumenViewerMode::MeshCards;
+                m_Mode = ELumenViewerMode::MeshCards;
             }
-            if (m_Mode == Renderer::ELumenViewerMode::MeshCards)
+            if (m_Mode == ELumenViewerMode::MeshCards)
             {
                 ImGui::Checkbox("Show Mesh Card data", &m_bShowCardData);
                 ImGui::BeginDisabled(!m_bShowCardData);
                 DrawCardViewSelector(m_CardView);
                 ImGui::EndDisabled();
-                if (m_bShowCardData && m_CardView >= Renderer::ELumenViewerCardView::DirectLighting)
+                if (m_bShowCardData && m_CardView >= ELumenViewerCardView::DirectLighting)
                 {
-                    float& exposureEV = m_CardView == Renderer::ELumenViewerCardView::IndirectLighting
+                    float& exposureEV = m_CardView == ELumenViewerCardView::IndirectLighting
                         ? m_CardIndirectExposureEV : m_CardExposureEV;
                     ImGui::TextUnformatted("Lighting display exposure");
                     ImGui::SetNextItemWidth(-1.0f);
                     ImGui::SliderFloat("##Card lighting exposure", &exposureEV, -8.0f, 12.0f, "%+.1f EV");
-                    if (m_CardView >= Renderer::ELumenViewerCardView::IndirectLighting)
+                    if (m_CardView >= ELumenViewerCardView::IndirectLighting)
                     {
                         drawRadiosityControls(false);
                     }
                 }
             }
             ImGui::SetNextItemWidth(-1.0f);
-            const bool bSceneMode = m_Mode == Renderer::ELumenViewerMode::Scene || m_Mode == Renderer::ELumenViewerMode::MeshCards;
+            const bool bSceneMode = m_Mode == ELumenViewerMode::Scene || m_Mode == ELumenViewerMode::MeshCards;
             if (ImGui::BeginCombo("##GIDebugView", bSceneMode ? "Debug views..." : GetModeName(m_Mode)))
             {
                 for (const auto& option : Modes)
                 {
-                    if (option.Mode != Renderer::ELumenViewerMode::Scene && option.Mode != Renderer::ELumenViewerMode::MeshCards &&
+                    if (option.Mode != ELumenViewerMode::Scene && option.Mode != ELumenViewerMode::MeshCards &&
                         ImGui::Selectable(option.Name, option.Mode == m_Mode))
                     {
                         m_Mode = option.Mode;
@@ -187,9 +187,9 @@ namespace Editor
                 {
                     m_Preview->ResetCache();
                 }
-                m_Mode = Renderer::ELumenViewerMode::MeshCards;
+                m_Mode = ELumenViewerMode::MeshCards;
             }
-            if (m_Mode == Renderer::ELumenViewerMode::MeshCards)
+            if (m_Mode == ELumenViewerMode::MeshCards)
             {
                 ImGui::Text("Mesh Cards (%u)", m_Preview->GetSurfaceCardCount());
             }
@@ -199,7 +199,7 @@ namespace Editor
                 m_Selection.reset();
                 m_NextInspectionTime = 0.0;
             }
-            const float exposureEV = m_CardView == Renderer::ELumenViewerCardView::IndirectLighting
+            const float exposureEV = m_CardView == ELumenViewerCardView::IndirectLighting
                 ? m_CardIndirectExposureEV : m_CardExposureEV;
             const auto& debugInfo = m_Preview->GetDebugInfo();
             ImGui::Separator();
@@ -227,17 +227,17 @@ namespace Editor
             ImGui::BeginChild("GI preview", {0, 0}, ImGuiChildFlags_None,
                 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::Text("View: %s", GetModeName(m_Mode));
-            const bool bReflections = m_Mode >= Renderer::ELumenViewerMode::ReflectionComposite &&
-                m_Mode <= Renderer::ELumenViewerMode::ReflectionHitInstance;
-            const bool bDenoiserView = m_Mode >= Renderer::ELumenViewerMode::ProbeHistoryLength &&
-                m_Mode <= Renderer::ELumenViewerMode::ProbeComposite;
-            const bool bScreenProbe = bDenoiserView || (m_Mode >= Renderer::ELumenViewerMode::ProbePlacement &&
-                m_Mode <= Renderer::ELumenViewerMode::IndirectDiffuse) ||
-                (m_Mode >= Renderer::ELumenViewerMode::ProbeWorldCacheHits && m_Mode <= Renderer::ELumenViewerMode::ProbeReprojectionError) ||
-                m_Mode == Renderer::ELumenViewerMode::ProbeTraceSource;
-            const bool bWorldProbeView = m_Mode == Renderer::ELumenViewerMode::WorldProbeAtlas;
-            const bool bVoxelView = m_Mode == Renderer::ELumenViewerMode::VoxelLightingSlice;
-            const bool bInteractive = m_Mode == Renderer::ELumenViewerMode::Scene || m_Mode == Renderer::ELumenViewerMode::MeshCards ||
+            const bool bReflections = m_Mode >= ELumenViewerMode::ReflectionComposite &&
+                m_Mode <= ELumenViewerMode::ReflectionHitInstance;
+            const bool bDenoiserView = m_Mode >= ELumenViewerMode::ProbeHistoryLength &&
+                m_Mode <= ELumenViewerMode::ProbeComposite;
+            const bool bScreenProbe = bDenoiserView || (m_Mode >= ELumenViewerMode::ProbePlacement &&
+                m_Mode <= ELumenViewerMode::IndirectDiffuse) ||
+                (m_Mode >= ELumenViewerMode::ProbeWorldCacheHits && m_Mode <= ELumenViewerMode::ProbeReprojectionError) ||
+                m_Mode == ELumenViewerMode::ProbeTraceSource;
+            const bool bWorldProbeView = m_Mode == ELumenViewerMode::WorldProbeAtlas;
+            const bool bVoxelView = m_Mode == ELumenViewerMode::VoxelLightingSlice;
+            const bool bInteractive = m_Mode == ELumenViewerMode::Scene || m_Mode == ELumenViewerMode::MeshCards ||
                 bScreenProbe || bReflections;
             if (bInteractive)
             {
@@ -248,8 +248,8 @@ namespace Editor
                 ImGui::SameLine();
                 ImGui::TextDisabled("Left / Right drag: orbit | Middle drag: pan | Wheel: zoom");
             }
-            if (bDenoiserView || m_Mode == Renderer::ELumenViewerMode::IndirectDiffuse ||
-                (m_Mode >= Renderer::ELumenViewerMode::ProbeRawDiffuse && m_Mode <= Renderer::ELumenViewerMode::ProbeReprojectionError))
+            if (bDenoiserView || m_Mode == ELumenViewerMode::IndirectDiffuse ||
+                (m_Mode >= ELumenViewerMode::ProbeRawDiffuse && m_Mode <= ELumenViewerMode::ProbeReprojectionError))
             {
                 ImGui::Checkbox("Variance-guided filter", &m_Denoiser.bUseVariance);
                 if (m_Denoiser.bUseVariance)
@@ -259,7 +259,7 @@ namespace Editor
                     ImGui::SliderInt("Spatial passes", &m_Denoiser.SpatialIterations, 1, 4);
                 }
             }
-            if (m_Mode == Renderer::ELumenViewerMode::ProbePlacement)
+            if (m_Mode == ELumenViewerMode::ProbePlacement)
             {
                 ImGui::Checkbox("Overlay on scene", &m_bProbeOverlay);
                 if (m_bProbeOverlay)
@@ -387,7 +387,7 @@ namespace Editor
                 }
                 const auto* sample = m_Preview->GetDebugSample();
                 if (!sample || !m_bHasScene || sample->Mode != m_Mode || sample->RenderSize != renderSize ||
-                    (m_Mode == Renderer::ELumenViewerMode::MeshCards && sample->CardView != m_CardView) ||
+                    (m_Mode == ELumenViewerMode::MeshCards && sample->CardView != m_CardView) ||
                     (bVoxelView && sample->Details[2].W != float(m_Preview->GetDebugInfo().Slice)))
                 {
                     sample = nullptr;

@@ -184,7 +184,7 @@ namespace Renderer
     // Utility Functions
     //=============================================================================
 
-    FGBufferInfo CreateGBufferInfo(const FGBufferParams& params);
+    RENDERER_API FGBufferInfo CreateGBufferInfo(const FGBufferParams& params);
 
     const FGBufferItem* FindGBufferSlot(const FGBufferInfo& gBufferInfo, EGBufferSlot slot);
 

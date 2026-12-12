@@ -146,10 +146,10 @@ namespace Editor
         }
     }
 
-    bool GIViewerPreview::Render(const GIViewerSource& source, Core::Int2 size, Renderer::ELumenViewerMode mode,
-        bool bShowCardData, Renderer::ELumenViewerCardView cardView, float cardExposureEV,
-        const Renderer::LumenViewerRadiositySettings& radiosity, const Renderer::LumenViewerWorldCacheSettings& worldCache,
-        bool bUseHardwareTracing, const Renderer::LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel,
+    bool GIViewerPreview::Render(const GIViewerSource& source, Core::Int2 size, ELumenViewerMode mode,
+        bool bShowCardData, ELumenViewerCardView cardView, float cardExposureEV,
+        const LumenViewerRadiositySettings& radiosity, const LumenViewerWorldCacheSettings& worldCache,
+        bool bUseHardwareTracing, const LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel,
         bool bProbeOverlay, bool bProbeOverlayNormal)
     {
         if (!source.Scene || !source.View || size.X <= 0 || size.Y <= 0)

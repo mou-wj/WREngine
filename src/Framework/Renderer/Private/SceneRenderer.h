@@ -65,9 +65,9 @@ namespace Renderer {
         // Build the rendering passes for a frame.
         virtual void Build(RenderCore::RenderGraphBuilder& graphBuilder) = 0;
         static void AddClearRenderTargetsPass(RenderCore::RenderGraphBuilder& bulder, RenderCore::RenderTargetBindingSlots& renderTargetBindingSlots);
-        static void BuildSceneLightShadowMap(Renderer::Scene* scene, RenderCore::RenderGraphBuilder& graphBuilder);
+        static RENDERER_API void BuildSceneLightShadowMap(Renderer::Scene* scene, RenderCore::RenderGraphBuilder& graphBuilder);
         
-        static void UploadShadowMapInfo(Renderer::Scene* scene, RenderCore::RenderGraphBuilder& graphBuilder);
+        static RENDERER_API void UploadShadowMapInfo(Renderer::Scene* scene, RenderCore::RenderGraphBuilder& graphBuilder);
         // Shared parameter preparation for independent deferred consumers as well as scene renderers.
         static void UpdateCascadeShadowInfo(Renderer::Scene* scene, RenderCore::RenderGraphBuilder& graphBuilder, const Engine::SceneView& view);
         static void AddPreDepthPass(RenderCore::RenderGraphBuilder& graphBuilder,const MeshBatchList& meshBatchList,const Core::Mat4& viewProj, RenderCore::RenderGraphTextureRef depth, std::optional<RHI::ERHICullMode> cullModeOverride = std::nullopt);

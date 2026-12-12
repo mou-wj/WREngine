@@ -124,7 +124,7 @@ AddSurfaceCacheLightingDebugPass 不传 queryResults 时输出 Atlas，传入 Li
 
 ## Lumen GI Viewer
 
-Lumen 的 Surface Cache Material、Direct Lighting、Radiosity 与 Screen Probe Gather 由独立的 [GIViewerRenderer](../../src/Framework/Renderer/PublicHeader/GIViewerRenderer.h) 编排。通过 Editor 的 [GIViewer](../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) 模块从 View 页打开。Viewer 使用当前场景和独立预览相机创建 RenderGraph，按所选阶段运行缓存和探针 Pass。左键或右键拖动环绕，中键拖动平移，滚轮缩放。`Reset camera` 重新取主视口的相机姿态，之后继续独立操作。
+Lumen 的 Surface Cache Material、Direct Lighting、Radiosity 与 Screen Probe Gather 由 GIViewer 模块中的 [GIViewerRenderer](../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) 编排。通过 Editor 的 [GIViewer](../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) 模块从 View 页打开。Viewer 使用当前场景和独立预览相机创建 RenderGraph，按所选阶段调用 Renderer 的缓存与探针 Pass。Viewer 绘制三维 Card、探针覆盖层及各类读回检查。独立可视化 Shader 统一位于 [editor/GIViewer](../../shaders/editor/GIViewer)，其中 Surface Cache、世界探针和体素图集的调试入口也供独立测试使用。左键或右键拖动环绕，中键拖动平移，滚轮缩放。`Reset camera` 重新取主视口的相机姿态，之后继续独立操作。
 
 Viewer 默认显示 `Scene`。选择 `Mesh Cards in Scene` 按需初始化缓存，并在三维场景中显示 Card。勾选 `Show Mesh Card data`（默认）时，当前通道同时显示在所有可见 Card 上。取消勾选时只显示轴向颜色轮廓。 [Card 预览](../key_implemetion/algorithm/16-surface-cache-material.md#三维-card-预览)
 

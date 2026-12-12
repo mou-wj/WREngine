@@ -18,7 +18,7 @@
 | [MeshViewer / EditorMeshViewer](../../../src/Editor/MeshViewer/PublicHeader/EditorMeshViewer.h) | 从场景网格列表选择节点，单网格 Phong/线框预览、法线叠加与 LOD/顶点属性/区域检查 |
 | [VirtualGeometryViewer](../../../src/Editor/VirtualGeometryViewer/PublicHeader/EditorVirtualGeometryViewer.h) | 独立虚拟几何预览和生成层检查，调用 Renderer 的 Visibility、Resolve 和延迟光照 Pass |
 | [TextureViewer / EditorTextureViewer](../../../src/Editor/TextureViewer/PublicHeader/EditorTextureViewer.h) | 多来源纹理列表、二维画布、Mip/立方体面/数组层检查，来源由宿主回调提供 |
-| [GIViewer / EditorGIViewer](../../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) | 独立 Lumen 阶段预览和可视化；通过 Renderer 的 GIViewerRenderer 构图，不接入主场景绘制 |
+| [GIViewer / EditorGIViewer](../../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) | 独立编排 Lumen 预览和可视化，通过 Renderer 的私有接口复用场景绘制与核心 GI Pass |
 | [AgentViewer](../../../src/Editor/AgentViewer/PublicHeader/AgentViewer.h) | 右侧 Inspector 的本地模型对话标签，逐帧消费网络事件并通过 SceneEditor 执行场景工具。 [使用说明](../../specification/agentviewer_spec.md) |
 | [VolumeViewer / EditorVolumeViewer](../../../src/Editor/VolumeViewer/PublicHeader/EditorVolumeViewer.h) | 独立的参与介质测试窗口，拥有预览场景、相机和颜色目标 |
 | [RenderGraphViewer](../../../src/Editor/RenderGraphViewer/PublicHeader/RenderGraphViewer.h) | View 页的独立调试窗口，按编辑器帧读取 RenderCore 导出的渲染图快照 |
@@ -64,7 +64,7 @@ flowchart LR
     SlateRHIRenderer --> Editor
 ```
 
-箭头从被依赖模块指向使用者。功能模块的公共接口导出到各自 PublicHeader，按目标名导出跨 DLL 接口。它们不依赖 Editor。Engine/ImGUISlate 不反向依赖任何编辑功能模块。NodeEditor 仅依赖 Engine/ImGuiSlate，通过同步查询/变更回调连接场景。MeshViewer 和 TextureViewer 通过宿主回调获取候选资源，使用 Engine 已有的 RenderCore 依赖录制独立预览，不直接依赖 Renderer。GIViewer 通过宿主回调借用当前场景和视图，独立创建预览 RenderGraph，并依赖 Renderer 执行 Lumen 阶段；其 Surface Cache/Screen Probe 输出不写入主场景渲染目标。
+箭头从被依赖模块指向使用者。功能模块的公共接口导出到各自 PublicHeader，按目标名导出跨 DLL 接口。它们不依赖 Editor。Engine/ImGUISlate 不反向依赖任何编辑功能模块。NodeEditor 仅依赖 Engine/ImGuiSlate，通过同步查询/变更回调连接场景。MeshViewer 和 TextureViewer 通过宿主回调获取候选资源，使用 Engine 已有的 RenderCore 依赖录制独立预览，不直接依赖 Renderer。GIViewer 通过宿主回调借用当前场景和视图，独立创建预览 RenderGraph，并通过私有包含路径与 DLL 导出调用 Renderer 的场景绘制和核心 GI Pass。预览编排、调试绘制和像素检查由 GIViewer 持有，输出写到独立的预览目标。
 
 AssetEditor 不再保存 EditorScene 引用：打开网格时调用 SetOnMeshOpened 设置的回调；赋材质时调用 SetOnMaterialAssigned 设置的回调，由宿主决定目标和是否成功。无网格处理回调时明确报错，无赋材质处理回调时禁用该操作。
 

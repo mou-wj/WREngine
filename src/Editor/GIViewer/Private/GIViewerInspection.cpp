@@ -4,14 +4,16 @@
 #include "GlobalShader.h"
 #include "RHIApi.h"
 #include "RHIPipelineStateCache.h"
-#include "Reflections.h"
-#include "ScreenProbeFilter.h"
-#include "ScreenProbeGather.h"
-#include "VoxelLighting.h"
+#include "GI/Reflections.h"
+#include "GI/ScreenProbeFilter.h"
+#include "GI/ScreenProbeGather.h"
+#include "GI/VoxelLighting.h"
 #include <algorithm>
 
-namespace Renderer
+namespace Editor
 {
+    using namespace Renderer;
+
     namespace
     {
         using namespace RHI;

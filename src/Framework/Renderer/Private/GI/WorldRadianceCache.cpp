@@ -103,7 +103,7 @@ namespace Renderer
     IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceRaysCS, "WorldRadianceRaysCS", "/GI/WorldRadianceRays.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceStoreCS, "WorldRadianceStoreCS", "/GI/WorldRadianceStore.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceRayLookupCS, "WorldRadianceRayLookupCS", "/GI/WorldRadianceRayLookup.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceDebugCS, "WorldRadianceDebugCS", "/GI/WorldRadianceDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceDebugCS, "WorldRadianceDebugCS", "/editor/GIViewer/WorldRadianceDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

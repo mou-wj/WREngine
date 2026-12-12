@@ -9,7 +9,7 @@
 
 namespace Engine { class SceneInterface; }
 
-namespace Renderer
+namespace Editor
 {
     enum class ELumenViewerMode : uint32_t
     {
@@ -123,7 +123,7 @@ namespace Renderer
     };
 
     // Builds the Lumen stages into a caller-owned preview target and cache lifetime.
-    class RENDERER_API GIViewerRenderer
+    class GIViewerRenderer
     {
     public:
         GIViewerRenderer();

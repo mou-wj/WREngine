@@ -126,7 +126,7 @@ namespace Renderer {
         RenderCore::RenderGraphBuilder& builder,
         SceneGlobalDistanceFieldParameters& out);
 
-    ENGINE_API void BuildEvnIBLLightParameters(
+    RENDERER_API void BuildEvnIBLLightParameters(
 		Scene* scene,
 		RenderCore::RenderGraphBuilder& builder,
 		SceneEvnIBLLightParameters& out);

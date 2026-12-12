@@ -56,11 +56,9 @@ namespace Renderer
         SHADER_PARAMETER(uint32_t, DebugMode)
         SHADER_PARAMETER(uint32_t, bStoreConfidence)
         SHADER_PARAMETER(uint32_t, bWriteDebug)
-        SHADER_PARAMETER(uint32_t, bDebugNormal)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(ScreenProbeRecord, Probes)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQuery, Queries)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(ScreenProbeRadianceRecord, Radiance)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>, DebugBackground)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, OutputGI)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, DebugOutput)
     END_SHADER_PARAMETER_STRUCT(ScreenProbeIntegrationParameters)
@@ -79,9 +77,8 @@ namespace Renderer
         GIRayTracingScene* HardwareScene = nullptr;
         RenderCore::RenderGraphTextureRef IndirectDiffuseOutput = nullptr;
         RenderCore::RenderGraphTextureRef DebugOutput = nullptr;
-        RenderCore::RenderGraphTextureRef DebugBackground = nullptr;
         bool bHasEnvironment = false;
-        bool bDebugNormal = false;
+        bool bWriteDefaultDebug = true;
         uint32_t TileSize = 8;
         uint32_t RaysPerProbe = 8;
         float MaxTraceDistance = 100.0f;

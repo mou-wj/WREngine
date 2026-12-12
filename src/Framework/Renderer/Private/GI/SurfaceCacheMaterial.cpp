@@ -127,7 +127,7 @@ namespace Renderer
     };
 
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheQueryCS, "SurfaceCacheQueryCS", "/GI/SurfaceCacheQuery.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheDebugCS, "SurfaceCacheDebugCS", "/GI/SurfaceCacheDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheDebugCS, "SurfaceCacheDebugCS", "/editor/GIViewer/SurfaceCacheDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     class SurfaceCacheQueryDebugCS : public GlobalShader
     {
@@ -137,7 +137,7 @@ namespace Renderer
         static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheQueryDebugParameters::GetMetaData(); }
     };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheQueryDebugCS, "SurfaceCacheQueryDebugCS", "/GI/SurfaceCacheQueryDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheQueryDebugCS, "SurfaceCacheQueryDebugCS", "/editor/GIViewer/SurfaceCacheQueryDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

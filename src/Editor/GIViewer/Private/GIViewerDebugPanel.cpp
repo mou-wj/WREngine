@@ -9,8 +9,8 @@ namespace Editor
 {
     namespace
     {
-        using Mode = Renderer::ELumenViewerMode;
-        using Channel = Renderer::ELumenViewerCardView;
+        using Mode = ELumenViewerMode;
+        using Channel = ELumenViewerCardView;
 
         struct ViewDescription
         {
@@ -18,7 +18,7 @@ namespace Editor
             const char* Description;
         };
 
-        ViewDescription GetViewDescription(Mode mode, Channel channel)
+        ViewDescription GetViewDescription(Mode mode, Channel channel, bool bPlacementOverlay)
         {
             switch (mode)
             {
@@ -33,10 +33,12 @@ namespace Editor
                     return {"SurfaceCacheRadiosity.Integrate / LumenViewer.MeshCards", "A coarse radiosity texel covers multiple capture texels. Compare the accumulated diffuse bounce, its sum with direct light, or the change between iterations."};
                 }
                 return {"SurfaceCacheCapture / LumenViewer.MeshCards", "Each facing rectangle is one orthographic capture for an instance. Interior texels contain captured material and depth-derived coverage. Use Coverage to locate atlas gaps."};
-            case Mode::ProbePlacement: return {"ScreenProbePlacementAndRayGeneration / ScreenProbeIntegration", "One tile owns one screen probe. The sample is at floor(TileSize/2) from the tile origin, clamped to the image edge. Clear depth and unlit materials give invalid probes."};
-            case Mode::ProbeRayDirections: return {"ScreenProbePlacementAndRayGeneration / ScreenProbeIntegration", "A center marker shows only ray 0. Rays use a cosine-weighted hemisphere around the world normal with hashed azimuth and sample-phase rotation. Screen probes store indexed rays without octahedral resampling."};
-            case Mode::ProbeHitRatio: return {"ScreenProbeRadianceGather / ScreenProbeIntegration", "A center marker shows geometry-hit rays divided by all rays of a valid probe. SDF or hardware intersections count even if shading failed. Environment and cache-only results are misses."};
-            case Mode::ProbeRadiance: return {"ScreenProbeRadianceGather / ScreenProbeIntegration", "A center marker shows mean raw incoming RGB over all rays, counting rejected rays as zero. Pin a tile to inspect every sampled direction before reconstruction, material response or filtering."};
+            case Mode::ProbePlacement: return {
+                bPlacementOverlay ? "ScreenProbePlacementAndRayGeneration / LumenViewer.ProbeOverlay" : "ScreenProbePlacementAndRayGeneration / ScreenProbeIntegration",
+                "One tile owns one screen probe. The sample is at floor(TileSize/2) from the tile origin, clamped to the image edge. Clear depth and unlit materials give invalid probes."};
+            case Mode::ProbeRayDirections: return {"ScreenProbePlacementAndRayGeneration / LumenViewer.ProbeOverlay", "A center marker shows only ray 0. Rays use a cosine-weighted hemisphere around the world normal with hashed azimuth and sample-phase rotation. Screen probes store indexed rays without octahedral resampling."};
+            case Mode::ProbeHitRatio: return {"ScreenProbeRadianceGather / LumenViewer.ProbeOverlay", "A center marker shows geometry-hit rays divided by all rays of a valid probe. SDF or hardware intersections count even if shading failed. Environment and cache-only results are misses."};
+            case Mode::ProbeRadiance: return {"ScreenProbeRadianceGather / LumenViewer.ProbeOverlay", "A center marker shows mean raw incoming RGB over all rays, counting rejected rays as zero. Pin a tile to inspect every sampled direction before reconstruction, material response or filtering."};
             case Mode::ProbeWorldCacheHits: return {"ScreenProbeRadianceGather / ScreenProbeIntegration", "Each tile averages the source colors across all its rays. This is where lighting came from. Pin a tile for exact counts and individual samples."};
             case Mode::ProbeTraceSource: return {"GI trace / ScreenProbeIntegration", "Each tile averages geometry-hit colors over all its rays, including misses in the denominator. Hardware with a Card means geometric mapping succeeded. Cache-only and miss rays contribute black."};
             case Mode::ProbeRawDiffuse: return {"ScreenProbeIntegration / ScreenProbeTemporal (Raw)", "Each pixel reconstructs incoming light from geometrically compatible probes and applies receiver diffuse reflectance and AO. Temporal accumulation is excluded from this output."};
@@ -270,7 +272,7 @@ namespace Editor
             ImGui::Text("%s %.4g, %.4g, %.4g", label, value.X, value.Y, value.Z);
         }
 
-        void DrawRays(const Renderer::LumenViewerDebugSample& sample, uint32_t count, const Core::Float4& normal)
+        void DrawRays(const LumenViewerDebugSample& sample, uint32_t count, const Core::Float4& normal)
         {
             const Core::Float3 n{normal.X, normal.Y, normal.Z};
             const auto tangent = Core::Normalize(Core::Cross(std::abs(n.Z) < 0.999f ? Core::Float3{0, 0, 1} : Core::Float3{0, 1, 0}, n));
@@ -314,9 +316,9 @@ namespace Editor
     }
 
     void DrawGIViewInformation(Mode mode, Channel channel, bool bShowCardData, float exposure,
-        const Renderer::LumenViewerDebugInfo& info, uint32_t cardCount, uint32_t iteration, bool bPlacementOverlay)
+        const LumenViewerDebugInfo& info, uint32_t cardCount, uint32_t iteration, bool bPlacementOverlay)
     {
-        const auto desc = GetViewDescription(mode, channel);
+        const auto desc = GetViewDescription(mode, channel, bPlacementOverlay);
         if (ImGui::CollapsingHeader("View Description", ImGuiTreeNodeFlags_DefaultOpen))
         {
             ImGui::TextWrapped("%s", desc.Description);
@@ -368,7 +370,7 @@ namespace Editor
         }
     }
 
-    void DrawGIInspection(const Renderer::LumenViewerDebugSample& sample, uint32_t tileSize, bool bDetailed)
+    void DrawGIInspection(const LumenViewerDebugSample& sample, uint32_t tileSize, bool bDetailed)
     {
         const auto& d = sample.Details;
         ImGui::Text("Render pixel (%u, %u)", sample.Pixel.X, sample.Pixel.Y);
@@ -492,7 +494,7 @@ namespace Editor
                 ImGui::TextUnformatted(d[7].W > 1 ? "Prior frame available" : "Prior frame reset");
                 ImGui::Separator();
             }
-            const auto count = std::min(uint32_t(d[3].W), Renderer::LumenViewerDebugSample::MaxProbeRays);
+            const auto count = std::min(uint32_t(d[3].W), LumenViewerDebugSample::MaxProbeRays);
             const Core::UInt2 tile{sample.Pixel.X / tileSize, sample.Pixel.Y / tileSize};
             const auto x = tile.X * tileSize;
             const auto y = tile.Y * tileSize;

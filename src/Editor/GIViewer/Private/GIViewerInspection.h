@@ -12,7 +12,10 @@ namespace Renderer
     struct SurfaceCacheLightingParameters;
     struct WorldRadianceCacheParameters;
     struct VoxelLightingParameters;
+}
 
+namespace Editor
+{
     class GIViewerInspection
     {
     public:
@@ -21,14 +24,16 @@ namespace Renderer
         void Reset();
         void Capture(RenderCore::RenderGraphBuilder& builder, RenderCore::RenderGraphTextureRef output,
             RenderCore::RenderGraphTextureRef depth, Core::UInt2 pixel, ELumenViewerMode mode,
-            const ScreenProbeGatherOutput* probes = nullptr, uint32_t tileSize = 0, const ScreenProbeFilterOutput* filter = nullptr);
+            const Renderer::ScreenProbeGatherOutput* probes = nullptr, uint32_t tileSize = 0,
+            const Renderer::ScreenProbeFilterOutput* filter = nullptr);
         void CaptureReflection(RenderCore::RenderGraphBuilder& builder, RenderCore::RenderGraphTextureRef output,
-            Core::UInt2 pixel, ELumenViewerMode mode, const ReflectionsOutput& reflections, const GBufferInputParameters& gbuffer);
+            Core::UInt2 pixel, ELumenViewerMode mode, const Renderer::ReflectionsOutput& reflections,
+            const Renderer::GBufferInputParameters& gbuffer);
         void CaptureWorld(RenderCore::RenderGraphBuilder& builder, RenderCore::RenderGraphTextureRef output,
-            Core::UInt2 pixel, const WorldRadianceCacheParameters& world, const VoxelLightingParameters* voxels, uint32_t slice);
+            Core::UInt2 pixel, const Renderer::WorldRadianceCacheParameters& world, const Renderer::VoxelLightingParameters* voxels, uint32_t slice);
         void CaptureCard(RenderCore::RenderGraphBuilder& builder, RenderCore::RenderGraphTextureRef output,
-            const Engine::SceneView& view, Core::UInt2 pixel, const SurfaceCacheMaterialParameters& material,
-            const SurfaceCacheLightingParameters& lighting, RenderCore::RenderGraphTextureRef previous,
+            const Engine::SceneView& view, Core::UInt2 pixel, const Renderer::SurfaceCacheMaterialParameters& material,
+            const Renderer::SurfaceCacheLightingParameters& lighting, RenderCore::RenderGraphTextureRef previous,
             ELumenViewerCardView channel, bool bShowData);
         const LumenViewerDebugSample* GetSample() const { return m_bReady ? &m_Sample : nullptr; }
 

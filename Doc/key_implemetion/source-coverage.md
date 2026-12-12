@@ -59,7 +59,7 @@
 | [config/3rds/tinygltf.json](../../config/3rds/tinygltf.json) | 41 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [config/3rds/vulkan.json](../../config/3rds/vulkan.json) | 39 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
-## shaders（123 个条目）
+## shaders（124 个条目）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -123,19 +123,20 @@
 | [shaders/GI/GIHardwareResolve.sf](../../shaders/GI/GIHardwareResolve.sf) | 66 | 算法、渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
 | [shaders/GI/GIRayTracing.sf](../../shaders/GI/GIRayTracing.sf) | 56 | 算法、渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
 | [shaders/editor/GIViewer/GIViewerCardScene.sf](../../shaders/editor/GIViewer/GIViewerCardScene.sf) | 91 | 算法、渲染 | [三维 Card 预览](algorithm/16-surface-cache-material.md#三维-card-预览) |
+| [shaders/editor/GIViewer/GIViewerProbeOverlay.sf](../../shaders/editor/GIViewer/GIViewerProbeOverlay.sf) | 67 | 渲染、调试 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
 | [shaders/GI/ReflectionResolve.sf](../../shaders/GI/ReflectionResolve.sf) | 151 | 算法、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
 | [shaders/GI/ReflectionTrace.sf](../../shaders/GI/ReflectionTrace.sf) | 193 | 算法、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
 | [shaders/GI/ScreenProbeGather.sf](../../shaders/GI/ScreenProbeGather.sf) | 48 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
 | [shaders/GI/ScreenProbeGeometry.sf](../../shaders/GI/ScreenProbeGeometry.sf) | 24 | 算法、渲染 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
-| [shaders/GI/ScreenProbeIntegration.sf](../../shaders/GI/ScreenProbeIntegration.sf) | 235 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
+| [shaders/GI/ScreenProbeIntegration.sf](../../shaders/GI/ScreenProbeIntegration.sf) | 206 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
 | [shaders/GI/ScreenProbePlacement.sf](../../shaders/GI/ScreenProbePlacement.sf) | 73 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
 | [shaders/GI/ScreenProbeSpatial.sf](../../shaders/GI/ScreenProbeSpatial.sf) | 73 | 算法、渲染 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
 | [shaders/GI/ScreenProbeTemporal.sf](../../shaders/GI/ScreenProbeTemporal.sf) | 218 | 算法、渲染 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
-| [shaders/GI/VoxelLightingDebug.sf](../../shaders/GI/VoxelLightingDebug.sf) | 39 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
+| [shaders/editor/GIViewer/VoxelLightingDebug.sf](../../shaders/editor/GIViewer/VoxelLightingDebug.sf) | 39 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
 | [shaders/GI/VoxelLightingGrid.sf](../../shaders/GI/VoxelLightingGrid.sf) | 15 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
 | [shaders/GI/VoxelLightingInject.sf](../../shaders/GI/VoxelLightingInject.sf) | 64 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
 | [shaders/GI/VoxelLightingLookup.sf](../../shaders/GI/VoxelLightingLookup.sf) | 111 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
-| [shaders/GI/WorldRadianceDebug.sf](../../shaders/GI/WorldRadianceDebug.sf) | 39 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
+| [shaders/editor/GIViewer/WorldRadianceDebug.sf](../../shaders/editor/GIViewer/WorldRadianceDebug.sf) | 39 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
 | [shaders/GI/WorldRadianceLookup.sf](../../shaders/GI/WorldRadianceLookup.sf) | 139 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
 | [shaders/GI/WorldRadianceOctahedral.sf](../../shaders/GI/WorldRadianceOctahedral.sf) | 38 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
 | [shaders/GI/WorldRadianceRayLookup.sf](../../shaders/GI/WorldRadianceRayLookup.sf) | 40 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) / [体素光照](algorithm/22-voxel-lighting.md) |
@@ -144,7 +145,7 @@
 | [shaders/GI/SurfaceCacheCaptureCommon.sf](../../shaders/GI/SurfaceCacheCaptureCommon.sf) | 8 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheCapturePS.sf](../../shaders/GI/SurfaceCacheCapturePS.sf) | 25 | 算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheCaptureVS.sf](../../shaders/GI/SurfaceCacheCaptureVS.sf) | 34 | 算法 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/GI/SurfaceCacheDebug.sf](../../shaders/GI/SurfaceCacheDebug.sf) | 37 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/editor/GIViewer/SurfaceCacheDebug.sf](../../shaders/editor/GIViewer/SurfaceCacheDebug.sf) | 41 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheLookup.sf](../../shaders/GI/SurfaceCacheLookup.sf) | 61 | 算法 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheOutgoingRadiance.sf](../../shaders/GI/SurfaceCacheOutgoingRadiance.sf) | 21 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
 | [shaders/GI/SurfaceCacheRadiosityIntegrate.sf](../../shaders/GI/SurfaceCacheRadiosityIntegrate.sf) | 49 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
@@ -152,9 +153,9 @@
 | [shaders/GI/SurfaceCacheRadiositySample.sf](../../shaders/GI/SurfaceCacheRadiositySample.sf) | 28 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
 | [shaders/GI/SurfaceCachePunctualLight.sf](../../shaders/GI/SurfaceCachePunctualLight.sf) | 71 | 渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
 | [shaders/GI/SurfaceCacheQuery.sf](../../shaders/GI/SurfaceCacheQuery.sf) | 130 | 内存/算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/GI/SurfaceCacheQueryDebug.sf](../../shaders/GI/SurfaceCacheQueryDebug.sf) | 34 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/editor/GIViewer/SurfaceCacheQueryDebug.sf](../../shaders/editor/GIViewer/SurfaceCacheQueryDebug.sf) | 34 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheDirect.sf](../../shaders/GI/SurfaceCacheDirect.sf) | 35 | 算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/GI/SurfaceCacheLightingDebug.sf](../../shaders/GI/SurfaceCacheLightingDebug.sf) | 38 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/editor/GIViewer/SurfaceCacheLightingDebug.sf](../../shaders/editor/GIViewer/SurfaceCacheLightingDebug.sf) | 38 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheLightingLookup.sf](../../shaders/GI/SurfaceCacheLightingLookup.sf) | 38 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/volume/VolumeComposite.sf](../../shaders/volume/VolumeComposite.sf) | 58 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
 | [shaders/volume/VolumeGrid.sf](../../shaders/volume/VolumeGrid.sf) | 44 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
@@ -211,7 +212,7 @@
 | --- | ---: | --- | --- |
 | [src/CMakeLists.txt](../../src/CMakeLists.txt) | 9 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
-## src/Editor（66 个文件）
+## src/Editor（70 个文件）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -242,12 +243,17 @@
 | [src/Editor/MaterialEditor/Private/MaterialLibrary.cpp](../../src/Editor/MaterialEditor/Private/MaterialLibrary.cpp) | 198 | 内存 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Editor/MaterialEditor/PublicHeader/EditorMaterialPanel.h](../../src/Editor/MaterialEditor/PublicHeader/EditorMaterialPanel.h) | 74 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Editor/MaterialEditor/PublicHeader/MaterialLibrary.h](../../src/Editor/MaterialEditor/PublicHeader/MaterialLibrary.h) | 41 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
-| [src/Editor/GIViewer/CMakeLists.txt](../../src/Editor/GIViewer/CMakeLists.txt) | 9 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
-| [src/Editor/GIViewer/Private/EditorGIViewer.cpp](../../src/Editor/GIViewer/Private/EditorGIViewer.cpp) | 390 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/CMakeLists.txt](../../src/Editor/GIViewer/CMakeLists.txt) | 10 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/Private/EditorGIViewer.cpp](../../src/Editor/GIViewer/Private/EditorGIViewer.cpp) | 435 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/Private/GIViewerDebugPanel.cpp](../../src/Editor/GIViewer/Private/GIViewerDebugPanel.cpp) | 558 | ????? | [????](performance/13-screen-probe-gather.md) |
 | [src/Editor/GIViewer/Private/GIViewerModule.cpp](../../src/Editor/GIViewer/Private/GIViewerModule.cpp) | 28 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
-| [src/Editor/GIViewer/Private/GIViewerPreview.cpp](../../src/Editor/GIViewer/Private/GIViewerPreview.cpp) | 193 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
-| [src/Editor/GIViewer/Private/GIViewerPreview.h](../../src/Editor/GIViewer/Private/GIViewerPreview.h) | 41 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
-| [src/Editor/GIViewer/PublicHeader/EditorGIViewer.h](../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) | 53 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/Private/GIViewerRenderer.cpp](../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) | 894 | 渲染、资源生命周期 | [Radiosity](algorithm/18-surface-cache-radiosity.md) / [工程时序](performance/13-screen-probe-gather.md) / [体素光照](algorithm/22-voxel-lighting.md) |
+| [src/Editor/GIViewer/PublicHeader/GIViewerRenderer.h](../../src/Editor/GIViewer/PublicHeader/GIViewerRenderer.h) | 151 | 接口 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/Private/GIViewerInspection.cpp](../../src/Editor/GIViewer/Private/GIViewerInspection.cpp) | 380 | 渲染、读回 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/Private/GIViewerInspection.h](../../src/Editor/GIViewer/Private/GIViewerInspection.h) | 54 | 渲染、读回 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/Private/GIViewerPreview.cpp](../../src/Editor/GIViewer/Private/GIViewerPreview.cpp) | 196 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/Private/GIViewerPreview.h](../../src/Editor/GIViewer/Private/GIViewerPreview.h) | 44 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Editor/GIViewer/PublicHeader/EditorGIViewer.h](../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) | 58 | 接口、资源生命周期 | [工程时序](performance/13-screen-probe-gather.md) |
 | [src/Editor/MeshViewer/CMakeLists.txt](../../src/Editor/MeshViewer/CMakeLists.txt) | 9 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md)；[架构：editor](../architecture/app/editor.md) |
 | [src/Editor/MeshViewer/Private/EditorMeshViewer.cpp](../../src/Editor/MeshViewer/Private/EditorMeshViewer.cpp) | 184 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md) / [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) / [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) |
 | [src/Editor/MeshViewer/Private/MeshViewerModule.cpp](../../src/Editor/MeshViewer/Private/MeshViewerModule.cpp) | 15 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) |
@@ -473,7 +479,7 @@
 | [src/Framework/RenderCore/PublicHeader/ToolShaders.h](../../src/Framework/RenderCore/PublicHeader/ToolShaders.h) | 58 | 渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/RenderCore/PublicHeader/VertexFactory.h](../../src/Framework/RenderCore/PublicHeader/VertexFactory.h) | 195 | 渲染 | [08-mesh-import-and-geometry](algorithm/08-mesh-import-and-geometry.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 
-## src/Framework/Renderer（96 个文件）
+## src/Framework/Renderer（91 个文件）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -492,7 +498,6 @@
 | [src/Framework/Renderer/Private/GBufferInfo.h](../../src/Framework/Renderer/Private/GBufferInfo.h) | 212 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/Renderer/Private/GI/GlobalDiffuseLightMap.cpp](../../src/Framework/Renderer/Private/GI/GlobalDiffuseLightMap.cpp) | 479 | 内存、算法、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
 | [src/Framework/Renderer/Private/GI/GlobalDiffuseLightMap.h](../../src/Framework/Renderer/Private/GI/GlobalDiffuseLightMap.h) | 301 | 内存、算法、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
-| [src/Framework/Renderer/Private/GI/GlobalLightProbe.h](../../src/Framework/Renderer/Private/GI/GlobalLightProbe.h) | 53 | 接口/配置/基础辅助 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
 | [src/Framework/Renderer/Private/GI/ScreenSpaceGI.cpp](../../src/Framework/Renderer/Private/GI/ScreenSpaceGI.cpp) | 94 | 渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
 | [src/Framework/Renderer/Private/GI/ScreenSpaceGI.h](../../src/Framework/Renderer/Private/GI/ScreenSpaceGI.h) | 72 | 渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
 | [src/Framework/Renderer/Private/GlobalDistanceField.cpp](../../src/Framework/Renderer/Private/GlobalDistanceField.cpp) | 692 | 内存、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
@@ -544,7 +549,6 @@
 | [src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryStreaming.h](../../src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryStreaming.h) | 45 | 接口/配置/基础辅助 | [15-virtual-geometry-page-compression](algorithm/15-virtual-geometry-page-compression.md) / [11-virtual-geometry-streaming](performance/11-virtual-geometry-streaming.md) |
 | [src/Framework/Renderer/Private/GI/GIRayTracing.cpp](../../src/Framework/Renderer/Private/GI/GIRayTracing.cpp) | 599 | 算法、资源、同步 | [硬件光追资源](performance/07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg) |
 | [src/Framework/Renderer/Private/GI/GIRayTracing.h](../../src/Framework/Renderer/Private/GI/GIRayTracing.h) | 31 | 接口、资源 | [硬件光追资源](performance/07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg) |
-| [src/Framework/Renderer/Private/GI/GIViewerRenderer.cpp](../../src/Framework/Renderer/Private/GI/GIViewerRenderer.cpp) | 703 | 渲染、资源生命周期 | [Radiosity](algorithm/18-surface-cache-radiosity.md) / [工程时序](performance/13-screen-probe-gather.md) / [体素光照](algorithm/22-voxel-lighting.md) |
 | [src/Framework/Renderer/Private/GI/Reflections.cpp](../../src/Framework/Renderer/Private/GI/Reflections.cpp) | 192 | 算法、渲染、资源生命周期 | [混合反射](algorithm/21-hybrid-reflections.md) / [反射资源](performance/13-screen-probe-gather.md#反射图与资源) |
 | [src/Framework/Renderer/Private/GI/Reflections.h](../../src/Framework/Renderer/Private/GI/Reflections.h) | 33 | 接口、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
 | [src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.cpp](../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.cpp) | 184 | 渲染、资源生命周期 | [Radiosity](algorithm/18-surface-cache-radiosity.md) / [工程时序](performance/13-screen-probe-gather.md) |
@@ -552,10 +556,9 @@
 | [src/Framework/Renderer/Private/GI/ScreenProbeFilter.cpp](../../src/Framework/Renderer/Private/GI/ScreenProbeFilter.cpp) | 252 | 渲染、缓存、资源生命周期 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) / [屏幕历史](performance/13-screen-probe-gather.md#屏幕历史与失效) |
 | [src/Framework/Renderer/Private/GI/ScreenProbeFilter.h](../../src/Framework/Renderer/Private/GI/ScreenProbeFilter.h) | 59 | 渲染、缓存、资源生命周期 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) / [屏幕历史](performance/13-screen-probe-gather.md#屏幕历史与失效) |
 | [src/Framework/Renderer/Private/GI/ScreenProbeGather.cpp](../../src/Framework/Renderer/Private/GI/ScreenProbeGather.cpp) | 228 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) / [工程时序](performance/13-screen-probe-gather.md) |
-| [src/Framework/Renderer/Private/GI/ScreenProbeGather.h](../../src/Framework/Renderer/Private/GI/ScreenProbeGather.h) | 102 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) / [工程时序](performance/13-screen-probe-gather.md) |
+| [src/Framework/Renderer/Private/GI/ScreenProbeGather.h](../../src/Framework/Renderer/Private/GI/ScreenProbeGather.h) | 103 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) / [工程时序](performance/13-screen-probe-gather.md) |
 | [src/Framework/Renderer/Private/GI/VoxelLighting.cpp](../../src/Framework/Renderer/Private/GI/VoxelLighting.cpp) | 121 | 渲染、缓存、资源生命周期 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
 | [src/Framework/Renderer/Private/GI/VoxelLighting.h](../../src/Framework/Renderer/Private/GI/VoxelLighting.h) | 28 | 渲染、缓存、资源生命周期 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
-| [src/Framework/Renderer/PublicHeader/GIViewerRenderer.h](../../src/Framework/Renderer/PublicHeader/GIViewerRenderer.h) | 113 | 接口 | [工程时序](performance/13-screen-probe-gather.md) |
 | [src/Framework/Renderer/Private/GI/WorldRadianceCache.cpp](../../src/Framework/Renderer/Private/GI/WorldRadianceCache.cpp) | 373 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) / [体素光照](algorithm/22-voxel-lighting.md) |
 | [src/Framework/Renderer/Private/GI/WorldRadianceCache.h](../../src/Framework/Renderer/Private/GI/WorldRadianceCache.h) | 71 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
 | [src/Framework/Renderer/Private/GI/SurfaceCacheMaterial.cpp](../../src/Framework/Renderer/Private/GI/SurfaceCacheMaterial.cpp) | 709 | 内存/算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |

@@ -121,7 +121,7 @@ AddSurfaceCacheLightingDebugPass 可单独显示整个光照 Atlas，或将查�
 
 `LumenViewer.MeshCards` 在一个 Draw 中为每张 Card 生成两个三角形。设平面中心 `P = Center + AxisN*ExtentZ`，顶点位置为 `P + AxisU*u*ExtentX + AxisV*v*ExtentY`，其中 `u,v` 在 `[-1,1]`。Shader 只绘制朝向相机的平面。开启数据时，所有可见 Card 使用相同的通道，通过 `ScreenYSign` 和 `Tile` 将局部坐标映射到捕获 texel，坐标限制在块内并检查覆盖位。关闭数据时，片元在采样图集前丢弃 Card 内部像素，只绘制轴向颜色轮廓。 [场景 Card Shader](../../../shaders/editor/GIViewer/GIViewerCardScene.sf)
 
-场景预览先画原场景颜色，Card Pass 保留该颜色并使用独立深度附件，使 Card 之间正常遮挡，同时可在原网格前观察覆盖表示。直接光使用材质图集坐标，间接光使用 `GetRadiosityCoordinate` 取得对应低分辨率格。光照通道对待显示的非负线性值 `L` 乘以 `2^CardExposureEV` 得到 `x`，再以 `x/(1+x)` 输出。曝光只作用于调试着色器的显示，不参与光照缓存和传播。 [渲染入口](../../../src/Framework/Renderer/Private/GI/GIViewerRenderer.cpp) · [Radiosity](18-surface-cache-radiosity.md#跨轮反馈与能量)
+场景预览先画原场景颜色，Card Pass 保留该颜色并使用独立深度附件，使 Card 之间正常遮挡，同时可在原网格前观察覆盖表示。直接光使用材质图集坐标，间接光使用 `GetRadiosityCoordinate` 取得对应低分辨率格。光照通道对待显示的非负线性值 `L` 乘以 `2^CardExposureEV` 得到 `x`，再以 `x/(1+x)` 输出。曝光只作用于调试着色器的显示，不参与光照缓存和传播。 [渲染入口](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) · [Radiosity](18-surface-cache-radiosity.md#跨轮反馈与能量)
 
 ## 复杂度与验证边界
 

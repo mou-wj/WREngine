@@ -63,5 +63,5 @@ namespace Renderer {
         }
     };
 
-    void AddDrawSkyBoxPass(RenderCore::RenderGraphBuilder& builder, RenderCore::RenderTexture* envMap, RenderCore::RenderGraphTexture* colorAttachment, RenderCore::RenderGraphTexture* depthAttachment,Engine::SceneView& view);
+    RENDERER_API void AddDrawSkyBoxPass(RenderCore::RenderGraphBuilder& builder, RenderCore::RenderTexture* envMap, RenderCore::RenderGraphTexture* colorAttachment, RenderCore::RenderGraphTexture* depthAttachment,Engine::SceneView& view);
 }

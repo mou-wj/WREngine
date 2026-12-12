@@ -39,7 +39,7 @@ namespace Renderer
     };
 
     IMPLEMENT_GLOBAL_SHADER_TYPE(VoxelLightingInjectCS, "VoxelLightingInjectCS", "/GI/VoxelLightingInject.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VoxelLightingDebugCS, "VoxelLightingDebugCS", "/GI/VoxelLightingDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VoxelLightingDebugCS, "VoxelLightingDebugCS", "/editor/GIViewer/VoxelLightingDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

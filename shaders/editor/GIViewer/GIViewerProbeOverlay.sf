@@ -1,0 +1,67 @@
+#include "/Generated/ShaderParameters/GIViewerProbeOverlayParameters.sf"
+
+[numthreads(8, 8, 1)]
+void MainCS(uint3 thread : SV_DispatchThreadID)
+{
+    uint2 pixel = thread.xy;
+    if (any(pixel >= ScreenSize))
+    {
+        return;
+    }
+
+    uint2 cell = pixel / TileSize;
+    uint probeIndex = cell.y * ProbeGridSize.x + cell.x;
+    ScreenProbeRecord probe = Probes[probeIndex];
+    int2 delta = int2(pixel) - int2(probe.ScreenPosition.xy);
+    bool atCenter = all(abs(delta) <= 1);
+    bool valid = probe.Status.x != 0u;
+    float3 color = Background.Load(int3(pixel, 0)).rgb;
+
+    if (ViewMode == 0u)
+    {
+        if (pixel.x % TileSize == 0u || pixel.y % TileSize == 0u)
+        {
+            color = lerp(color, float3(0.75, 0.8, 0.9), 0.35);
+        }
+        if (dot(float2(delta), float2(delta)) <= 4.0)
+        {
+            color = valid ? float3(0.10, 0.9, 0.3) : float3(0.9, 0.16, 0.2);
+            if (bShowNormal != 0u && valid && atCenter)
+            {
+                color = probe.WorldNormal.xyz * 0.5 + 0.5;
+            }
+        }
+    }
+    else if (atCenter)
+    {
+        uint firstRay = probeIndex * RayCount;
+        if (!valid)
+        {
+            color = float3(0.12, 0.02, 0.06);
+        }
+        else if (ViewMode == 1u)
+        {
+            color = normalize(Queries[firstRay].Direction.xyz) * 0.5 + 0.5;
+        }
+        else if (ViewMode == 2u)
+        {
+            float hits = 0.0;
+            for (uint ray = 0; ray < RayCount; ++ray)
+            {
+                hits += (Radiance[firstRay + ray].Status.w & 1u) != 0u ? 1.0 : 0.0;
+            }
+            float ratio = hits / max(float(RayCount), 1.0);
+            color = float3(1.0 - ratio, ratio, 0.0);
+        }
+        else
+        {
+            float3 sum = 0.0;
+            for (uint ray = 0; ray < RayCount; ++ray)
+            {
+                sum += Radiance[firstRay + ray].Radiance.rgb;
+            }
+            color = sum / max(float(RayCount), 1.0);
+        }
+    }
+    Output[pixel] = float4(color, 1.0);
+}
