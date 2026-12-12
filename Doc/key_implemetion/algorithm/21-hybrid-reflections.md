@@ -4,7 +4,7 @@ GIViewer 的反射分支从 GBuffer 构造镜面射线，按屏幕深度、可�
 
 ## 坐标与射线
 
-像素中心由 `(pixel + 0.5) / size` 转为左上原点 UV，NDC 为 `(2u−1, 1−2v, depth)`，设备深度范围为 `[0,1]`。`ReconstructGIPosition` 用逆 ViewProjection 恢复世界位置 `P`。`N` 来自 GBuffer B 的世界法线，`V=normalize(CameraPosition−P)` 指向相机。Roughness 与 Metallic 分别来自 B.a 和 A.a。只有有效深度、Lit 材质及朝向相机的接收面生成参与追踪的射线。 [坐标代码](../../../shaders/GI/ScreenProbeGeometry.sf) · [射线生成与屏幕追踪](../../../shaders/GI/ReflectionTrace.sf)
+像素中心由 `(pixel + 0.5) / size` 转为左上原点 UV，NDC 为 `(2u−1, 1−2v, depth)`，设备深度范围为 `[0,1]`。`ReconstructGIPosition` 用逆 ViewProjection 恢复世界位置 `P`。`N` 来自 GBuffer B 的世界法线，`V=normalize(CameraPosition−P)` 指向相机。Roughness 与 Metallic 分别来自 B.a 和 A.a。只有有效深度、Lit 材质及朝向相机的接收面生成参与追踪的射线。 [坐标代码](../../../shaders/GI/ScreenProbeGeometry.sf) · [射线生成与屏幕追踪](../../../shaders/GI/ReflectionTraceCS.sf)
 
 粗糙度 `r≤0.03` 时方向为 `reflect(−V,N)`。更粗糙时以像素索引哈希生成两维均匀样本，在接收面的切线基中把视线按 `α=r²` 拉伸至单位半球，在可见投影上采样，再反变换得到微表面半角向量 `H`，最后使用 `reflect(−V,H)`。低于接收面切平面的方向回退。射线起点沿 `N` 和反射方向各偏移 `clamp(0.5 * footprint, 0.02, 0.10)`，最大长度 50 世界单位。GGX VNDF 决定采样方向分布。当前积分近似用一个方向的入射辐射乘分离和 BRDF 权重，未逐样本使用 `BRDF × cos / PDF` 进行无偏积分。 [Heitz 的 GGX VNDF 论文](https://jcgt.org/published/0007/04/01/)
 
@@ -19,7 +19,7 @@ GIViewer 的反射分支从 GBuffer 构造镜面射线，按屏幕深度、可�
 1. 屏幕置信度约为 1 时，几何查询标为跳过。其余有效射线由 `AddGITracePasses` 选择硬件或 Mesh SDF，在最近的命中位置查询对应 Card texel。反射 Resolve 排除极近的命中。
 2. Card 可用时，缓存的直接与可选 Radiosity 漫反射出射辐射沿反射射线抵达接收面。用缓存法线、BaseColor、Metallic 和 Roughness，再以 `−rayDir` 作为命中表面视线计算命中点的环境镜面近似。命中点的方向性直接镜面高光和递归镜面反射目前无数据来源。Card 未覆盖仍保留几何命中标识，并使用接收面的环境回退。
 3. 几何追踪完整未命中、世界缓存启用且 `r>0.45` 时，按已有方向深度和空间可见性检查查询世界探针。查询点沿射线向前移动两个细层网格单位，查找剩余范围。已有 `LookupWorldRadiance` 负责限制跨遮挡查询。粗糙度从 `0.45` 增长到 `0.65` 时逐渐提升低频近似的占比。已有离屏命中但无法着色时使用环境回退。
-4. 最终回退使用镜面方向与粗糙度对应 mip 的预滤波天空立方体。没有环境时，该接收面环境采样为零。有效的屏幕反射以置信度替换上述辐射；`r>0.8` 后逐渐向预滤波环境过渡。 [Surface Cache 语义](18-surface-cache-radiosity.md) · [世界辐射查询](19-world-radiance-cache.md) · [着色与回退代码](../../../shaders/GI/ReflectionResolve.sf)
+4. 最终回退使用镜面方向与粗糙度对应 mip 的预滤波天空立方体。没有环境时，该接收面环境采样为零。有效的屏幕反射以置信度替换上述辐射；`r>0.8` 后逐渐向预滤波环境过渡。 [Surface Cache 语义](18-surface-cache-radiosity.md) · [世界辐射查询](19-world-radiance-cache.md) · [着色与回退代码](../../../shaders/GI/ReflectionResolveCS.sf)
 
 ## 硬件命中与着色
 
@@ -27,7 +27,7 @@ GIViewer 的反射分支从 GBuffer 构造镜面射线，按屏幕深度、可�
 
 硬件交点使用真实 Section 对应的材质常量。带 BaseColor、ORM 或 Normal Map 的材质从 Card 取得属性。着色法线使用命中三角形的插值法线，带 Normal Map 且 Card 有效时使用捕获法线。常量材质在缺少 Card 时仍可做直接着色。对 Lit 表面，反射命中以 `V=−D` 计算方向、点、聚光的现有 PBR BRDF，读取 Surface Cache 的场景空间阴影切片。命中点直接光从 BRDF 计算一次，Lighting Lookup 在此排列只取 Radiosity 出射光，命中点的环境镜面项仍使用预滤波 IBL。随后以接收面 BRDF 对这些入射辐射统一加权。Unlit 常量路径使用基色。
 
-Screen Probe 使用同一几何查询并继续读取 Card 的直接与间接漫反射出射辐射。已有远场候选只在前缀无遮挡时采用。Radiosity 和世界探针更新继续执行 SDF。当前 Scene 硬件查询覆盖 opaque LOD0 静态网格，使用双面几何相交，未提供纹理随命中 UV 采样、动态变形、递归反射或目标实例过滤。候选 Card 查询至多线性遍历当前 Card，复杂场景仍有成本。 [追踪 Shader](../../../shaders/GI/GIRayTracing.sf) · [命中重建](../../../shaders/GI/GIHardwareResolve.sf) · [硬件资源](../performance/07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg)
+Screen Probe 使用同一几何查询并继续读取 Card 的直接与间接漫反射出射辐射。已有远场候选只在前缀无遮挡时采用。Radiosity 和世界探针更新继续执行 SDF。当前 Scene 硬件查询覆盖 opaque LOD0 静态网格，使用双面几何相交，未提供纹理随命中 UV 采样、动态变形、递归反射或目标实例过滤。候选 Card 查询至多线性遍历当前 Card，复杂场景仍有成本。 [追踪 Shader](../../../shaders/GI/GIRayTracingRayGenMissClosestHit.sf) · [命中重建](../../../shaders/GI/GIHardwareResolveCS.sf) · [硬件资源](../performance/07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg)
 
 ## 反射能量与调试
 

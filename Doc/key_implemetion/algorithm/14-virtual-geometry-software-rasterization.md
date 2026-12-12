@@ -29,7 +29,7 @@ Hardware 模式完全沿原路径，不分配软光栅目标；Hybrid 根据 Sof
 
 ## Cluster 路由与不丢失几何
 
-[RasterRouting.sf](../../../shaders/virtualgeometry/RasterRouting.sf) 每线程处理一个候选 Cluster。FullArguments 的 IndexCount 非零才表示本帧可见。RasterPaths 保存 0 不可见、1 硬件、2 软件。HardwareArguments 复制原五个 uint 参数，仅对软件项将 IndexCount 置零。原 selection 参数保持不变，Viewer 的线框仍能覆盖两条路径。分类不重新做 LOD，因而不会将一个 Group 的替换拆成非法 Cut。
+[RasterRoutingCS.sf](../../../shaders/virtualgeometry/RasterRoutingCS.sf) 每线程处理一个候选 Cluster。FullArguments 的 IndexCount 非零才表示本帧可见。RasterPaths 保存 0 不可见、1 硬件、2 软件。HardwareArguments 复制原五个 uint 参数，仅对软件项将 IndexCount 置零。原 selection 参数保持不变，Viewer 的线框仍能覆盖两条路径。分类不重新做 LOD，因而不会将一个 Group 的替换拆成非法 Cut。
 
 设局部包围球中心 c、半径 r，矩阵 M=ViewProjection×LocalToWorld，q=M(c,1)，第 i 行前三个分量长度为 lᵢ。球投影的最小齐次分母为 wmin=q.w−r·lw。wmin≤10⁻⁶ 时回退硬件；不将相机后方或穿过眼点的球送入除法。透视商的变化满足：
 
@@ -43,7 +43,7 @@ RoutingStatistics 四个 uint 依次是 HW Cluster、SW Cluster、SoftwarePrefer
 
 ## Compute 三角形覆盖与深度
 
-[SoftwareRaster.sf](../../../shaders/virtualgeometry/SoftwareRaster.sf) 一个 64 线程工作组处理一个候选 Cluster，非软件项整组返回。线程合作把最多 384 个顶点变换后放到 groupshared float3 ScreenVertices，屏障后各线程处理 primitive=thread、thread+64；其余工作组无需互相等待。
+[SoftwareRasterCS.sf](../../../shaders/virtualgeometry/SoftwareRasterCS.sf) 一个 64 线程工作组处理一个候选 Cluster，非软件项整组返回。线程合作把最多 384 个顶点变换后放到 groupshared float3 ScreenVertices，屏障后各线程处理 primitive=thread、thread+64；其余工作组无需互相等待。
 
 顶点先按与硬件 VS 相同的两次矩阵乘法计算 Clip，再透视除法。屏幕坐标包含 ViewOrigin 和 ViewSize。当前 Vulkan 在 VulkanPendingGfxState::SetViewport 内使用负高度，和 D3D12 一样采用 YSign=-1；OpenGL 采用 +1。当前 OpenGL 没有 glClipControl，原生深度从 NDC [-1,1] 映射到 [0,1]，因此软件深度为 ndc.z×0.5+0.5，其余为 ndc.z。此处没有全局更改项目的投影约定。
 
@@ -63,7 +63,7 @@ RHIPlatformInfo::RasterSubPixelBits 提供覆盖设置的子像素位数：Vulka
 
 ## 软硬件合并和资源完成点
 
-[RasterMerge.sf](../../../shaders/virtualgeometry/RasterMerge.sf) 逐像素读取 HW Visibility、HW D32、软件 ID 和深度。软件有效且更近则选择软件；深度完全相等时按上述稳定 ID 顺序处理。输出的 uint2 与 SV_Depth 在同一个 Fragment 调用写入，深度比较 Always、深度写开启、颜色混合关闭。这样得到真正可被后续深度测试和原 Deferred 流程使用的 D32 附件，无需创建 D32 UAV 或重算 Resolve 深度。调用方传入 SceneDepth 时，最终引用保持为同一个对象；仍覆盖整个目标，不保留已有场景深度。
+[RasterMergeVSPS.sf](../../../shaders/virtualgeometry/RasterMergeVSPS.sf) 逐像素读取 HW Visibility、HW D32、软件 ID 和深度。软件有效且更近则选择软件；深度完全相等时按上述稳定 ID 顺序处理。输出的 uint2 与 SV_Depth 在同一个 Fragment 调用写入，深度比较 Always、深度写开启、颜色混合关闭。这样得到真正可被后续深度测试和原 Deferred 流程使用的 D32 附件，无需创建 D32 UAV 或重算 Resolve 深度。调用方传入 SceneDepth 时，最终引用保持为同一个对象；仍覆盖整个目标，不保留已有场景深度。
 
 资源声明全部使用既有参数元数据：路由/软件 Compute 的 Buffer SRV/UAV、硬件间接参数的 RDG_BUFFER_ACCESS(IndirectArgs)、合并的 Texture SRV/Buffer SRV 和 RenderTargetBindingSlots。DepthCS 的 UAV→VisibilityCS 的 SRV 形成阶段依赖；所有 ID UAV 写入在合并 SRV 读取之前完成。由原 RDG 分析、屏障和队列提交维护最后访问 Fence，没有新增 Pass 访问接口、等待器或 WaitIdle。
 

@@ -79,17 +79,17 @@ namespace Renderer
     IMPLEMENT_GLOBAL_SHADER_TYPE(ClassName, #ClassName, File, Entry, Frequency);
 
     VG_SOFTWARE_SHADER(VirtualGeometryRoutingCS, VirtualGeometryRasterRoutingParameters,
-        "/virtualgeometry/RasterRouting.sf", "MainCS", ERHIShaderFrequency::Compute)
+        "/virtualgeometry/RasterRoutingCS.sf", "MainCS", ERHIShaderFrequency::Compute)
     VG_SOFTWARE_SHADER(VirtualGeometrySoftwareClearCS, VirtualGeometrySoftwareClearParameters,
-        "/virtualgeometry/SoftwareClear.sf", "MainCS", ERHIShaderFrequency::Compute)
+        "/virtualgeometry/SoftwareClearCS.sf", "MainCS", ERHIShaderFrequency::Compute)
     VG_SOFTWARE_SHADER(VirtualGeometrySoftwareDepthCS, VirtualGeometrySoftwareRasterParameters,
-        "/virtualgeometry/SoftwareRaster.sf", "DepthCS", ERHIShaderFrequency::Compute)
+        "/virtualgeometry/SoftwareRasterCS.sf", "DepthCS", ERHIShaderFrequency::Compute)
     VG_SOFTWARE_SHADER(VirtualGeometrySoftwareVisibilityCS, VirtualGeometrySoftwareRasterParameters,
-        "/virtualgeometry/SoftwareRaster.sf", "VisibilityCS", ERHIShaderFrequency::Compute)
+        "/virtualgeometry/SoftwareRasterCS.sf", "VisibilityCS", ERHIShaderFrequency::Compute)
     VG_SOFTWARE_SHADER(VirtualGeometryRasterMergeVS, VirtualGeometryRasterMergeParameters,
-        "/virtualgeometry/RasterMerge.sf", "MainVS", ERHIShaderFrequency::Vertex)
+        "/virtualgeometry/RasterMergeVSPS.sf", "MainVS", ERHIShaderFrequency::Vertex)
     VG_SOFTWARE_SHADER(VirtualGeometryRasterMergePS, VirtualGeometryRasterMergeParameters,
-        "/virtualgeometry/RasterMerge.sf", "MainPS", ERHIShaderFrequency::Fragment)
+        "/virtualgeometry/RasterMergeVSPS.sf", "MainPS", ERHIShaderFrequency::Fragment)
 #undef VG_SOFTWARE_SHADER
 
     namespace

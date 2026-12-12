@@ -109,7 +109,7 @@ namespace Renderer
         }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryClearVS, "VirtualGeometryClearVS", "/virtualgeometry/Clear.sf",
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryClearVS, "VirtualGeometryClearVS", "/virtualgeometry/ClearVSPS.sf",
                                  "MainVS", ERHIShaderFrequency::Vertex);
 
     class VirtualGeometryClearPS : public GlobalShader
@@ -134,7 +134,7 @@ namespace Renderer
         }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryClearPS, "VirtualGeometryClearPS", "/virtualgeometry/Clear.sf",
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryClearPS, "VirtualGeometryClearPS", "/virtualgeometry/ClearVSPS.sf",
                                  "MainPS", ERHIShaderFrequency::Fragment);
 
     class VirtualGeometryDebugPS : public GlobalShader
@@ -159,7 +159,7 @@ namespace Renderer
         }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryDebugPS, "VirtualGeometryDebugPS", "/virtualgeometry/Debug.sf",
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryDebugPS, "VirtualGeometryDebugPS", "/virtualgeometry/DebugPS.sf",
                                  "MainPS", ERHIShaderFrequency::Fragment);
 
     namespace

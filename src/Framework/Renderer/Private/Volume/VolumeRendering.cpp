@@ -197,14 +197,14 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return VolumeCompositeParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeMediumCS, "VolumeMediumCS", "/volume/VolumeMedium.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeTexturedMediumCS, "VolumeTexturedMediumCS", "/volume/VolumeTexturedMedium.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeIntegrateCS, "VolumeIntegrateCS", "/volume/VolumeIntegrate.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeReconstructCS, "VolumeReconstructCS", "/volume/VolumeReconstruct.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeTemporalCS, "VolumeTemporalCS", "/volume/VolumeTemporal.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeLightingCS, "VolumeLightingCS", "/volume/VolumeLighting.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeEnvironmentCS, "VolumeEnvironmentCS", "/volume/VolumeEnvironment.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeCompositeCS, "VolumeCompositeCS", "/volume/VolumeComposite.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeMediumCS, "VolumeMediumCS", "/volume/VolumeMediumCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeTexturedMediumCS, "VolumeTexturedMediumCS", "/volume/VolumeTexturedMediumCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeIntegrateCS, "VolumeIntegrateCS", "/volume/VolumeIntegrateCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeReconstructCS, "VolumeReconstructCS", "/volume/VolumeReconstructCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeTemporalCS, "VolumeTemporalCS", "/volume/VolumeTemporalCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeLightingCS, "VolumeLightingCS", "/volume/VolumeLightingCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeEnvironmentCS, "VolumeEnvironmentCS", "/volume/VolumeEnvironmentCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeCompositeCS, "VolumeCompositeCS", "/volume/VolumeCompositeCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

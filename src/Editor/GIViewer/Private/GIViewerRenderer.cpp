@@ -94,8 +94,8 @@ namespace Editor
             static const ShaderParametersMetadata* GetShaderParameterMetadata() { return GIViewerCardSceneParameters::GetMetaData(); }
         };
 
-        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardSceneVS, "GIViewerCardSceneVS", "/editor/GIViewer/GIViewerCardScene.sf", "MainVS", ERHIShaderFrequency::Vertex);
-        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardScenePS, "GIViewerCardScenePS", "/editor/GIViewer/GIViewerCardScene.sf", "MainPS", ERHIShaderFrequency::Fragment);
+        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardSceneVS, "GIViewerCardSceneVS", "/editor/GIViewer/GIViewerCardSceneVSPS.sf", "MainVS", ERHIShaderFrequency::Vertex);
+        IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerCardScenePS, "GIViewerCardScenePS", "/editor/GIViewer/GIViewerCardSceneVSPS.sf", "MainPS", ERHIShaderFrequency::Fragment);
 
         BEGIN_SHADER_PARAMETER_STRUCT(GIViewerProbeOverlayParameters)
             SHADER_PARAMETER(Core::UInt2, ScreenSize)
@@ -119,7 +119,7 @@ namespace Editor
         };
 
         IMPLEMENT_GLOBAL_SHADER_TYPE(GIViewerProbeOverlayCS, "GIViewerProbeOverlayCS",
-            "/editor/GIViewer/GIViewerProbeOverlay.sf", "MainCS", ERHIShaderFrequency::Compute);
+            "/editor/GIViewer/GIViewerProbeOverlayCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
         bool AddProbeOverlayPass(RenderGraphBuilder& builder, const ScreenProbeGatherOutput& probes, uint32_t tileSize,
             RenderGraphTextureRef background, RenderGraphTextureRef color, ELumenViewerMode mode, bool bShowNormal)

@@ -1,4 +1,4 @@
 #include "/Generated/ShaderParameters/VolumeIntegrateParameters.sf"
 #include "/Generated/ShaderParameters/VolumeRayParameters.sf"
 #include "/volume/VolumeIntegrationCommon.sf"
-#include "/volume/VolumeIntegrateMain.sf"
+#include "/volume/VolumeIntegrateMainCS.sf"

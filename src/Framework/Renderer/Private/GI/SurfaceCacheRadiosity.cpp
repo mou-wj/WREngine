@@ -48,8 +48,8 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheRadiosityIntegrateParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheRadiosityRaysCS, "SurfaceCacheRadiosityRaysCS", "/GI/SurfaceCacheRadiosityRays.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheRadiosityIntegrateCS, "SurfaceCacheRadiosityIntegrateCS", "/GI/SurfaceCacheRadiosityIntegrate.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheRadiosityRaysCS, "SurfaceCacheRadiosityRaysCS", "/GI/SurfaceCacheRadiosityRaysCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheRadiosityIntegrateCS, "SurfaceCacheRadiosityIntegrateCS", "/GI/SurfaceCacheRadiosityIntegrateCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

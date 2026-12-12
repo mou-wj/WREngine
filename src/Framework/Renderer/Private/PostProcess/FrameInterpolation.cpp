@@ -68,10 +68,10 @@ namespace Renderer
     }; \
     IMPLEMENT_GLOBAL_SHADER_TYPE(Name, #Name, File, Entry, ERHIShaderFrequency::Compute)
 
-    DECLARE_FRAME_SHADER(FrameCaptureCS, FrameCaptureParameters, "/tools/FrameCapture.sf", "CaptureCS");
-    DECLARE_FRAME_SHADER(FrameLuminanceCS, FrameLuminanceParameters, "/tools/FrameLuminance.sf", "LuminanceCS");
-    DECLARE_FRAME_SHADER(FrameFlowCS, FrameFlowParameters, "/tools/FrameFlow.sf", "FlowCS");
-    DECLARE_FRAME_SHADER(FrameInterpolateCS, FrameInterpolateParameters, "/tools/FrameInterpolate.sf", "MainCS");
+    DECLARE_FRAME_SHADER(FrameCaptureCS, FrameCaptureParameters, "/tools/FrameCaptureCS.sf", "CaptureCS");
+    DECLARE_FRAME_SHADER(FrameLuminanceCS, FrameLuminanceParameters, "/tools/FrameLuminanceCS.sf", "LuminanceCS");
+    DECLARE_FRAME_SHADER(FrameFlowCS, FrameFlowParameters, "/tools/FrameFlowCS.sf", "FlowCS");
+    DECLARE_FRAME_SHADER(FrameInterpolateCS, FrameInterpolateParameters, "/tools/FrameInterpolateCS.sf", "MainCS");
 
 #undef DECLARE_FRAME_SHADER
 

@@ -83,9 +83,9 @@ namespace Renderer
         static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment& env) { env.SetDefine("DEPTH_STORE_MODE", 0); }
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return DepthShadowPassPSParameters::GetMetaData(); }
     };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheDirectCS, "SurfaceCacheDirectCS", "/GI/SurfaceCacheDirect.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingLookupCS, "SurfaceCacheLightingLookupCS", "/GI/SurfaceCacheLightingLookup.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingDebugCS, "SurfaceCacheLightingDebugCS", "/editor/GIViewer/SurfaceCacheLightingDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheDirectCS, "SurfaceCacheDirectCS", "/GI/SurfaceCacheDirectCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingLookupCS, "SurfaceCacheLightingLookupCS", "/GI/SurfaceCacheLightingLookupCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingDebugCS, "SurfaceCacheLightingDebugCS", "/editor/GIViewer/SurfaceCacheLightingDebugCS.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheShadowPS, "SurfaceCacheShadowPS", "/tools/DepthShadowPassPS.sf", "MainPS", ERHIShaderFrequency::Fragment);
 
     namespace

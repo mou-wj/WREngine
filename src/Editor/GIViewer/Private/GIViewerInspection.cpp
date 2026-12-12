@@ -99,7 +99,7 @@ namespace Editor
                 static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {} \
                 static const ShaderParametersMetadata* GetShaderParameterMetadata() { return Name##Parameters::GetMetaData(); } \
             }; \
-            IMPLEMENT_GLOBAL_SHADER_TYPE(Name##CS, #Name "CS", "/editor/GIViewer/" #Name ".sf", "MainCS", ERHIShaderFrequency::Compute);
+            IMPLEMENT_GLOBAL_SHADER_TYPE(Name##CS, #Name "CS", "/editor/GIViewer/" #Name "CS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
         IMPLEMENT_INSPECT_SHADER(GIViewerInspectPixel)
         IMPLEMENT_INSPECT_SHADER(GIViewerInspectProbe)

@@ -328,8 +328,8 @@ namespace Editor
         static const RenderCore::ShaderParametersMetadata* GetShaderParameterMetadata()
         { return EditorTranslationPassParameters::GetMetaData(); }
     };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(EditorTranslationVS,"EditorTranslationVS","/editor/TranslationGizmo.sf","MainVS",RHI::ERHIShaderFrequency::Vertex);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(EditorTranslationPS,"EditorTranslationPS","/editor/TranslationGizmo.sf","MainPS",RHI::ERHIShaderFrequency::Fragment);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(EditorTranslationVS,"EditorTranslationVS","/editor/TranslationGizmoVSPS.sf","MainVS",RHI::ERHIShaderFrequency::Vertex);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(EditorTranslationPS,"EditorTranslationPS","/editor/TranslationGizmoVSPS.sf","MainPS",RHI::ERHIShaderFrequency::Fragment);
 
     void GizmoDrawing::AddPass(RenderCore::RenderGraphBuilder& builder, const Engine::SceneView& view,
         RenderCore::RenderGraphTextureRef sceneColor, std::span<const Triangle> triangles, const char* name)

@@ -187,7 +187,7 @@ View ribbon 的 Mesh viewer 按钮通过回调打开 EditorMeshViewer，默认�
 
 EditorApplication 在 Window::Draw 前调用 Tick：刷新节点列表、处理网格/LOD 切换、准备预览资源并提交预览图。Draw 只提交本帧稳定纹理并记录下一次 Tick 的模式、大小及相机输入。关闭工程重置浮窗，删除当前节点后下一 Tick 重新选择有效节点或清空，不跨帧保存组件裸指针。模块持有被检查资产的共享引用，源网格仍归 StaticMeshAsset 所有。
 
-[MeshViewerPreview](../../../src/Editor/MeshViewer/Private/MeshViewerPreview.cpp) 读取所选 LOD 的 CPU 流，按 Section 的 FirstIndex、NumIndices、BaseVertexIndex 生成预览索引，检查越界及不完整三角形；位置和法线打包成派生 SRV，不改变原材质、VertexFactory 或源 GPU 缓冲。独立全局 Shader [MeshViewer.sf](../../../shaders/editor/MeshViewer.sf) 执行简单 Phong 与固定定向光，线框用 LineList 展开三角形边线，不要求原生非实心光栅能力。法线开关追加带末端小箭头的线段 pass，箭头随法线长度缩放，沿用深度测试，关闭管线深度写入；RDG 对当前 RHI 深度附件作保守声明。
+[MeshViewerPreview](../../../src/Editor/MeshViewer/Private/MeshViewerPreview.cpp) 读取所选 LOD 的 CPU 流，按 Section 的 FirstIndex、NumIndices、BaseVertexIndex 生成预览索引，检查越界及不完整三角形；位置和法线打包成派生 SRV，不改变原材质、VertexFactory 或源 GPU 缓冲。独立全局 Shader [MeshViewerVSPS.sf](../../../shaders/editor/MeshViewerVSPS.sf) 执行简单 Phong 与固定定向光，线框用 LineList 展开三角形边线，不要求原生非实心光栅能力。法线开关追加带末端小箭头的线段 pass，箭头随法线长度缩放，沿用深度测试，关闭管线深度写入；RDG 对当前 RHI 深度附件作保守声明。
 
 Vertices 页按原始分量数展示位置、法线、UV、切线和颜色，各列可单独显隐，ImGuiListClipper 只构建可见行；缺失元素显示 --。Regions 页显示区域、材质槽、索引起点/数量、三角形数和基顶点；统计还包括 LOD、顶点数、材质数和资产局部边界。预览采用资产局部坐标并归一化取景，不应用场景节点变换，也不预览 PBR 材质或纹理。源法线缺失/无效时仅对预览生成法线，并明确提示，属性表继续显示原始数据。
 

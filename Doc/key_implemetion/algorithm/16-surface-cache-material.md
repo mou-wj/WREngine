@@ -59,7 +59,7 @@ PS 通过现有 MaterialParametersHelper 的 BuildMaterialData 求值，保留�
 
 现有 Global SDF 合并取最小距离，没有存 Instance ID；[通用 Helper](../../../shaders/core/GlobalDistanceFieldHelper.sf) 的历史命中条件也不等价于标准 sphere tracing，相关限制见 [距离场专题](04-distance-fields-and-jump-flood.md)。本次没有更改全局距离场结构、合并算法或原调用方。
 
-[SurfaceCacheQuery.sf](../../../shaders/GI/SurfaceCacheQuery.sf) 复用 Engine 的局部网格 SDF Atlas 和每个实例的 WorldToLocal、体积范围、Allocation，逐实例追踪并保留最近命中的 InstanceID。它是对象级 SDF 查询链路，不是读取全局距离场中的对象编号，也没有用 CPU 三角形 Raycast 替代 SDF。
+[SurfaceCacheQueryCS.sf](../../../shaders/GI/SurfaceCacheQueryCS.sf) 复用 Engine 的局部网格 SDF Atlas 和每个实例的 WorldToLocal、体积范围、Allocation，逐实例追踪并保留最近命中的 InstanceID。它是对象级 SDF 查询链路，不是读取全局距离场中的对象编号，也没有用 CPU 三角形 Raycast 替代 SDF。
 
 查询模式：
 
@@ -76,7 +76,7 @@ PS 通过现有 MaterialParametersHelper 的 BuildMaterialData 求值，保留�
 
 ## 漫反射直接光照的语义与计算
 
-[SurfaceCacheDirect.sf](../../../shaders/GI/SurfaceCacheDirect.sf) 对 Material Atlas 的有效像素计算独立 RGBA32F Lighting Atlas。RGB 是世界表面向外的、与观察方向无关的 **Lambertian 漫反射直接出射 Radiance**；A=1 表示已计算且有 Card 覆盖。A=0 为无效，不能把黑色但 A=1 的阴影/背光表面当成缺失缓存。
+[SurfaceCacheDirectCS.sf](../../../shaders/GI/SurfaceCacheDirectCS.sf) 对 Material Atlas 的有效像素计算独立 RGBA32F Lighting Atlas。RGB 是世界表面向外的、与观察方向无关的 **Lambertian 漫反射直接出射 Radiance**；A=1 表示已计算且有 Card 覆盖。A=0 为无效，不能把黑色但 A=1 的阴影/背光表面当成缺失缓存。
 
 设 `c=BaseColor`、`m=Metallic`、N 为已捕获的世界着色法线。每光源方向 L 指向灯，颜色乘强度为 `Li`，距离/锥角衰减为 a，阴影为 v：
 
@@ -111,7 +111,7 @@ Lo_diffuse = sum(fd * Li * a * max(dot(N,L),0) * v)
 
 ## Lighting Lookup 与调试
 
-[SurfaceCacheLightingLookup.sf](../../../shaders/GI/SurfaceCacheLightingLookup.sf) 消费第一阶段直接/SDF 查询的 SurfaceCacheQueryResult。先检查 material-valid、InstanceID、CardID、SampleCoordinate 是否在该 Card Tile 和 Atlas 内，再检查当前 PositionCoverage 与 Lighting A。读取**第一次材质查询实际选择的同一像素**，不使用已被 normal map 改变的着色法线再次选择另一张 Card。
+[SurfaceCacheLightingLookupCS.sf](../../../shaders/GI/SurfaceCacheLightingLookupCS.sf) 消费第一阶段直接/SDF 查询的 SurfaceCacheQueryResult。先检查 material-valid、InstanceID、CardID、SampleCoordinate 是否在该 Card Tile 和 Atlas 内，再检查当前 PositionCoverage 与 Lighting A。读取**第一次材质查询实际选择的同一像素**，不使用已被 normal map 改变的着色法线再次选择另一张 Card。
 
 结果 SurfaceCacheLightingQueryResult 为 48 字节：Radiance(float4)、PositionDistance(float4)、Status(uint4)。沿用 InstanceID、CardID、hit/iteration-limit；bit1 表示 Lighting 有效。命中无 Card 或没有有效光照时 A=0，不能将其视为有效黑色 Radiance。相应 CPU 参数必须由匹配快照的 Register/AddUpdatePasses 获得，失效检查及跨图约束见 [生命周期](../performance/12-surface-cache-material.md)。
 
@@ -119,7 +119,7 @@ AddSurfaceCacheLightingDebugPass 可单独显示整个光照 Atlas，或将查�
 
 ### 三维 Card 预览
 
-`LumenViewer.MeshCards` 在一个 Draw 中为每张 Card 生成两个三角形。设平面中心 `P = Center + AxisN*ExtentZ`，顶点位置为 `P + AxisU*u*ExtentX + AxisV*v*ExtentY`，其中 `u,v` 在 `[-1,1]`。Shader 只绘制朝向相机的平面。开启数据时，所有可见 Card 使用相同的通道，通过 `ScreenYSign` 和 `Tile` 将局部坐标映射到捕获 texel，坐标限制在块内并检查覆盖位。关闭数据时，片元在采样图集前丢弃 Card 内部像素，只绘制轴向颜色轮廓。 [场景 Card Shader](../../../shaders/editor/GIViewer/GIViewerCardScene.sf)
+`LumenViewer.MeshCards` 在一个 Draw 中为每张 Card 生成两个三角形。设平面中心 `P = Center + AxisN*ExtentZ`，顶点位置为 `P + AxisU*u*ExtentX + AxisV*v*ExtentY`，其中 `u,v` 在 `[-1,1]`。Shader 只绘制朝向相机的平面。开启数据时，所有可见 Card 使用相同的通道，通过 `ScreenYSign` 和 `Tile` 将局部坐标映射到捕获 texel，坐标限制在块内并检查覆盖位。关闭数据时，片元在采样图集前丢弃 Card 内部像素，只绘制轴向颜色轮廓。 [场景 Card Shader](../../../shaders/editor/GIViewer/GIViewerCardSceneVSPS.sf)
 
 场景预览先画原场景颜色，Card Pass 保留该颜色并使用独立深度附件，使 Card 之间正常遮挡，同时可在原网格前观察覆盖表示。直接光使用材质图集坐标，间接光使用 `GetRadiosityCoordinate` 取得对应低分辨率格。光照通道对待显示的非负线性值 `L` 乘以 `2^CardExposureEV` 得到 `x`，再以 `x/(1+x)` 输出。曝光只作用于调试着色器的显示，不参与光照缓存和传播。 [渲染入口](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) · [Radiosity](18-surface-cache-radiosity.md#跨轮反馈与能量)
 

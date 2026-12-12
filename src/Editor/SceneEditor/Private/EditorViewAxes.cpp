@@ -71,8 +71,8 @@ namespace Editor::ViewAxes
         { return EditorViewAxesPassParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(EditorViewAxesVS, "EditorViewAxesVS", "/editor/ViewAxes.sf", "MainVS", ERHIShaderFrequency::Vertex);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(EditorViewAxesPS, "EditorViewAxesPS", "/editor/ViewAxes.sf", "MainPS", ERHIShaderFrequency::Fragment);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(EditorViewAxesVS, "EditorViewAxesVS", "/editor/ViewAxesVSPS.sf", "MainVS", ERHIShaderFrequency::Vertex);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(EditorViewAxesPS, "EditorViewAxesPS", "/editor/ViewAxesVSPS.sf", "MainPS", ERHIShaderFrequency::Fragment);
 
     Engine::ViewRect GetRect(int width, int height)
     {

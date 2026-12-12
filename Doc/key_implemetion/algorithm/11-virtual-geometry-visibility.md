@@ -37,7 +37,7 @@ Draw Metadata 使用 Shader 参数元数据宏声明四个 uint32，依次为 In
 
 ## Debug 显示
 
-[Debug Shader](../../../shaders/virtualgeometry/Debug.sf) 使用 Texture.Load 读取屏幕位置的整数 Visibility，对合法 DrawID 查 StructuredBuffer 中的 ClusterID。颜色散列为 `h = (ClusterID + 1) × 1664525 + 1013904223`，取低三个字节并映射到 0.2 至 1.0 的 RGB 区间。背景为 0.025 灰色，Alpha 为 1。最终使用全屏图形 Pass 写入目标 RenderTarget。
+[Debug Shader](../../../shaders/virtualgeometry/DebugPS.sf) 使用 Texture.Load 读取屏幕位置的整数 Visibility，对合法 DrawID 查 StructuredBuffer 中的 ClusterID。颜色散列为 `h = (ClusterID + 1) × 1664525 + 1013904223`，取低三个字节并映射到 0.2 至 1.0 的 RGB 区间。背景为 0.025 灰色，Alpha 为 1。最终使用全屏图形 Pass 写入目标 RenderTarget。
 
 Raster 的 CPU 选择复杂度为每实例 O(Cluster+Group+引用数)，Draw 次数为选中 Cluster 数。Metadata 内存为 Draw 数乘元素步长，Visibility 和深度分别需要每像素 8 和 4 字节，另有 Debug 颜色目标。CPU 参考仍使用普通 Vertex Input 和 DrawIndexed。GPU 模式使用全部候选的稳定 Metadata、GPU DAG 选择/视锥剔除和固定槽间接参数，详见 [LOD 选择](13-virtual-geometry-lod-selection.md)；候选数不等于实际选择数。
 

@@ -40,9 +40,9 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return ScreenProbeIntegrationParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbePlacementCS, "ScreenProbePlacementCS", "/GI/ScreenProbePlacement.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbeGatherCS, "ScreenProbeGatherCS", "/GI/ScreenProbeGather.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbeIntegrationCS, "ScreenProbeIntegrationCS", "/GI/ScreenProbeIntegration.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbePlacementCS, "ScreenProbePlacementCS", "/GI/ScreenProbePlacementCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbeGatherCS, "ScreenProbeGatherCS", "/GI/ScreenProbeGatherCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbeIntegrationCS, "ScreenProbeIntegrationCS", "/GI/ScreenProbeIntegrationCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

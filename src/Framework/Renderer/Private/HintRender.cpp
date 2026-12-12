@@ -66,8 +66,8 @@ namespace Renderer::HintRender
         }
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return HintLinePassParameters::GetMetaData(); }
     };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(HintLineVS,"HintLineVS","/HintRender.sf","MainVS",ERHIShaderFrequency::Vertex);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(HintLinePS,"HintLinePS","/HintRender.sf","MainPS",ERHIShaderFrequency::Fragment);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(HintLineVS,"HintLineVS","/HintRenderVSPS.sf","MainVS",ERHIShaderFrequency::Vertex);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(HintLinePS,"HintLinePS","/HintRenderVSPS.sf","MainPS",ERHIShaderFrequency::Fragment);
 
     class HintGridVS : public GlobalShader
     {
@@ -85,8 +85,8 @@ namespace Renderer::HintRender
         { RegisterHintShaderHeaders(); environment.SetDefine("GRID_SHADER",1); }
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return HintGridParameters::GetMetaData(); }
     };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(HintGridVS,"HintGridVS","/HintRender.sf","MainGridVS",ERHIShaderFrequency::Vertex);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(HintGridPS,"HintGridPS","/HintRender.sf","MainGridPS",ERHIShaderFrequency::Fragment);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(HintGridVS,"HintGridVS","/HintRenderVSPS.sf","MainGridVS",ERHIShaderFrequency::Vertex);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(HintGridPS,"HintGridPS","/HintRenderVSPS.sf","MainGridPS",ERHIShaderFrequency::Fragment);
 
     namespace
     {

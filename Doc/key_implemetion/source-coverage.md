@@ -74,12 +74,12 @@
 | [shaders/core/ShadingCommon.sf](../../shaders/core/ShadingCommon.sf) | 542 | 算法 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/core/ShadingContext.sf](../../shaders/core/ShadingContext.sf) | 36 | 接口/配置/基础辅助 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/core/ShadowParametersHelper.sf](../../shaders/core/ShadowParametersHelper.sf) | 276 | 渲染 | [06-shadow-mapping-and-cascades](algorithm/06-shadow-mapping-and-cascades.md) |
-| [shaders/editor/MeshViewer.sf](../../shaders/editor/MeshViewer.sf) | 61 | 算法、渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) / [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) / [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
-| [shaders/editor/TranslationGizmo.sf](../../shaders/editor/TranslationGizmo.sf) | 22 | 渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
-| [shaders/editor/ViewAxes.sf](../../shaders/editor/ViewAxes.sf) | 63 | 算法、渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
+| [shaders/editor/MeshViewerVSPS.sf](../../shaders/editor/MeshViewerVSPS.sf) | 61 | 算法、渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) / [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) / [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
+| [shaders/editor/TranslationGizmoVSPS.sf](../../shaders/editor/TranslationGizmoVSPS.sf) | 22 | 渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
+| [shaders/editor/ViewAxesVSPS.sf](../../shaders/editor/ViewAxesVSPS.sf) | 63 | 算法、渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/GI/GlobalDiffuseLightMapDiffuseCS.sf](../../shaders/GI/GlobalDiffuseLightMapDiffuseCS.sf) | 78 | 内存、算法、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
 | [shaders/GI/GlobalDiffuseLightMapInitCS.sf](../../shaders/GI/GlobalDiffuseLightMapInitCS.sf) | 66 | 算法、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
-| [shaders/HintRender.sf](../../shaders/HintRender.sf) | 93 | 渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
+| [shaders/HintRenderVSPS.sf](../../shaders/HintRenderVSPS.sf) | 93 | 渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/material/StaticMeshMaterialDefferedShadingCS.sf](../../shaders/material/StaticMeshMaterialDefferedShadingCS.sf) | 53 | 算法、渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) / [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) / [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) |
 | [shaders/material/StaticMeshMaterialGBufferShaderPS.sf](../../shaders/material/StaticMeshMaterialGBufferShaderPS.sf) | 10 | 接口/配置/基础辅助 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) / [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) / [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
 | [shaders/material/StaticMeshMaterialShaderPS.sf](../../shaders/material/StaticMeshMaterialShaderPS.sf) | 61 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
@@ -101,92 +101,92 @@
 | [shaders/tools/PositionOnlyVS.sf](../../shaders/tools/PositionOnlyVS.sf) | 36 | 渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md)；[03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [shaders/tools/ScreenSpaceGICS.sf](../../shaders/tools/ScreenSpaceGICS.sf) | 332 | 算法、渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
 | [shaders/tools/ScreenSpaceReflectionCS.sf](../../shaders/tools/ScreenSpaceReflectionCS.sf) | 182 | 算法、渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
-| [shaders/tools/taaTAA.sf](../../shaders/tools/taaTAA.sf) | 157 | 渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
+| [shaders/tools/taaTAACS.sf](../../shaders/tools/taaTAACS.sf) | 157 | 渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
 | [shaders/tools/TestRedPS.sf](../../shaders/tools/TestRedPS.sf) | 14 | 渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md)；[03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [shaders/vertexfactory/LocalVertexFactory.sf](../../shaders/vertexfactory/LocalVertexFactory.sf) | 278 | 算法、渲染 | [08-mesh-import-and-geometry](algorithm/08-mesh-import-and-geometry.md) |
-| [shaders/editor/TextureViewer.sf](../../shaders/editor/TextureViewer.sf) | 36 | 渲染 | [09-texture-viewer-canvas](algorithm/09-texture-viewer-canvas.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
+| [shaders/editor/TextureViewerVSPS.sf](../../shaders/editor/TextureViewerVSPS.sf) | 36 | 渲染 | [09-texture-viewer-canvas](algorithm/09-texture-viewer-canvas.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
 | [shaders/vertexfactory/VirtualGeometryVertexFactory.sf](../../shaders/vertexfactory/VirtualGeometryVertexFactory.sf) | 20 | 渲染 | [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) |
-| [shaders/virtualgeometry/Clear.sf](../../shaders/virtualgeometry/Clear.sf) | 12 | 接口/配置/基础辅助 | [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) |
-| [shaders/virtualgeometry/Debug.sf](../../shaders/virtualgeometry/Debug.sf) | 13 | 渲染 | [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) |
+| [shaders/virtualgeometry/ClearVSPS.sf](../../shaders/virtualgeometry/ClearVSPS.sf) | 12 | 接口/配置/基础辅助 | [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) |
+| [shaders/virtualgeometry/DebugPS.sf](../../shaders/virtualgeometry/DebugPS.sf) | 13 | 渲染 | [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) |
 | [shaders/virtualgeometry/RasterPS.sf](../../shaders/virtualgeometry/RasterPS.sf) | 5 | 接口/配置/基础辅助 | [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) |
 | [shaders/virtualgeometry/RasterVS.sf](../../shaders/virtualgeometry/RasterVS.sf) | 5 | 接口/配置/基础辅助 | [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) |
 | [shaders/core/MaterialGBufferHelper.sf](../../shaders/core/MaterialGBufferHelper.sf) | 34 | 接口/配置/基础辅助 | [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) |
-| [shaders/virtualgeometry/MaterialResolve.sf](../../shaders/virtualgeometry/MaterialResolve.sf) | 135 | 算法、渲染 | [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) |
-| [shaders/virtualgeometry/MaterialResolveClear.sf](../../shaders/virtualgeometry/MaterialResolveClear.sf) | 14 | 渲染 | [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) |
-| [shaders/editor/VirtualGeometryWireframe.sf](../../shaders/editor/VirtualGeometryWireframe.sf) | 15 | 渲染 | [virtualgeometryviewer_spec](../specification/virtualgeometryviewer_spec.md) / [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
-| [shaders/editor/VirtualGeometryWireframeArguments.sf](../../shaders/editor/VirtualGeometryWireframeArguments.sf) | 17 | 渲染 | [virtualgeometryviewer_spec](../specification/virtualgeometryviewer_spec.md) / [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
-| [shaders/virtualgeometry/GPUSelection.sf](../../shaders/virtualgeometry/GPUSelection.sf) | 235 | 算法/渲染 | [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
-| [shaders/virtualgeometry/RasterMerge.sf](../../shaders/virtualgeometry/RasterMerge.sf) | 33 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
-| [shaders/virtualgeometry/RasterRouting.sf](../../shaders/virtualgeometry/RasterRouting.sf) | 67 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
-| [shaders/virtualgeometry/SoftwareClear.sf](../../shaders/virtualgeometry/SoftwareClear.sf) | 12 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
-| [shaders/virtualgeometry/SoftwareRaster.sf](../../shaders/virtualgeometry/SoftwareRaster.sf) | 133 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
-| [shaders/GI/GIHardwareResolve.sf](../../shaders/GI/GIHardwareResolve.sf) | 66 | 算法、渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
-| [shaders/GI/GIRayTracing.sf](../../shaders/GI/GIRayTracing.sf) | 56 | 算法、渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
-| [shaders/editor/GIViewer/GIViewerCardScene.sf](../../shaders/editor/GIViewer/GIViewerCardScene.sf) | 91 | 算法、渲染 | [三维 Card 预览](algorithm/16-surface-cache-material.md#三维-card-预览) |
-| [shaders/editor/GIViewer/GIViewerProbeOverlay.sf](../../shaders/editor/GIViewer/GIViewerProbeOverlay.sf) | 67 | 渲染、调试 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
-| [shaders/GI/ReflectionResolve.sf](../../shaders/GI/ReflectionResolve.sf) | 151 | 算法、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
-| [shaders/GI/ReflectionTrace.sf](../../shaders/GI/ReflectionTrace.sf) | 193 | 算法、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
-| [shaders/GI/ScreenProbeGather.sf](../../shaders/GI/ScreenProbeGather.sf) | 48 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
+| [shaders/virtualgeometry/MaterialResolveCS.sf](../../shaders/virtualgeometry/MaterialResolveCS.sf) | 135 | 算法、渲染 | [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) |
+| [shaders/virtualgeometry/MaterialResolveClearCS.sf](../../shaders/virtualgeometry/MaterialResolveClearCS.sf) | 14 | 渲染 | [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) |
+| [shaders/editor/VirtualGeometryWireframeVSPS.sf](../../shaders/editor/VirtualGeometryWireframeVSPS.sf) | 15 | 渲染 | [virtualgeometryviewer_spec](../specification/virtualgeometryviewer_spec.md) / [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
+| [shaders/editor/VirtualGeometryWireframeArgumentsCS.sf](../../shaders/editor/VirtualGeometryWireframeArgumentsCS.sf) | 17 | 渲染 | [virtualgeometryviewer_spec](../specification/virtualgeometryviewer_spec.md) / [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
+| [shaders/virtualgeometry/GPUSelectionCS.sf](../../shaders/virtualgeometry/GPUSelectionCS.sf) | 235 | 算法/渲染 | [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
+| [shaders/virtualgeometry/RasterMergeVSPS.sf](../../shaders/virtualgeometry/RasterMergeVSPS.sf) | 33 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
+| [shaders/virtualgeometry/RasterRoutingCS.sf](../../shaders/virtualgeometry/RasterRoutingCS.sf) | 67 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
+| [shaders/virtualgeometry/SoftwareClearCS.sf](../../shaders/virtualgeometry/SoftwareClearCS.sf) | 12 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
+| [shaders/virtualgeometry/SoftwareRasterCS.sf](../../shaders/virtualgeometry/SoftwareRasterCS.sf) | 133 | 渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
+| [shaders/GI/GIHardwareResolveCS.sf](../../shaders/GI/GIHardwareResolveCS.sf) | 66 | 算法、渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
+| [shaders/GI/GIRayTracingRayGenMissClosestHit.sf](../../shaders/GI/GIRayTracingRayGenMissClosestHit.sf) | 56 | 算法、渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
+| [shaders/editor/GIViewer/GIViewerCardSceneVSPS.sf](../../shaders/editor/GIViewer/GIViewerCardSceneVSPS.sf) | 91 | 算法、渲染 | [三维 Card 预览](algorithm/16-surface-cache-material.md#三维-card-预览) |
+| [shaders/editor/GIViewer/GIViewerProbeOverlayCS.sf](../../shaders/editor/GIViewer/GIViewerProbeOverlayCS.sf) | 67 | 渲染、调试 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
+| [shaders/GI/ReflectionResolveCS.sf](../../shaders/GI/ReflectionResolveCS.sf) | 151 | 算法、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
+| [shaders/GI/ReflectionTraceCS.sf](../../shaders/GI/ReflectionTraceCS.sf) | 193 | 算法、渲染 | [混合反射](algorithm/21-hybrid-reflections.md) |
+| [shaders/GI/ScreenProbeGatherCS.sf](../../shaders/GI/ScreenProbeGatherCS.sf) | 48 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
 | [shaders/GI/ScreenProbeGeometry.sf](../../shaders/GI/ScreenProbeGeometry.sf) | 24 | 算法、渲染 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
-| [shaders/GI/ScreenProbeIntegration.sf](../../shaders/GI/ScreenProbeIntegration.sf) | 206 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
-| [shaders/GI/ScreenProbePlacement.sf](../../shaders/GI/ScreenProbePlacement.sf) | 73 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
-| [shaders/GI/ScreenProbeSpatial.sf](../../shaders/GI/ScreenProbeSpatial.sf) | 73 | 算法、渲染 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
-| [shaders/GI/ScreenProbeTemporal.sf](../../shaders/GI/ScreenProbeTemporal.sf) | 218 | 算法、渲染 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
-| [shaders/editor/GIViewer/VoxelLightingDebug.sf](../../shaders/editor/GIViewer/VoxelLightingDebug.sf) | 39 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
+| [shaders/GI/ScreenProbeIntegrationCS.sf](../../shaders/GI/ScreenProbeIntegrationCS.sf) | 206 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
+| [shaders/GI/ScreenProbePlacementCS.sf](../../shaders/GI/ScreenProbePlacementCS.sf) | 73 | 算法、渲染 | [Screen Probe](algorithm/17-screen-probe-gather.md) |
+| [shaders/GI/ScreenProbeSpatialCS.sf](../../shaders/GI/ScreenProbeSpatialCS.sf) | 73 | 算法、渲染 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
+| [shaders/GI/ScreenProbeTemporalCS.sf](../../shaders/GI/ScreenProbeTemporalCS.sf) | 218 | 算法、渲染 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
+| [shaders/editor/GIViewer/VoxelLightingDebugCS.sf](../../shaders/editor/GIViewer/VoxelLightingDebugCS.sf) | 39 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
 | [shaders/GI/VoxelLightingGrid.sf](../../shaders/GI/VoxelLightingGrid.sf) | 15 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
-| [shaders/GI/VoxelLightingInject.sf](../../shaders/GI/VoxelLightingInject.sf) | 64 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
+| [shaders/GI/VoxelLightingInjectCS.sf](../../shaders/GI/VoxelLightingInjectCS.sf) | 64 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
 | [shaders/GI/VoxelLightingLookup.sf](../../shaders/GI/VoxelLightingLookup.sf) | 111 | 算法、渲染、缓存 | [体素光照](algorithm/22-voxel-lighting.md) / [体素缓存](performance/13-screen-probe-gather.md#体素光照缓存) |
-| [shaders/editor/GIViewer/WorldRadianceDebug.sf](../../shaders/editor/GIViewer/WorldRadianceDebug.sf) | 39 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
+| [shaders/editor/GIViewer/WorldRadianceDebugCS.sf](../../shaders/editor/GIViewer/WorldRadianceDebugCS.sf) | 39 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
 | [shaders/GI/WorldRadianceLookup.sf](../../shaders/GI/WorldRadianceLookup.sf) | 139 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
 | [shaders/GI/WorldRadianceOctahedral.sf](../../shaders/GI/WorldRadianceOctahedral.sf) | 38 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
-| [shaders/GI/WorldRadianceRayLookup.sf](../../shaders/GI/WorldRadianceRayLookup.sf) | 40 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) / [体素光照](algorithm/22-voxel-lighting.md) |
-| [shaders/GI/WorldRadianceRays.sf](../../shaders/GI/WorldRadianceRays.sf) | 19 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
-| [shaders/GI/WorldRadianceStore.sf](../../shaders/GI/WorldRadianceStore.sf) | 34 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
+| [shaders/GI/WorldRadianceRayLookupCS.sf](../../shaders/GI/WorldRadianceRayLookupCS.sf) | 40 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) / [体素光照](algorithm/22-voxel-lighting.md) |
+| [shaders/GI/WorldRadianceRaysCS.sf](../../shaders/GI/WorldRadianceRaysCS.sf) | 19 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
+| [shaders/GI/WorldRadianceStoreCS.sf](../../shaders/GI/WorldRadianceStoreCS.sf) | 34 | 算法、渲染、缓存 | [World Space Radiance Cache](algorithm/19-world-radiance-cache.md) / [工程时序](performance/13-screen-probe-gather.md#世界探针缓存) |
 | [shaders/GI/SurfaceCacheCaptureCommon.sf](../../shaders/GI/SurfaceCacheCaptureCommon.sf) | 8 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheCapturePS.sf](../../shaders/GI/SurfaceCacheCapturePS.sf) | 25 | 算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheCaptureVS.sf](../../shaders/GI/SurfaceCacheCaptureVS.sf) | 34 | 算法 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/editor/GIViewer/SurfaceCacheDebug.sf](../../shaders/editor/GIViewer/SurfaceCacheDebug.sf) | 41 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/editor/GIViewer/SurfaceCacheDebugCS.sf](../../shaders/editor/GIViewer/SurfaceCacheDebugCS.sf) | 41 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheLookup.sf](../../shaders/GI/SurfaceCacheLookup.sf) | 61 | 算法 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [shaders/GI/SurfaceCacheOutgoingRadiance.sf](../../shaders/GI/SurfaceCacheOutgoingRadiance.sf) | 21 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
-| [shaders/GI/SurfaceCacheRadiosityIntegrate.sf](../../shaders/GI/SurfaceCacheRadiosityIntegrate.sf) | 49 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
-| [shaders/GI/SurfaceCacheRadiosityRays.sf](../../shaders/GI/SurfaceCacheRadiosityRays.sf) | 60 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
+| [shaders/GI/SurfaceCacheRadiosityIntegrateCS.sf](../../shaders/GI/SurfaceCacheRadiosityIntegrateCS.sf) | 49 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
+| [shaders/GI/SurfaceCacheRadiosityRaysCS.sf](../../shaders/GI/SurfaceCacheRadiosityRaysCS.sf) | 60 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
 | [shaders/GI/SurfaceCacheRadiositySample.sf](../../shaders/GI/SurfaceCacheRadiositySample.sf) | 28 | 算法、渲染 | [Radiosity](algorithm/18-surface-cache-radiosity.md) |
 | [shaders/GI/SurfaceCachePunctualLight.sf](../../shaders/GI/SurfaceCachePunctualLight.sf) | 71 | 渲染 | [硬件命中与着色](algorithm/21-hybrid-reflections.md#硬件命中与着色) |
-| [shaders/GI/SurfaceCacheQuery.sf](../../shaders/GI/SurfaceCacheQuery.sf) | 130 | 内存/算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/editor/GIViewer/SurfaceCacheQueryDebug.sf](../../shaders/editor/GIViewer/SurfaceCacheQueryDebug.sf) | 34 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/GI/SurfaceCacheDirect.sf](../../shaders/GI/SurfaceCacheDirect.sf) | 35 | 算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/editor/GIViewer/SurfaceCacheLightingDebug.sf](../../shaders/editor/GIViewer/SurfaceCacheLightingDebug.sf) | 38 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/GI/SurfaceCacheLightingLookup.sf](../../shaders/GI/SurfaceCacheLightingLookup.sf) | 38 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
-| [shaders/volume/VolumeComposite.sf](../../shaders/volume/VolumeComposite.sf) | 58 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/GI/SurfaceCacheQueryCS.sf](../../shaders/GI/SurfaceCacheQueryCS.sf) | 130 | 内存/算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/editor/GIViewer/SurfaceCacheQueryDebugCS.sf](../../shaders/editor/GIViewer/SurfaceCacheQueryDebugCS.sf) | 34 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/GI/SurfaceCacheDirectCS.sf](../../shaders/GI/SurfaceCacheDirectCS.sf) | 35 | 算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/editor/GIViewer/SurfaceCacheLightingDebugCS.sf](../../shaders/editor/GIViewer/SurfaceCacheLightingDebugCS.sf) | 38 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/GI/SurfaceCacheLightingLookupCS.sf](../../shaders/GI/SurfaceCacheLightingLookupCS.sf) | 38 | 渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
+| [shaders/volume/VolumeCompositeCS.sf](../../shaders/volume/VolumeCompositeCS.sf) | 58 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
 | [shaders/volume/VolumeGrid.sf](../../shaders/volume/VolumeGrid.sf) | 44 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeIntegrate.sf](../../shaders/volume/VolumeIntegrate.sf) | 4 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeMedium.sf](../../shaders/volume/VolumeMedium.sf) | 2 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeLighting.sf](../../shaders/volume/VolumeLighting.sf) | 73 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/VolumeIntegrateCS.sf](../../shaders/volume/VolumeIntegrateCS.sf) | 4 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/VolumeMediumCS.sf](../../shaders/volume/VolumeMediumCS.sf) | 2 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/VolumeLightingCS.sf](../../shaders/volume/VolumeLightingCS.sf) | 73 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
 | [shaders/volume/VolumeShadow.sf](../../shaders/volume/VolumeShadow.sf) | 70 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeEnvironment.sf](../../shaders/volume/VolumeEnvironment.sf) | 21 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/VolumeEnvironmentCS.sf](../../shaders/volume/VolumeEnvironmentCS.sf) | 21 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
 | [shaders/volume/VolumeDensity.sf](../../shaders/volume/VolumeDensity.sf) | 67 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeMediumCommon.sf](../../shaders/volume/VolumeMediumCommon.sf) | 66 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeTexturedMedium.sf](../../shaders/volume/VolumeTexturedMedium.sf) | 5 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/VolumeMediumCommonCS.sf](../../shaders/volume/VolumeMediumCommonCS.sf) | 66 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/VolumeTexturedMediumCS.sf](../../shaders/volume/VolumeTexturedMediumCS.sf) | 5 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
 | [shaders/volume/VolumeDisplay.sf](../../shaders/volume/VolumeDisplay.sf) | 16 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
 | [shaders/volume/VolumeIntegrationCommon.sf](../../shaders/volume/VolumeIntegrationCommon.sf) | 55 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeReconstruct.sf](../../shaders/volume/VolumeReconstruct.sf) | 61 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeTemporal.sf](../../shaders/volume/VolumeTemporal.sf) | 41 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/VolumeIntegrateMain.sf](../../shaders/volume/VolumeIntegrateMain.sf) | 22 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
-| [shaders/volume/AtmosphereDraw.sf](../../shaders/volume/AtmosphereDraw.sf) | 38 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
+| [shaders/volume/VolumeReconstructCS.sf](../../shaders/volume/VolumeReconstructCS.sf) | 61 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/VolumeTemporalCS.sf](../../shaders/volume/VolumeTemporalCS.sf) | 41 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/VolumeIntegrateMainCS.sf](../../shaders/volume/VolumeIntegrateMainCS.sf) | 22 | 算法、渲染 | [Volume](algorithm/23-volume-rendering.md) |
+| [shaders/volume/AtmosphereDrawCS.sf](../../shaders/volume/AtmosphereDrawCS.sf) | 38 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
 | [shaders/volume/AtmosphereModel.sf](../../shaders/volume/AtmosphereModel.sf) | 37 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
 | [shaders/volume/AtmosphereScattering.sf](../../shaders/volume/AtmosphereScattering.sf) | 82 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
-| [shaders/volume/AtmosphereTransmittance.sf](../../shaders/volume/AtmosphereTransmittance.sf) | 32 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
-| [shaders/volume/WaterDraw.sf](../../shaders/volume/WaterDraw.sf) | 172 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
+| [shaders/volume/AtmosphereTransmittanceCS.sf](../../shaders/volume/AtmosphereTransmittanceCS.sf) | 32 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
+| [shaders/volume/WaterDrawCS.sf](../../shaders/volume/WaterDrawCS.sf) | 172 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
 | [shaders/volume/WaterSurface.sf](../../shaders/volume/WaterSurface.sf) | 107 | 算法、渲染 | [Volume](algorithm/24-atmosphere-and-water.md) |
 | [shaders/core/ShadingModel.sf](../../shaders/core/ShadingModel.sf) | 57 | Rendering | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) |
-| [shaders/material/TransparencyBackground.sf](../../shaders/material/TransparencyBackground.sf) | 12 | Rendering | [25-transparency-rendering](algorithm/25-transparency-rendering.md) |
+| [shaders/material/TransparencyBackgroundCS.sf](../../shaders/material/TransparencyBackgroundCS.sf) | 12 | Rendering | [25-transparency-rendering](algorithm/25-transparency-rendering.md) |
 | [shaders/material/TransparencyMaterialPS.sf](../../shaders/material/TransparencyMaterialPS.sf) | 153 | Rendering | [25-transparency-rendering](algorithm/25-transparency-rendering.md) |
 | [shaders/material/MaskedDepthShaderPS.sf](../../shaders/material/MaskedDepthShaderPS.sf) | 14 | Rendering | [25-transparency-rendering](algorithm/25-transparency-rendering.md#alpha-mask) |
 | [shaders/material/TransparencyCompositePS.sf](../../shaders/material/TransparencyCompositePS.sf) | 13 | Rendering | [25-transparency-rendering](algorithm/25-transparency-rendering.md) |
-| [shaders/tools/FrameCapture.sf](../../shaders/tools/FrameCapture.sf) | 17 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
-| [shaders/tools/FrameFlow.sf](../../shaders/tools/FrameFlow.sf) | 76 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
-| [shaders/tools/FrameInterpolate.sf](../../shaders/tools/FrameInterpolate.sf) | 135 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
-| [shaders/tools/FrameLuminance.sf](../../shaders/tools/FrameLuminance.sf) | 34 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
+| [shaders/tools/FrameCaptureCS.sf](../../shaders/tools/FrameCaptureCS.sf) | 17 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
+| [shaders/tools/FrameFlowCS.sf](../../shaders/tools/FrameFlowCS.sf) | 76 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
+| [shaders/tools/FrameInterpolateCS.sf](../../shaders/tools/FrameInterpolateCS.sf) | 135 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
+| [shaders/tools/FrameLuminanceCS.sf](../../shaders/tools/FrameLuminanceCS.sf) | 34 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
 
 ## src/Application（13 个文件）
 

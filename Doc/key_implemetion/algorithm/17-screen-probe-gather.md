@@ -35,7 +35,7 @@ worldDir = normalize(t*localDir.x + b*localDir.y + N*localDir.z)
 
 ## 屏幕空间重建与材质积分
 
-对每个 Lit 屏幕像素，用周围四个 Probe 实际采样的像素位置计算双线性权重，屏幕边缘避免重复取同一 Probe。`ProbeWeight` 根据点积 `dot(N,Nprobe)` 在 0.75 至 0.95 间淡入。两点之间的双向平面距离以 `max(0.005, 1.25 * footprint)` 为容差，超过 `1.75 * TileSize * footprint` 的世界距离也被拒绝。`footprint` 为同深度偏移一个像素的世界空间距离估计。四点无有效方向时，检查周围 3×3 Tile，使用空间与几何权重最高的有效 Probe，置信度乘 `0.6`。无相容 Probe 时保持零贡献。这些筛选减少深度断层和坡面间的混合，其精度受稀疏探针覆盖与几何分辨率限制。 [重建 Shader](../../../shaders/GI/ScreenProbeIntegration.sf)
+对每个 Lit 屏幕像素，用周围四个 Probe 实际采样的像素位置计算双线性权重，屏幕边缘避免重复取同一 Probe。`ProbeWeight` 根据点积 `dot(N,Nprobe)` 在 0.75 至 0.95 间淡入。两点之间的双向平面距离以 `max(0.005, 1.25 * footprint)` 为容差，超过 `1.75 * TileSize * footprint` 的世界距离也被拒绝。`footprint` 为同深度偏移一个像素的世界空间距离估计。四点无有效方向时，检查周围 3×3 Tile，使用空间与几何权重最高的有效 Probe，置信度乘 `0.6`。无相容 Probe 时保持零贡献。这些筛选减少深度断层和坡面间的混合，其精度受稀疏探针覆盖与几何分辨率限制。 [重建 Shader](../../../shaders/GI/ScreenProbeIntegrationCS.sf)
 
 对目标像素法线 `N_r` 和 Probe 法线 `N_p`，使用 Probe 的 cosine PDF 形成漫反射估计：
 
@@ -48,7 +48,7 @@ GI_diffuse = BaseColor * (1-Metallic) * AO * (E_r/π)
 
 ## GIViewer 中的 RenderGraph 顺序
 
-`GIViewerRenderer::AddPasses` 在 Viewer 自己的 Builder 中建立预览颜色、深度、深度金字塔和 GBuffer，并调用独立 `DefferedSceneRenderer` 生成本预览的场景缓冲。入口持有并注册材质、光照和世界缓存，按显示模式追加调试 Pass 或 `AddScreenProbeGatherPasses`。GI 模式先输出原始屏幕间接光，再由 `ScreenProbeTemporal` 和可选的 `ScreenProbeSpatial` 写 Viewer 预览颜色。探针场景叠加、射线方向、命中比例和 Radiance 视图由 GIViewer 的独立 Pass 绘制。场景叠加读取预览底图，其他三种视图在重建的间接光底图上标记探针采样点。 [探针叠加 Shader](../../../shaders/editor/GIViewer/GIViewerProbeOverlay.sf) [GI 时空滤波](20-gi-temporal-spatial-filter.md) · [RDG 时序](../performance/13-screen-probe-gather.md#单图-rdg-pass-与同步)
+`GIViewerRenderer::AddPasses` 在 Viewer 自己的 Builder 中建立预览颜色、深度、深度金字塔和 GBuffer，并调用独立 `DefferedSceneRenderer` 生成本预览的场景缓冲。入口持有并注册材质、光照和世界缓存，按显示模式追加调试 Pass 或 `AddScreenProbeGatherPasses`。GI 模式先输出原始屏幕间接光，再由 `ScreenProbeTemporal` 和可选的 `ScreenProbeSpatial` 写 Viewer 预览颜色。探针场景叠加、射线方向、命中比例和 Radiance 视图由 GIViewer 的独立 Pass 绘制。场景叠加读取预览底图，其他三种视图在重建的间接光底图上标记探针采样点。 [探针叠加 Shader](../../../shaders/editor/GIViewer/GIViewerProbeOverlayCS.sf) [GI 时空滤波](20-gi-temporal-spatial-filter.md) · [RDG 时序](../performance/13-screen-probe-gather.md#单图-rdg-pass-与同步)
 
 Pass 之间只传 RDG Texture/Buffer 引用。RDG 元数据声明 GBuffer/Atlas/查询结果 SRV、Probe/Query/Radiance Buffer UAV 与输出 Texture UAV；资源依赖和状态转换由现有 RenderGraph 编排。本实现没有修改 RenderGraphBuilder、RHI 访问意图或资源生命周期接口。ScreenProbe Gather 的可视化与输入附件来自 Viewer 的预览图，不等同于常规主渲染流程中的既有 ScreenSpaceGI/SSR。
 

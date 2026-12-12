@@ -37,7 +37,7 @@ namespace Renderer
     };
 
     IMPLEMENT_GLOBAL_SHADER_TYPE(TransparencyBackgroundCS, "TransparencyBackgroundCS",
-        "/material/TransparencyBackground.sf", "MainCS", ERHIShaderFrequency::Compute);
+        "/material/TransparencyBackgroundCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     BEGIN_SHADER_PARAMETER_STRUCT(TransparencyPixelParameters)
         SHADER_PARAMETER_STRUCT_REFERENCE(SceneShaderParameters, Scene)

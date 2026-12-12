@@ -1,6 +1,6 @@
 # Surface Cache Radiosity 多次漫反射
 
-入口为 [SurfaceCacheRadiosity::AddIteration](../../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.cpp)。对应阶段为 [射线生成](../../../shaders/GI/SurfaceCacheRadiosityRays.sf)、[已有 SDF 查询](../../../shaders/GI/SurfaceCacheQuery.sf)、[间接出射光积分](../../../shaders/GI/SurfaceCacheRadiosityIntegrate.sf)。资源与帧时序见 [工程专题](../performance/13-screen-probe-gather.md#radiosity-迭代与缓存失效)。
+入口为 [SurfaceCacheRadiosity::AddIteration](../../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.cpp)。对应阶段为 [射线生成](../../../shaders/GI/SurfaceCacheRadiosityRaysCS.sf)、[已有 SDF 查询](../../../shaders/GI/SurfaceCacheQueryCS.sf)、[间接出射光积分](../../../shaders/GI/SurfaceCacheRadiosityIntegrateCS.sf)。资源与帧时序见 [工程专题](../performance/13-screen-probe-gather.md#radiosity-迭代与缓存失效)。
 
 ## 图集与采样
 

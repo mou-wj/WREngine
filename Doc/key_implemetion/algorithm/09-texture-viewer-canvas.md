@@ -1,6 +1,6 @@
 # TextureViewer 二维画布与纹理预览
 
-总体入口见 [Editor 架构](../../architecture/app/editor.md#textureviewer-多纹理检查)。源码：[EditorTextureViewer.cpp](../../../src/Editor/TextureViewer/Private/EditorTextureViewer.cpp)、[TextureViewerPreview.cpp](../../../src/Editor/TextureViewer/Private/TextureViewerPreview.cpp)、[TextureViewer.sf](../../../shaders/editor/TextureViewer.sf)。本文对应 DrawCanvas、TextureViewerPreview::Render 和 MainVS/MainPS；生命周期见 [工程专题](../performance/08-ui-rendering-and-window-lifetime.md#textureviewer-来源与资源生命周期)。
+总体入口见 [Editor 架构](../../architecture/app/editor.md#textureviewer-多纹理检查)。源码：[EditorTextureViewer.cpp](../../../src/Editor/TextureViewer/Private/EditorTextureViewer.cpp)、[TextureViewerPreview.cpp](../../../src/Editor/TextureViewer/Private/TextureViewerPreview.cpp)、[TextureViewerVSPS.sf](../../../shaders/editor/TextureViewerVSPS.sf)。本文对应 DrawCanvas、TextureViewerPreview::Render 和 MainVS/MainPS；生命周期见 [工程专题](../performance/08-ui-rendering-and-window-lifetime.md#textureviewer-来源与资源生命周期)。
 
 ## 坐标与交互
 

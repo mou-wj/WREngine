@@ -38,8 +38,8 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return VoxelLightingDebugParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VoxelLightingInjectCS, "VoxelLightingInjectCS", "/GI/VoxelLightingInject.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VoxelLightingDebugCS, "VoxelLightingDebugCS", "/editor/GIViewer/VoxelLightingDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VoxelLightingInjectCS, "VoxelLightingInjectCS", "/GI/VoxelLightingInjectCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VoxelLightingDebugCS, "VoxelLightingDebugCS", "/editor/GIViewer/VoxelLightingDebugCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

@@ -1,2 +1,2 @@
 #include "/Generated/ShaderParameters/VolumeMediumParameters.sf"
-#include "/volume/VolumeMediumCommon.sf"
+#include "/volume/VolumeMediumCommonCS.sf"

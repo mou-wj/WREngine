@@ -52,7 +52,7 @@ namespace Editor
         }
     };
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryViewerWireframeArgumentsCS, "VirtualGeometryViewerWireframeArgumentsCS",
-                                 "/editor/VirtualGeometryWireframeArguments.sf", "MainCS", ERHIShaderFrequency::Compute);
+                                 "/editor/VirtualGeometryWireframeArgumentsCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     BEGIN_SHADER_PARAMETER_STRUCT(VirtualGeometryViewerReadbackParameters)
     RDG_TEXTURE_ACCESS(Color, ERHIResourceAccess::TransferSrc)
@@ -83,9 +83,9 @@ namespace Editor
     };
 
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryViewerWireframeVS, "VirtualGeometryViewerWireframeVS",
-                                 "/editor/VirtualGeometryWireframe.sf", "MainVS", ERHIShaderFrequency::Vertex);
+                                 "/editor/VirtualGeometryWireframeVSPS.sf", "MainVS", ERHIShaderFrequency::Vertex);
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryViewerWireframePS, "VirtualGeometryViewerWireframePS",
-                                 "/editor/VirtualGeometryWireframe.sf", "MainPS", ERHIShaderFrequency::Fragment);
+                                 "/editor/VirtualGeometryWireframeVSPS.sf", "MainPS", ERHIShaderFrequency::Fragment);
 
     namespace
     {

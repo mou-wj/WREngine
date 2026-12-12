@@ -60,8 +60,8 @@ namespace Editor
         { RegisterMeshViewerHeaders(); }
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return MeshViewerPixelParameters::GetMetaData(); }
     };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(MeshViewerVS,"MeshViewerVS","/editor/MeshViewer.sf","MainVS",ERHIShaderFrequency::Vertex);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(MeshViewerPS,"MeshViewerPS","/editor/MeshViewer.sf","MainPS",ERHIShaderFrequency::Fragment);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(MeshViewerVS,"MeshViewerVS","/editor/MeshViewerVSPS.sf","MainVS",ERHIShaderFrequency::Vertex);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(MeshViewerPS,"MeshViewerPS","/editor/MeshViewerVSPS.sf","MainPS",ERHIShaderFrequency::Fragment);
 
     MeshViewerPreview::~MeshViewerPreview() { Reset(); }
     void MeshViewerPreview::WaitForLastDraw()

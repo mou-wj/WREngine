@@ -72,8 +72,8 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return ReflectionResolveParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(ReflectionTraceCS, "ReflectionTraceCS", "/GI/ReflectionTrace.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(ReflectionResolveCS, "ReflectionResolveCS", "/GI/ReflectionResolve.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(ReflectionTraceCS, "ReflectionTraceCS", "/GI/ReflectionTraceCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(ReflectionResolveCS, "ReflectionResolveCS", "/GI/ReflectionResolveCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

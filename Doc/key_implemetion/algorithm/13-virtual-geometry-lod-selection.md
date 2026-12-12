@@ -2,7 +2,7 @@
 
 入口为 [SelectVirtualGeometryClusters](../../../src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryLODSelection.h)，实现在[同目录 cpp](../../../src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryLODSelection.cpp)。它消费 [CPU Build](10-virtual-geometry-cpu-build.md) 的原有数组，不改变 Engine 资源结构。Renderer 总体职责见[架构文档](../../architecture/render/renderer.md)，调用配置见 [Renderer 使用约定](../../specification/renderer_spec.md)。
 
-GPU 入口为 [AddVirtualGeometryGPUSelectionPass](../../../src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryGPUSelection.cpp)，计算程序为 [GPUSelection.sf](../../../shaders/virtualgeometry/GPUSelection.sf)。下文先解释 CPU 参考算法和共同投影公式，再说明 GPU 的依赖求值、视锥剔除及间接绘制。两条路径消费相同的 Build 数组。
+GPU 入口为 [AddVirtualGeometryGPUSelectionPass](../../../src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryGPUSelection.cpp)，计算程序为 [GPUSelectionCS.sf](../../../shaders/virtualgeometry/GPUSelectionCS.sf)。下文先解释 CPU 参考算法和共同投影公式，再说明 GPU 的依赖求值、视锥剔除及间接绘制。两条路径消费相同的 Build 数组。
 
 ## CPU 输入、输出与适用范围
 

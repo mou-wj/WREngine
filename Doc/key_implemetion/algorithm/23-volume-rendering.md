@@ -4,7 +4,7 @@
 
 ## 网格与介质
 
-屏幕默认划分为 8×8 像素的 Tile，横纵方向向上取整。深度默认 32 个对数层，边界为 `z_i = near × (far/near)^(i/N)`，其中 N 为层数，far 取视图远裁剪与介质范围的较小值。这里的 z 沿相机前轴，透视像素的实际世界长度为 `Δz / dot(ray, cameraForward)`。当前支持 4–16 像素 Tile 与 16–64 层，三组二维图集切片分别保存 RGB 消光及标量密度、RGB 散射及各向异性参数、RGB 自发光。 [格点寻址](../../../shaders/volume/VolumeGrid.sf) · [介质注入](../../../shaders/volume/VolumeMediumCommon.sf)
+屏幕默认划分为 8×8 像素的 Tile，横纵方向向上取整。深度默认 32 个对数层，边界为 `z_i = near × (far/near)^(i/N)`，其中 N 为层数，far 取视图远裁剪与介质范围的较小值。这里的 z 沿相机前轴，透视像素的实际世界长度为 `Δz / dot(ray, cameraForward)`。当前支持 4–16 像素 Tile 与 16–64 层，三组二维图集切片分别保存 RGB 消光及标量密度、RGB 散射及各向异性参数、RGB 自发光。 [格点寻址](../../../shaders/volume/VolumeGrid.sf) · [介质注入](../../../shaders/volume/VolumeMediumCommonCS.sf)
 
 均匀介质的消光 `σ_t = σ_s + σ_a`，其中散射系数和吸收系数分别由数据乘以非负密度。自发光也乘以介质密度，单位为每世界长度的线性辐射。
 
@@ -12,7 +12,7 @@
 
 调用方为每次构图传入 `LocalVolume` 列表，记录形状、位置、Euler 角、半轴尺度和介质参数。`Volume.LocalMedia` 上传世界到局部的逆矩阵。Froxel 样本落入局部坐标的 `[-1,1]³` 为盒内，平方长度不超过 1 为球内。非均匀缩放自然形成椭球。无效尺度、非正密度或与积分深度区间无交集的包围球在上传前剔除。注入时先比较样本的轴向深度，再进行世界到局部变换和精确形状判定。
 
-在覆盖区域中，`σ_s`、`σ_a` 和自发光分别相加，故多个介质的光学厚度累加、透射率相乘。有效 g 取各介质散射系数亮度加权的均值，对同一相函数的介质是精确的，对多个方向性不同的相函数是近似。重叠计数存于自发光切片的 Alpha，供调试查看局部边界。中心采样会量化局部边缘，尺寸小于一个 Froxel 的区域可能遗漏。 [局部注入](../../../shaders/volume/VolumeMediumCommon.sf)
+在覆盖区域中，`σ_s`、`σ_a` 和自发光分别相加，故多个介质的光学厚度累加、透射率相乘。有效 g 取各介质散射系数亮度加权的均值，对同一相函数的介质是精确的，对多个方向性不同的相函数是近似。重叠计数存于自发光切片的 Alpha，供调试查看局部边界。中心采样会量化局部边缘，尺寸小于一个 Froxel 的区域可能遗漏。 [局部注入](../../../shaders/volume/VolumeMediumCommonCS.sf)
 
 ### 非均匀密度
 
@@ -34,13 +34,13 @@ T *= t
 
 ### 稀疏积分和深度感知重建
 
-空间重建可选 stride 2，按每 2×2 像素区域选择一个主采样点，奇数尺寸的末边夹到实际像素。每个像素在重建时比较同类深度的四个邻居。积分图的 L Alpha 保存有符号终点深度，正数表示体积范围内有不透明几何，负数表示在积分范围内无遮挡。同类采样以双线性权重乘 `max(0, 1 - abs(Δz) / max(0.015, 0.015 × |z_end|))` 加权。权重和小于 0.25 时直接按该像素的深度重新积分，保留稀疏采样网格漏掉的细前景。其余像素一次写最终颜色。2×2 屏幕相邻样本存在遮挡和视线方向差异，因此重建是近似，深度不匹配时回退可增加工作量。 [重建与合成](../../../shaders/volume/VolumeReconstruct.sf)
+空间重建可选 stride 2，按每 2×2 像素区域选择一个主采样点，奇数尺寸的末边夹到实际像素。每个像素在重建时比较同类深度的四个邻居。积分图的 L Alpha 保存有符号终点深度，正数表示体积范围内有不透明几何，负数表示在积分范围内无遮挡。同类采样以双线性权重乘 `max(0, 1 - abs(Δz) / max(0.015, 0.015 × |z_end|))` 加权。权重和小于 0.25 时直接按该像素的深度重新积分，保留稀疏采样网格漏掉的细前景。其余像素一次写最终颜色。2×2 屏幕相邻样本存在遮挡和视线方向差异，因此重建是近似，深度不匹配时回退可增加工作量。 [重建与合成](../../../shaders/volume/VolumeReconstructCS.sf)
 
 ### 抖动与历史重投影
 
 启用抖动后，帧编号驱动长度 64 的三维序列，在一个 Froxel 各轴的 15%–85% 位置采样。局部介质、直接光和阴影使用同一个世界位置。积分边界与不透明截断保持固定。
 
-时域混合并入主积分 Dispatch。前景锚点取不透明终点，无遮挡时取射线介质段中点。将锚点乘上一帧 VP 获得历史屏幕位置，拒绝屏幕外、相机背后和遮挡分类变化。前景另用上一帧的 clip.w 校验历史终点，容差为 `max(0.025, 0.025 × clip.w)`。通过校验的历史按当前与历史透射率及相对散射差衰减权重。T Alpha 保存实际混合权重，**History weight** 用灰度显示它。回退到精确积分的像素只用本帧结果。 [时域 Shader](../../../shaders/volume/VolumeTemporal.sf)
+时域混合并入主积分 Dispatch。前景锚点取不透明终点，无遮挡时取射线介质段中点。将锚点乘上一帧 VP 获得历史屏幕位置，拒绝屏幕外、相机背后和遮挡分类变化。前景另用上一帧的 clip.w 校验历史终点，容差为 `max(0.025, 0.025 × clip.w)`。通过校验的历史按当前与历史透射率及相对散射差衰减权重。T Alpha 保存实际混合权重，**History weight** 用灰度显示它。回退到精确积分的像素只用本帧结果。 [时域 Shader](../../../shaders/volume/VolumeTemporalCS.sf)
 
 `VolumeRenderHistory` 每视图维护两组 L/T 纹理和上帧相机快照。非连续帧、尺寸和采样配置变化、相机切换或跳变、光源和介质参数变化、可见 Primitive 变换和环境贴图引用变化均使历史失效。原地更新外部几何、阴影或密度数据的调用方可递增 `SceneRevision`。连续密度动画以最大局部流速乘帧间隔估计活动程度，移动越快，历史权重越低。屏幕每条射线只有一个历史锚点，当前实现会在深度或光照突变处保守降权。 [C++ 历史管理](../../../src/Framework/Renderer/Private/Volume/VolumeRendering.cpp)
 
@@ -48,7 +48,7 @@ T *= t
 
 在 Scene 更新后，`BindVolumeLights` 读取已启用的场景代理，将光色、强度、范围和锥角余弦打包为四个四分量向量。数据保存在 RDG 上传 Pass 的值捕获中，经 RHI staging 在提交时上传。光源类型过滤只影响体积注入。方向与世界位置从 Froxel 的屏幕中心和对数层中心恢复。
 
-`VolumeInjectLighting` 遍历光源，点光与聚光先用范围球轴向深度和平方距离排除覆盖外样本，再调用 `LocalLightAttenuation` 与 `SpotLightAttenuation`。令 `μ = dot(toLight, cameraRay)`。Henyey–Greenstein 相函数为 `(1-g²)/(4π(1+g²-2gμ)^(3/2))`。正 g 在光向相机传播时加强前向散射。g 为零时固定为 1/(4π)。光照图记录乘过相函数的 RGB，积分写源项 `σ_s × (direct + ambient) + emission`。 [单次散射 Shader](../../../shaders/volume/VolumeLighting.sf) · [通用衰减](../../../shaders/core/ShadingCommon.sf)
+`VolumeInjectLighting` 遍历光源，点光与聚光先用范围球轴向深度和平方距离排除覆盖外样本，再调用 `LocalLightAttenuation` 与 `SpotLightAttenuation`。令 `μ = dot(toLight, cameraRay)`。Henyey–Greenstein 相函数为 `(1-g²)/(4π(1+g²-2gμ)^(3/2))`。正 g 在光向相机传播时加强前向散射。g 为零时固定为 1/(4π)。光照图记录乘过相函数的 RGB，积分写源项 `σ_s × (direct + ambient) + emission`。 [单次散射 Shader](../../../shaders/volume/VolumeLightingCS.sf) · [通用衰减](../../../shaders/core/ShadingCommon.sf)
 
 ## 光源可见性
 
@@ -58,7 +58,7 @@ T *= t
 
 ## 天空环境与合成位置
 
-`VolumeGatherEnvironment` 沿六个世界轴采样场景已过滤环境图的最粗 Mip，求平均并乘环境强度，写入单个 RGB texel。若关闭天空输入或场景没有环境贴图，使用显式的常量 AmbientRadiance。积分将低频结果当作各方向均匀的入射辐射，其相函数球面积分为 1，因此环境源是 `σ_s × ambient`。这是空间均匀的 IBL 近似，未查询表面的 BRDF、Surface Cache 或屏幕 GI。它可以保留天空色调，但不表达室内间接遮挡或局部颜色反弹。 [环境注入](../../../shaders/volume/VolumeEnvironment.sf)
+`VolumeGatherEnvironment` 沿六个世界轴采样场景已过滤环境图的最粗 Mip，求平均并乘环境强度，写入单个 RGB texel。若关闭天空输入或场景没有环境贴图，使用显式的常量 AmbientRadiance。积分将低频结果当作各方向均匀的入射辐射，其相函数球面积分为 1，因此环境源是 `σ_s × ambient`。这是空间均匀的 IBL 近似，未查询表面的 BRDF、Surface Cache 或屏幕 GI。它可以保留天空色调，但不表达室内间接遮挡或局部颜色反弹。 [环境注入](../../../shaders/volume/VolumeEnvironmentCS.sf)
 
 `MakeVolumeDrawExtension` 通过既有 SceneView 回调附加体积计算，Viewer 与主场景调用方都可显式注册。它应在场景的延迟着色和天空完成后运行。颜色里的表面光照只接受透射衰减，体积新增光照来自介质路径。SceneDepth 仍是最接近的不透明遮挡，当前只有一个积分终点。项目的延迟链路没有对每层透明片元公开独立的深度及雾积分，现有透明材质不能用本阶段重建介质与多层透明面交替的合成。 [调用入口](../../../src/Framework/Renderer/Private/Volume/VolumeRendering.h)
 

@@ -52,7 +52,7 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return VolumeWaterParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeWaterCS, "VolumeWaterCS", "/volume/WaterDraw.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeWaterCS, "VolumeWaterCS", "/volume/WaterDrawCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

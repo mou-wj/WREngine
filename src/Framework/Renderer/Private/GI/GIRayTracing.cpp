@@ -70,7 +70,7 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return GIHardwareResolveParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(GIHardwareResolveCS, "GIHardwareResolveCS", "/GI/GIHardwareResolve.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(GIHardwareResolveCS, "GIHardwareResolveCS", "/GI/GIHardwareResolveCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {
@@ -301,7 +301,7 @@ namespace Renderer
 
             ShaderCompileInput input;
             input.Platform = GShaderPlatform;
-            input.VirtualSourceFilePath = "/GI/GIRayTracing.sf";
+            input.VirtualSourceFilePath = "/GI/GIRayTracingRayGenMissClosestHit.sf";
             ShaderCompiler::GenerateOrGetShaderPrameterMetaDataSF(*GIHardwareDispatchParameters::GetMetaData());
             input.Frequency = ERHIShaderFrequency::RayGen;
             input.EntryPoint = "RayGenMain";

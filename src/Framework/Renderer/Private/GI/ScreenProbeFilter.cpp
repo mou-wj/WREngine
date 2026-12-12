@@ -67,9 +67,9 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return ScreenProbeSpatialParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbeTemporalCS, "ScreenProbeTemporalCS", "/GI/ScreenProbeTemporal.sf",
+    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbeTemporalCS, "ScreenProbeTemporalCS", "/GI/ScreenProbeTemporalCS.sf",
         "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbeSpatialCS, "ScreenProbeSpatialCS", "/GI/ScreenProbeSpatial.sf",
+    IMPLEMENT_GLOBAL_SHADER_TYPE(ScreenProbeSpatialCS, "ScreenProbeSpatialCS", "/GI/ScreenProbeSpatialCS.sf",
         "MainCS", ERHIShaderFrequency::Compute);
 
     namespace

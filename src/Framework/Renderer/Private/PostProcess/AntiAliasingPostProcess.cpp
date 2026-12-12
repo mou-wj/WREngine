@@ -12,7 +12,7 @@ namespace Renderer {
     IMPLEMENT_GLOBAL_SHADER_TYPE(
         taaTAA,
         "taaTAA",
-        "/tools/taaTAA.sf",
+        "/tools/taaTAACS.sf",
         "MainCS",
         RHI::ERHIShaderFrequency::Compute
     );

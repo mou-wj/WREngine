@@ -71,7 +71,7 @@ namespace Renderer
     };
 
     IMPLEMENT_MATERIAL_SHADER_TYPE(VirtualGeometryMaterialResolveCS, "VirtualGeometryMaterialResolveCS",
-                                   "/virtualgeometry/MaterialResolve.sf", "MainCS", ERHIShaderFrequency::Compute);
+                                   "/virtualgeometry/MaterialResolveCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     class VirtualGeometryResolveClearCS : public GlobalShader
     {
@@ -92,7 +92,7 @@ namespace Renderer
     };
 
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryResolveClearCS, "VirtualGeometryResolveClearCS",
-                                 "/virtualgeometry/MaterialResolveClear.sf", "MainCS", ERHIShaderFrequency::Compute);
+                                 "/virtualgeometry/MaterialResolveClearCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

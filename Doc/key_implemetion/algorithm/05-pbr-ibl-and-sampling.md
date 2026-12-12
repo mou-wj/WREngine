@@ -124,7 +124,7 @@ Float32 通过 memcpy 读写避免未对齐别名访问；累加使用 double。
 
 ## MeshViewer 的 Phong 预览
 
-源码：[MeshViewerPreview.cpp](../../../src/Editor/MeshViewer/Private/MeshViewerPreview.cpp)、[MeshViewer.sf](../../../shaders/editor/MeshViewer.sf)。该工具用传统 Phong 显示几何及法线，与场景 PBR 材质无关；不改变前文的场景光照实现。
+源码：[MeshViewerPreview.cpp](../../../src/Editor/MeshViewer/Private/MeshViewerPreview.cpp)、[MeshViewerVSPS.sf](../../../shaders/editor/MeshViewerVSPS.sf)。该工具用传统 Phong 显示几何及法线，与场景 PBR 材质无关；不改变前文的场景光照实现。
 
 每个 LOD 按区域遍历索引：`vertex=Indices[FirstIndex+i]+BaseVertexIndex`，使用有符号 64 位中间结果验证 0≤vertex<位置数量。无区域时使用全索引区间，区间长度必须是 3 的倍数。位置流至少三个分量且有限；属性表保留所有原始分量，预览只读取前三个作为位置/法线。遍历 O(V+I)，派生 GPU 数据为每顶点两个 float4（位置、法线，共 32 字节）和每绘制索引一个 uint32；原始流不被覆盖。
 

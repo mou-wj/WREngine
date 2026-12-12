@@ -132,7 +132,7 @@ DepthPyramidGenerateCS 当前取四邻域 min。标准 Z 中，保守“最远�
 
 ## 编辑器方向轴：球面、屏幕命中与相对偏航
 
-源码：[EditorViewAxes.cpp](../../../src/Editor/SceneEditor/Private/EditorViewAxes.cpp)、[ViewAxes.sf](../../../shaders/editor/ViewAxes.sf)、[EditorScene 输入](../../../src/Editor/SceneEditor/Private/EditorScene.cpp)。此处为叠加示意的正交投影，不修改场景相机已有的透视投影；架构见 [Editor](../../architecture/app/editor.md)。
+源码：[EditorViewAxes.cpp](../../../src/Editor/SceneEditor/Private/EditorViewAxes.cpp)、[ViewAxesVSPS.sf](../../../shaders/editor/ViewAxesVSPS.sf)、[EditorScene 输入](../../../src/Editor/SceneEditor/Private/EditorScene.cpp)。此处为叠加示意的正交投影，不修改场景相机已有的透视投影；架构见 [Editor](../../architecture/app/editor.md)。
 
 令视口宽高为 W/H，S=min(144,min(W,H)-24)，S<48 时不绘制、不命中。局部区域左上为 (W-S-12,12)，中心 c=(W-S/2-12,12+S/2)。从 ViewMatrix 取旋转 R，以 w=0 忽略平移；对世界单位半轴 e=±X/±Y/±Z 得 q=R e，端点像素坐标为 p=c+(a q.x,-a q.y)，a=0.62S/2，屏幕 Y 向下。绘制加入 SceneView::Viewport.X/Y，输入已由 Window 减去 Widget 位置，使用同一局部坐标。
 
@@ -161,7 +161,7 @@ CameraUp = Rotate(k,right,β)
 
 ## 节点位移编辑轴：投影、约束命中与世界空间拖动
 
-源码：[EditorTranslationGizmo.h](../../../src/Editor/SceneEditor/PublicHeader/EditorTranslationGizmo.h)、[实现](../../../src/Editor/SceneEditor/Private/EditorTranslationGizmo.cpp)、[TranslationGizmo.sf](../../../shaders/editor/TranslationGizmo.sf)。`SetTarget` 借用 SceneComponent，`HitTest`/`BeginDrag` 接收当前 SceneView 和视口内部鼠标像素位置，`Drag` 只输出候选世界位置，由宿主在原有资源更新时序中应用。绘制通过 SceneViewDrawExtension 加入当前 RDG，架构和场景变更时序见 [Editor](../../architecture/app/editor.md) 与 [UI 工程实现](../performance/08-ui-rendering-and-window-lifetime.md)。本节描述世界空间位移；局部缩放和旋转见后续两节，当前工具不包含吸附和撤销。
+源码：[EditorTranslationGizmo.h](../../../src/Editor/SceneEditor/PublicHeader/EditorTranslationGizmo.h)、[实现](../../../src/Editor/SceneEditor/Private/EditorTranslationGizmo.cpp)、[TranslationGizmoVSPS.sf](../../../shaders/editor/TranslationGizmoVSPS.sf)。`SetTarget` 借用 SceneComponent，`HitTest`/`BeginDrag` 接收当前 SceneView 和视口内部鼠标像素位置，`Drag` 只输出候选世界位置，由宿主在原有资源更新时序中应用。绘制通过 SceneViewDrawExtension 加入当前 RDG，架构和场景变更时序见 [Editor](../../architecture/app/editor.md) 与 [UI 工程实现](../performance/08-ui-rendering-and-window-lifetime.md)。本节描述世界空间位移；局部缩放和旋转见后续两节，当前工具不包含吸附和撤销。
 
 坐标基固定为世界单位轴 eX/eY/eZ，不随组件自身或父节点旋转。X 红、Y 蓝、Z 绿，与右上方向示意一致；`ETranslationHandle` 包含 X/Y/Z 单轴和 XY/XZ/YZ 双轴平面。原点 O 取 `target->GetWorldLocation()`。设 `c=ViewProjectionMatrix·(O,1)`，视口尺寸为 W/H，`Project` 计算局部屏幕像素 `sx=(c.x/c.w+1)W/2`、`sy=(1-c.y/c.w)H/2`；屏幕 Y 向下。鼠标输入已经相对于视口，不再叠加窗口坐标或 Viewport.X/Y；实际 RHI viewport/scissor 才使用视图在附件中的 X/Y。
 
@@ -238,7 +238,7 @@ candidate[axis] = copysign(magnitude, startScale[axis])
 
 ## XZ 地面网格与光源提示几何
 
-源码：[HintRender.cpp](../../../src/Framework/Renderer/Private/HintRender.cpp)、[接口](../../../src/Framework/Renderer/PublicHeader/HintRender.h)、[Shader](../../../shaders/HintRender.sf)。输入为本帧 SceneView、颜色/深度 RDG 附件和可选光源组件；输出均为线列表 Pass。一世界单位按一米解释，深度测试开启、深度写入关闭。以下为当前可见区域几何方案；此前全屏求交版本的实现与问题保留在 [历史修复记录](../../dev/bugfix/故障与修复记录-2026-10-31.md)。
+源码：[HintRender.cpp](../../../src/Framework/Renderer/Private/HintRender.cpp)、[接口](../../../src/Framework/Renderer/PublicHeader/HintRender.h)、[Shader](../../../shaders/HintRenderVSPS.sf)。输入为本帧 SceneView、颜色/深度 RDG 附件和可选光源组件；输出均为线列表 Pass。一世界单位按一米解释，深度测试开启、深度写入关闭。以下为当前可见区域几何方案；此前全屏求交版本的实现与问题保留在 [历史修复记录](../../dev/bugfix/故障与修复记录-2026-10-31.md)。
 
 ### 可见地面交面与 XZ AABB
 

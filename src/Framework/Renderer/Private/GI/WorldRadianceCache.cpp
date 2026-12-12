@@ -100,10 +100,10 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return WorldRadianceDebugParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceRaysCS, "WorldRadianceRaysCS", "/GI/WorldRadianceRays.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceStoreCS, "WorldRadianceStoreCS", "/GI/WorldRadianceStore.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceRayLookupCS, "WorldRadianceRayLookupCS", "/GI/WorldRadianceRayLookup.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceDebugCS, "WorldRadianceDebugCS", "/editor/GIViewer/WorldRadianceDebug.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceRaysCS, "WorldRadianceRaysCS", "/GI/WorldRadianceRaysCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceStoreCS, "WorldRadianceStoreCS", "/GI/WorldRadianceStoreCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceRayLookupCS, "WorldRadianceRayLookupCS", "/GI/WorldRadianceRayLookupCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceDebugCS, "WorldRadianceDebugCS", "/editor/GIViewer/WorldRadianceDebugCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

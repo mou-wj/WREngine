@@ -48,8 +48,8 @@ namespace Editor
         }
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return TextureViewerPixelParameters::GetMetaData(); }
     };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(TextureViewerVS,"TextureViewerVS","/editor/TextureViewer.sf","MainVS",ERHIShaderFrequency::Vertex);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(TextureViewerPS,"TextureViewerPS","/editor/TextureViewer.sf","MainPS",ERHIShaderFrequency::Fragment);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(TextureViewerVS,"TextureViewerVS","/editor/TextureViewerVSPS.sf","MainVS",ERHIShaderFrequency::Vertex);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(TextureViewerPS,"TextureViewerPS","/editor/TextureViewerVSPS.sf","MainPS",ERHIShaderFrequency::Fragment);
 
     std::string TextureViewerPreview::UnsupportedReason(RenderTexture* texture)
     {

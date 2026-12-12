@@ -79,9 +79,9 @@ namespace Renderer
         }
     };
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometrySelectGroupsCS, "VirtualGeometrySelectGroupsCS",
-                                 "/virtualgeometry/GPUSelection.sf", "SelectGroupsCS", ERHIShaderFrequency::Compute);
+                                 "/virtualgeometry/GPUSelectionCS.sf", "SelectGroupsCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometrySelectClustersCS, "VirtualGeometrySelectClustersCS",
-                                 "/virtualgeometry/GPUSelection.sf", "SelectClustersCS", ERHIShaderFrequency::Compute);
+                                 "/virtualgeometry/GPUSelectionCS.sf", "SelectClustersCS", ERHIShaderFrequency::Compute);
 
     class VirtualGeometryResidentClosureCS : public GlobalShader
     {
@@ -115,11 +115,11 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return VirtualGeometryGPUSelectionParameters::GetMetaData(); }
     };
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryResidentClosureCS, "VirtualGeometryResidentClosureCS",
-                                 "/virtualgeometry/GPUSelection.sf", "ResidentClosureCS", ERHIShaderFrequency::Compute);
+                                 "/virtualgeometry/GPUSelectionCS.sf", "ResidentClosureCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometryRequestResidentPagesCS, "VirtualGeometryRequestResidentPagesCS",
-                                 "/virtualgeometry/GPUSelection.sf", "RequestResidentPagesCS", ERHIShaderFrequency::Compute);
+                                 "/virtualgeometry/GPUSelectionCS.sf", "RequestResidentPagesCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualGeometrySelectResidentClustersCS, "VirtualGeometrySelectResidentClustersCS",
-                                 "/virtualgeometry/GPUSelection.sf", "SelectClustersCS", ERHIShaderFrequency::Compute);
+                                 "/virtualgeometry/GPUSelectionCS.sf", "SelectClustersCS", ERHIShaderFrequency::Compute);
 
     namespace
     {

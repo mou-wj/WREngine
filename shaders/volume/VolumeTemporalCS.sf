@@ -38,4 +38,4 @@ float BlendVolumeHistory(uint2 pixel, inout float4 current, inout float3 transmi
 }
 
 #define VOLUME_BLEND_HISTORY 1
-#include "/volume/VolumeIntegrateMain.sf"
+#include "/volume/VolumeIntegrateMainCS.sf"

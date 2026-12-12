@@ -39,8 +39,8 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return VolumeAtmosphereDrawParameters::GetMetaData(); }
     };
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeAtmosphereLutCS, "VolumeAtmosphereLutCS", "/volume/AtmosphereTransmittance.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeAtmosphereDrawCS, "VolumeAtmosphereDrawCS", "/volume/AtmosphereDraw.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeAtmosphereLutCS, "VolumeAtmosphereLutCS", "/volume/AtmosphereTransmittanceCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VolumeAtmosphereDrawCS, "VolumeAtmosphereDrawCS", "/volume/AtmosphereDrawCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     VolumeAtmosphereLight PrepareAtmosphere(RenderGraphBuilder& builder, const AtmosphereRenderSettings& settings,
         Engine::SceneInterface* sceneInterface)
