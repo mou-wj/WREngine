@@ -1,177 +1,74 @@
 #include "FrustumCullPass.h"
 
+#include "GlobalShader.h"
 #include "RHIPipelineStateCache.h"
-#include "Shader.h"
-#include "RHIApi.h"
-#include <cstring>
+#include "ShaderCore.h"
+
 using namespace RenderCore;
 using namespace RHI;
-namespace Renderer {
 
-    IMPLEMENT_GLOBAL_SHADER_TYPE(
-        FrustumCullCS,
-        "FrustumCullCS",
-        "/tools/FrustumCullCS.sf",
-        "MainCS",
-        RHI::ERHIShaderFrequency::Compute
-    );
+namespace Renderer
+{
+    BEGIN_SHADER_PARAMETER_STRUCT(FrustumCullParameters)
+        SHADER_PARAMETER(Core::Float4x4, ViewProjection)
+        SHADER_PARAMETER(uint32_t, PrimitiveCount)
+        SHADER_PARAMETER(float, NearClipZ)
+        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(InstanceCullBounds, AABBs)
+        SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(InstanceCullWord, VisibilityFlags)
+    END_SHADER_PARAMETER_STRUCT(FrustumCullParameters)
 
-    bool ExecuteFrustumCullPass(const FrustumCullPassInput& input, std::vector<uint32_t>& outVisibilityFlags)
+    class FrustumCullCS : public GlobalShader
     {
-        outVisibilityFlags.clear();
+    public:
+        DECLARE_GLOBAL_SHADER_TYPE(FrustumCullCS);
+        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return FrustumCullParameters::GetMetaData(); }
+    };
+    IMPLEMENT_GLOBAL_SHADER_TYPE(FrustumCullCS, "FrustumCullCS", "/tools/FrustumCullCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
-        if (input.PrimitiveCount == 0)
+    RenderGraphBufferRef AddFrustumCullPass(RenderGraphBuilder& builder, RenderGraphBufferRef bounds,
+        const Core::Float4x4& viewProjection, bool bDepthRangeZeroToOne)
+    {
+        auto* shader = GShaderMap.GetShader<FrustumCullCS>(0);
+        if (!shader || !bounds || !bounds->GetDesc().Size)
         {
-            return true;
+            return nullptr;
         }
 
-        if (!input.PrimitiveBoundsBuffer || !input.VisibilityFlagsBuffer)
-        {
-            return false;
-        }
+        auto* params = builder.AllocateParameter<FrustumCullParameters>();
+        params->ViewProjection = viewProjection;
+        params->NearClipZ = bDepthRangeZeroToOne ? 0.0f : -1.0f;
+        params->PrimitiveCount = static_cast<uint32_t>(bounds->GetDesc().Size / sizeof(InstanceCullBounds));
+        const auto prefix = "InstanceCulling.Frustum." + std::to_string(reinterpret_cast<uintptr_t>(params));
+        RenderGraphBufferDesc flagsDesc;
+        flagsDesc.Size = uint64_t(params->PrimitiveCount) * sizeof(uint32_t);
+        flagsDesc.Stride = sizeof(uint32_t);
+        flagsDesc.Usage = ERHIBufferUsageFlag::Structured | ERHIBufferUsageFlag::ShaderResource |
+            ERHIBufferUsageFlag::UnorderedAccess | ERHIBufferUsageFlag::TransferSrc;
+        auto* flags = builder.CreateBuffer(prefix, flagsDesc);
 
-        auto shaderTypeFlagIt = ShaderType::GetRegisterMap().find(ShaderType::EShaderTypeFlag::Global);
-        if (shaderTypeFlagIt == ShaderType::GetRegisterMap().end())
-        {
-            return false;
-        }
+        RenderGraphBufferSRVDesc boundsView;
+        boundsView.Buffer = bounds;
+        boundsView.Stride = sizeof(InstanceCullBounds);
+        boundsView.NumElements = params->PrimitiveCount;
+        params->AABBs = builder.CreateBufferSRV(prefix + ".Bounds", boundsView);
+        RenderGraphBufferUAVDesc flagsView;
+        flagsView.Buffer = flags;
+        flagsView.Stride = sizeof(uint32_t);
+        flagsView.NumElements = params->PrimitiveCount;
+        params->VisibilityFlags = builder.CreateBufferUAV(prefix + ".UAV", flagsView);
 
-        auto shaderTypeIt = shaderTypeFlagIt->second.find("FrustumCullCS");
-        if (shaderTypeIt == shaderTypeFlagIt->second.end() || !shaderTypeIt->second)
-        {
-            return false;
-        }
-
-        auto* cullingShader = RenderCore::GShaderMap.GetShader(shaderTypeIt->second, 0);
-        if (!cullingShader)
-        {
-            return false;
-        }
-
-        auto* computeShader = dynamic_cast<RHI::RHIComputeShader*>(cullingShader->GetRHIShader());
-        if (!computeShader)
-        {
-            return false;
-        }
-
-        RHI::RHIBufferSRVCreateInfo aabbSRVDesc;
-        aabbSRVDesc.Offset = 0;
-        aabbSRVDesc.NumElements = input.PrimitiveCount;
-        aabbSRVDesc.Stride = sizeof(AABBParameters);
-        aabbSRVDesc.Format = RHI::ERHIFormat::Unknown;
-
-        RHI::RHIBufferUAVCreateInfo visibilityUAVDesc;
-        visibilityUAVDesc.Offset = 0;
-        visibilityUAVDesc.NumElements = input.PrimitiveCount;
-        visibilityUAVDesc.Stride = sizeof(uint32_t);
-        visibilityUAVDesc.Format = RHI::ERHIFormat::Unknown;
-
-        auto* aabbSRV = input.PrimitiveBoundsBuffer->GetViewCache().GetOrCreateSRV(
-            input.PrimitiveBoundsBuffer->GetRHI(),
-            aabbSRVDesc);
-        auto* visibilityUAV = input.VisibilityFlagsBuffer->GetViewCache().GetOrCreateUAV(
-            input.VisibilityFlagsBuffer->GetRHI(),
-            visibilityUAVDesc);
-
-        if (!aabbSRV || !visibilityUAV)
-        {
-            return false;
-        }
-
-        RenderCore::TransitionBufferImmediate(
-            RHI::GRHIApi,
-            input.PrimitiveBoundsBuffer,
-            RHI::ERHIResourceAccess::SRV,
-            RHI::EQueueType::Compute);
-
-        RenderCore::TransitionBufferImmediate(
-            RHI::GRHIApi,
-            input.VisibilityFlagsBuffer,
-            RHI::ERHIResourceAccess::UAV,
-            RHI::EQueueType::Compute);
-
-        auto* computeQueue = RHI::GRHIApi->GetQueue(RHI::EQueueType::Compute);
-        auto* computeContext = computeQueue->AcquireCommandContext();
-        auto* computeContextCasted = dynamic_cast<RHI::RHIComputeContex*>(computeContext);
-        if (!computeContextCasted)
-        {
-            return false;
-        }
-
-        RHI::RHIComputeCommandList cmd(computeContextCasted);
-        cmd.SetImmediate(true);
-        cmd.Begin();
-
-        RHI::RHIComputePipelineStateDesc computeDesc;
-        computeDesc.ComputeShader = computeShader;
-        auto* pipelineState = RHI::RHIPipelineStateCache::GetOrCreateComputePipelineState(computeDesc);
-        cmd.SetComputePipelineState(pipelineState);
-
-        FrustumCullParameters params;
-        params.ViewProjection = input.ViewProjection;
-        params.PrimitiveCount = input.PrimitiveCount;
-        params.AABBs = aabbSRV;
-        params.VisibilityFlags = visibilityUAV;
-
-        SetShaderParameters(cmd, cullingShader, &params);
-
-        const uint32_t groupX = (input.PrimitiveCount + 63u) / 64u;
-        cmd.Dispatch(groupX, 1, 1);
-        cmd.End();
-
-        RHI::RHIFence computeFence;
-        computeFence.QueueType = RHI::EQueueType::Compute;
-        computeFence.Value = computeQueue->ExecuteContext({ computeContext }, {});
-        computeQueue->WaitValue(computeFence.Value);
-
-        input.PrimitiveBoundsBuffer->GetTracker().UpdateAccess(RHI::ERHIResourceAccess::SRV);
-        input.PrimitiveBoundsBuffer->GetTracker().UpdateLastAccessFence(computeFence);
-        input.VisibilityFlagsBuffer->GetTracker().UpdateAccess(RHI::ERHIResourceAccess::UAV);
-        input.VisibilityFlagsBuffer->GetTracker().UpdateLastAccessFence(computeFence);
-
-        RenderCore::TransitionBufferImmediate(
-            RHI::GRHIApi,
-            input.VisibilityFlagsBuffer,
-            RHI::ERHIResourceAccess::TransferSrc,
-            RHI::EQueueType::Compute);
-
-        auto* readbackContextBase = computeQueue->AcquireCommandContext();
-        auto* readbackContext = dynamic_cast<RHI::RHIComputeContex*>(readbackContextBase);
-        if (!readbackContext)
-        {
-            return false;
-        }
-
-        RHI::RHIComputeCommandList readbackCmd(readbackContext);
-        readbackCmd.SetImmediate(true);
-        readbackCmd.Begin();
-
-        RHI::RHIReadBufferInfo readInfo;
-        readInfo.Offset = 0;
-        readInfo.Size = input.PrimitiveCount * sizeof(uint32_t);
-        void* mapped = RHI::GRHIApi->MapReadBuffer(readbackCmd, input.VisibilityFlagsBuffer->GetRHI(), readInfo);
-
-        if (!mapped)
-        {
-            return false;
-        }
-
-        readbackCmd.End();
-        auto readbackFenceValue = computeQueue->ExecuteContext({ readbackContext }, {});
-        computeQueue->WaitValue(readbackFenceValue);
-
-        outVisibilityFlags.resize(input.PrimitiveCount);
-        std::memcpy(outVisibilityFlags.data(), mapped, input.PrimitiveCount * sizeof(uint32_t));
-
-        RHI::GRHIApi->Unmap(mapped);
-
-        input.VisibilityFlagsBuffer->GetTracker().UpdateAccess(RHI::ERHIResourceAccess::TransferSrc);
-		RHI::RHIFence readbackFence;
-		readbackFence.QueueType = RHI::EQueueType::Compute;
-		readbackFence.Value = readbackFenceValue;
-        input.VisibilityFlagsBuffer->GetTracker().UpdateLastAccessFence(readbackFence);
-
-        return true;
+        RHIComputePipelineStateDesc desc;
+        desc.ComputeShader = static_cast<RHIComputeShader*>(shader->GetRHIShader());
+        auto* pipeline = RHIPipelineStateCache::GetOrCreateComputePipelineState(desc);
+        builder.AddPass("InstanceCulling.Frustum", FrustumCullParameters::GetMetaData(), params, EPassFlag::Compute,
+            [=](RHICommandListBase& list)
+            {
+                auto& cmd = static_cast<RHIComputeCommandList&>(list);
+                cmd.SetComputePipelineState(pipeline);
+                SetShaderParameters(cmd, shader, params);
+                const uint32_t groups = (params->PrimitiveCount + 63u) / 64u;
+                cmd.Dispatch(std::min(65535u, groups), (groups + 65534u) / 65535u, 1);
+            });
+        return flags;
     }
-
-} // namespace Renderer
+}

@@ -223,7 +223,7 @@ namespace RHIDirectX12
 
         auto* vertexShader = dynamic_cast<DirectX12VertexShader*>(desc.ShaderStages.VertexShader);
         auto* pixelShader = dynamic_cast<DirectX12FragmentShader*>(desc.ShaderStages.FragmentShader);
-        if (!vertexShader || !pixelShader)
+        if (!vertexShader || (!pixelShader && desc.AttachmentDesc.ColorAttachmentCount != 0))
         {
             return;
         }
@@ -277,8 +277,11 @@ namespace RHIDirectX12
         psoDesc.pRootSignature = m_RootSignature.Get();
         psoDesc.VS.pShaderBytecode = vertexShader->GetByteCode().data();
         psoDesc.VS.BytecodeLength = vertexShader->GetByteCode().size();
-        psoDesc.PS.pShaderBytecode = pixelShader->GetByteCode().data();
-        psoDesc.PS.BytecodeLength = pixelShader->GetByteCode().size();
+        if (pixelShader)
+        {
+            psoDesc.PS.pShaderBytecode = pixelShader->GetByteCode().data();
+            psoDesc.PS.BytecodeLength = pixelShader->GetByteCode().size();
+        }
 
         psoDesc.BlendState.AlphaToCoverageEnable = FALSE;
         psoDesc.BlendState.IndependentBlendEnable = FALSE;

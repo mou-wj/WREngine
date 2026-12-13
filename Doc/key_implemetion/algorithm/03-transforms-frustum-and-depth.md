@@ -108,11 +108,11 @@ Top/Bottom 的 forward 与世界 Y 平行，若继续用 (0,1,0) 作为 up，`cr
 
 对于 clip 不等式 `-w<=x,y,z<=w`，可由 VP 行向量组合得到左右 `r3±r0`、上下 `r3±r1`、近远 `r3±r2`；SceneView::BuildFrustum 当前就是这个公式，再对 (A,B,C,D) 同比归一化。
 
-若深度范围为 ZO，近面应来自 `z>=0`，即 r2；所以当前 CPU BuildFrustum 的近面公式与 ZO 路径需要核对。GPU FrustumCullCS 明确测试 ndc.z∈[0,1]，两路不能未经验证就声称等价。
+若深度范围为 ZO，近面应来自 `z>=0`，即 r2；所以当前 CPU BuildFrustum 的近面公式与 ZO 路径需要核对。GPU 视锥测试按视图的深度区间选择近面。
 
 IsBoxVisible 对每平面选择让 `n·p` 最大的 positive vertex：n 分量正则取 Max，负则取 Min。若连这个点都在外侧（n·p+d<0），整个 AABB 均在外侧；否则只是未排除，不保证盒内所有点都可见。每盒六面常数成本，无需八角点逐一测试。
 
-GPU 分支把八角点投到 clip/NDC，累积共同越界位；穿越 w=0/近面的保守性仍需核查。CPU 场景默认使用前述平面测试。
+主视图的 GPU FrustumCullCS 把世界 AABB 八角投到齐次裁剪空间，测试 `±x≤w、±y≤w、NearClipZ·w≤z≤w`。对每个角的越界位取交集，只在所有角点都位于同一裁剪面外时剔除。全程不除 w，负 w 和跨近面盒子通过线性半空间自然处理。每盒常数成本，输出按场景实例 ID 索引的 GPU 标志。阴影调用继续使用 CPU 场景查询。 [着色器](../../../shaders/tools/FrustumCullCS.sf)
 
 ## 反投影与世界位置恢复
 
@@ -124,7 +124,7 @@ GetFrustumCornersWS 使用 bDepthRangeZeroToOne 选择 NDC 近 z=0 或 -1，反�
 
 ## 深度金字塔与坐标验证
 
-DepthPyramidGenerateCS 当前取四邻域 min。标准 Z 中，保守“最远深度”应是 max；reversed-Z 中最远才是 min。源码注释写 reversed-Z，不能作为上游确实使用反向深度的证明；每个使用者的比较式也要一起核查。
+常规场景使用标准 Z。默认深度金字塔保留 min 归约，实例遮挡使用单独的 max 金字塔。 [HZB 判据与奇数尺寸处理](07-screen-space-and-antialiasing.md#hzb-深度金字塔与保守剔除)
 
 另有 viewport/scissor、窗口客户区与请求尺寸、GL 纹理原点等差异。既往三角形测试的尺寸差异来自 BeginRenderPass 覆盖显式视口的后端差别，不应通过改投影矩阵绕过；见 [RHI 回归记录](../../dev/bugfix/故障与修复记录-2026-10-25.md)。
 

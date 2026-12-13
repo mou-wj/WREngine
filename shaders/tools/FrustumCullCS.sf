@@ -1,54 +1,32 @@
-
 #include "/Generated/ShaderParameters/FrustumCullParameters.sf"
 
-
-bool IsAABBVisible(const AABBParameters box, const float4x4 viewProj)
+[numthreads(64, 1, 1)]
+void MainCS(uint3 threadId : SV_DispatchThreadID)
 {
-    // 逐面判断包围盒是否完全被裁剪
-    // NOTE: 为了保持简单，这里直接用 SIMD 风格的矩阵乘法
-    float4 corners[8];
-    corners[0] = float4(box.Min.x, box.Min.y, box.Min.z, 1.0);
-    corners[1] = float4(box.Max.x, box.Min.y, box.Min.z, 1.0);
-    corners[2] = float4(box.Min.x, box.Max.y, box.Min.z, 1.0);
-    corners[3] = float4(box.Max.x, box.Max.y, box.Min.z, 1.0);
-    corners[4] = float4(box.Min.x, box.Min.y, box.Max.z, 1.0);
-    corners[5] = float4(box.Max.x, box.Min.y, box.Max.z, 1.0);
-    corners[6] = float4(box.Min.x, box.Max.y, box.Max.z, 1.0);
-    corners[7] = float4(box.Max.x, box.Max.y, box.Max.z, 1.0);
-
-    uint insideMask = 0xFFFFFFFF;
-    for (int i = 0; i < 8; ++i)
+    uint index = threadId.x + threadId.y * (65535u * 64u);
+    if (index >= PrimitiveCount)
     {
-        float4 clip = mul(viewProj, corners[i]);
-        if (clip.w == 0.0)
-            continue;
-
-        float3 ndc = clip.xyz / clip.w;
-        uint mask = 0;
-        mask |= (ndc.x < -1.0) ? 1u : 0u;
-        mask |= (ndc.x >  1.0) ? 2u : 0u;
-        mask |= (ndc.y < -1.0) ? 4u : 0u;
-        mask |= (ndc.y >  1.0) ? 8u : 0u;
-        mask |= (ndc.z <  0.0) ? 16u : 0u;
-        mask |= (ndc.z >  1.0) ? 32u : 0u;
-        insideMask &= mask;
+        return;
     }
 
-    return insideMask == 0;
-}
+    InstanceCullBounds box = AABBs[index];
+    uint outside = 63u;
+    for (uint i = 0; i < 8u; ++i)
+    {
+        float3 corner = float3((i & 1u) ? box.Max.x : box.Min.x,
+                               (i & 2u) ? box.Max.y : box.Min.y,
+                               (i & 4u) ? box.Max.z : box.Min.z);
+        float4 clip = mul(ViewProjection, float4(corner, 1.0));
 
-[numthreads(64, 1, 1)]
-void MainCS(uint3 DispatchThreadID : SV_DispatchThreadID)
-{
-    uint index = DispatchThreadID.x;
-    if (index >= PrimitiveCount)
-        return;
-
-    AABBParameters box;
-    box.Min = AABBs[index].Min;
-    box.Max = AABBs[index].Max;
-
-    // 这里 shader 需要一个可读 SRV，按平台语义包裹
-    bool visible = IsAABBVisible(box, ViewProjection);
-    VisibilityFlags[index] = visible ? 1u : 0u;
+        // Test homogeneous half-spaces before division, including corners behind the eye.
+        float tolerance = 1e-5 * max(1.0, abs(clip.w));
+        uint mask = (clip.x < -clip.w - tolerance ? 1u : 0u) |
+                    (clip.x >  clip.w + tolerance ? 2u : 0u) |
+                    (clip.y < -clip.w - tolerance ? 4u : 0u) |
+                    (clip.y >  clip.w + tolerance ? 8u : 0u) |
+                    (clip.z < NearClipZ * clip.w - tolerance ? 16u : 0u) |
+                    (clip.z >  clip.w + tolerance ? 32u : 0u);
+        outside &= mask;
+    }
+    VisibilityFlags[index].Value = outside == 0u ? 1u : 0u;
 }

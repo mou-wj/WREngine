@@ -4,12 +4,15 @@
 #include "StaticMesh.h"
 #include "RenderResource.h"
 #include "StaticMeshProxy.h"
+#include <span>
 namespace Engine {
     class InstanceIdBufferDefferedAccessor;
 }
 
 namespace Renderer {
     class Scene;
+    struct StaticMeshInstance;
+    struct GPUInstanceCullingResult;
 
     /*
 ===============================================================================
@@ -47,6 +50,7 @@ namespace Renderer {
         // 管线状态标志位
         RHI::ERHIFrontFace FrontFace = RHI::ERHIFrontFace::CounterClockwise;
         uint32_t StartInstance = 0;
+        uint32_t FirstIndirectDraw = 0;
         std::vector<uint32_t> InstanceDataIds;
 		RHI::RHIShaderResourceView* InstanceDataBufferSRV = nullptr;
         Engine::InstanceIdBufferDefferedAccessor* InstanceDataBufferAccessor = nullptr;
@@ -61,6 +65,18 @@ namespace Renderer {
     using MeshBatchList = std::vector<MeshBatch>;
 
     RENDERER_API void StaticMeshDrawBuild(Scene* scene,const Engine::SceneView& view, MeshBatchList& outDrawMeshList);
+    void StaticMeshDrawBuild(Scene* scene, std::span<const StaticMeshInstance> visible, MeshBatchList& outDrawMeshList);
+
+    BEGIN_SHADER_PARAMETER_STRUCT(IndirectStaticMeshDraws)
+        RDG_BUFFER_ACCESS(InstanceIDs, RHI::ERHIResourceAccess::VertexOrIndexBuffer)
+        RDG_BUFFER_ACCESS(Arguments, RHI::ERHIResourceAccess::IndirectArgs)
+        RDG_BUFFER_ACCESS(Transforms, RHI::ERHIResourceAccess::SRV)
+    END_SHADER_PARAMETER_STRUCT(IndirectStaticMeshDraws)
+
+    IndirectStaticMeshDraws AddIndirectStaticMeshDraws(RenderCore::RenderGraphBuilder& builder, const Scene& scene,
+        const GPUInstanceCullingResult& visibility, MeshBatchList& batches);
+    void BindMeshBatchInstances(RHI::RHIGraphicCommandList& cmd, const MeshBatch& batch, const IndirectStaticMeshDraws& draws);
+    void DrawStaticMeshBatch(RHI::RHIGraphicCommandList& cmd, const MeshBatch& batch, const IndirectStaticMeshDraws& draws);
 
     struct StaticMeshMaterialDefferedShadingCSParameters;
     RENDERER_API void AddStaticMeshDefferedShadingPass(RenderCore::RenderGraphBuilder& builder, StaticMeshMaterialDefferedShadingCSParameters* params,bool isIBLMode);

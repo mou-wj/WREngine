@@ -29,13 +29,13 @@ namespace Renderer {
         for (auto view : views) {
             UpdateCascadeShadowInfo(Scene,builder, view);
             MeshBatchList drawMeshBatches;
-            StaticMeshDrawBuild(Scene,view, drawMeshBatches);
+            const auto indirectDraws = BuildStaticMeshDraws(builder, view, drawMeshBatches);
             for (auto meshBatch : drawMeshBatches) {
                 auto vsfShaderType = ShaderType::GetRegisterMap()[ShaderType::EShaderTypeFlag::MeshMaterial]["StaticMeshMaterialShaderVS"];
                 auto psfShaderType = ShaderType::GetRegisterMap()[ShaderType::EShaderTypeFlag::MeshMaterial]["StaticMeshMaterialShaderPS"];
                 auto vfType = VertexFactoryType::GetRegisterMap()["LocalVertexFactory"];
                 auto vfFlags = meshBatch.VertexFactory->GetVertexFactoryFlags();
-                bool supportInstance = meshBatch.InstanceDataIds.size() > 1;
+                const bool supportInstance = indirectDraws.Arguments || meshBatch.InstanceDataIds.size() > 1;
                 if (supportInstance) {
                     LocalVertexFactoryFeatureFlags flags;
                     flags.PackedFlags= vfFlags;
@@ -108,10 +108,12 @@ namespace Renderer {
                 pipelineDesc.AttachmentDesc.DepthStencilFormat = RHI::ERHIFormat::D32_Float;
             
                 BEGIN_SHADER_PARAMETER_STRUCT(PassParameters)
+                    SHADER_PARAMETER_STRUCT_REFERENCE(IndirectStaticMeshDraws, IndirectDraws)
                     SHADER_PARAMETER_STRUCT_REFERENCE(StaticMeshMaterialShaderVSParameters, vertexParameters)
                     SHADER_PARAMETER_STRUCT_REFERENCE(StaticMeshMaterialShaderPSParameters, pixelParameters)
                 END_SHADER_PARAMETER_STRUCT(PassParameters)
                 auto* params = builder.AllocateParameter<PassParameters>();
+                params->IndirectDraws = indirectDraws;
                 {
                     // Build scene and material shader parameters.
                     BuildShaderParameters(Scene, builder, params->pixelParameters.Scene);
@@ -180,10 +182,7 @@ namespace Renderer {
                         cmd.SetGraphicPipelineState(pipeline);
                         // Bind the vertex factory.
                         batch.VertexFactory->Bind(cmd);
-                        if (supportInstance) {
-                            LocalVertexFactory* vf = dynamic_cast<LocalVertexFactory*>(meshBatch.VertexFactory);
-                            vf->BindInstanceBuffer(cmd,meshBatch.InstanceDataBufferAccessor->GetInstanceIdBuffer()->GetRHI(), 0);
-                        }
+                        BindMeshBatchInstances(cmd, batch, indirectDraws);
                         cmd.SetViewport(view.Viewport.X, view.Viewport.Y, view.Viewport.Width, view.Viewport.Height, 0.0f, 1.0f);
                         cmd.SetScissor(view.Viewport.X, view.Viewport.Y, view.Viewport.Width, view.Viewport.Height);
                         // Bind vertex shader parameters.
@@ -201,9 +200,7 @@ namespace Renderer {
                         passInfo.RenderArea.Height = view.Viewport.Height;
                         cmd.BeginRenderPass(passInfo);
                         // Draw the mesh batch elements.
-                        for (auto element : batch.Elements) {
-                            cmd.DrawIndexed(batch.IndexBuffer->GetRHI(), element.NumIndices, batch.InstanceDataIds.size(), element.FirstIndex, element.BaseVertexIndex, batch.StartInstance);
-                        }
+                        DrawStaticMeshBatch(cmd, batch, indirectDraws);
                         cmd.EndRenderPass();
                     }
                 );

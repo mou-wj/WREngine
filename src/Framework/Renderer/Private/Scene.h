@@ -7,6 +7,7 @@
 #include "BoxSphereBounds.h"
 #include "LocalVertexFactory.h"
 #include "GlobalDistanceField.h"
+#include "InstanceCullingManager.h"
 #include <unordered_map>
 #include <unordered_set>
 #include <string>
@@ -182,18 +183,16 @@ namespace Renderer {
         RenderCore::RenderBufferSP DirectionalLightShadowViewInfoBuffer = nullptr;
         RenderCore::RenderBufferSP SplitBuffer = nullptr;   
     };
+    struct SceneStaticMeshInstances
+    {
+        std::vector<StaticMeshInstance> Instances;
+        std::unordered_map<Engine::StaticMeshProxy*, uint32_t> IDs;
+        Engine::LocalVertexFactoryInstanceBlockRef TransformBlock;
+    };
+
     struct SceneGPUPrimitiveResourceInfo
     {
-        struct LocalVertexFactoryInstanceInfo
-        {
-            Engine::LocalVertexFactoryInstanceBlockRef InstanceBlock = nullptr;
-            std::unordered_map<Engine::StaticMeshProxy*, uint32_t> StaticMeshProxyToInstanceId;
-        };
-
         uint32_t PrimitiveCount = 0;
-        RenderCore::RenderBufferSP PrimitiveBoundsBuffer = nullptr;
-        RenderCore::RenderBufferSP VisibilityFlagsBuffer = nullptr;
-        LocalVertexFactoryInstanceInfo LocalVertexFactoryInstanceInfo;
     };
 
 
@@ -271,13 +270,13 @@ namespace Renderer {
         void ForEachLight(std::function<void(Engine::LightSceneProxy*)> visitor);
 
         const SceneGPUResourceInfo& GetGPUResourceInfo() const;
+        const SceneStaticMeshInstances& GetStaticMeshInstances() const { return m_StaticMeshInstances; }
         ShadowMapAllocator& GetShadowMapAllocator();
         const Core::BoxSphereBounds& GetSceneBounds() const;
         LightShadowInfo& GetLightShadowInfo(Engine::LightSceneProxy* light);
 
     private:
         std::vector<Engine::PrimitiveSceneProxy*> GatherVisiblePrimitivesCPU(const Engine::SceneView& view) const;
-        std::vector<Engine::PrimitiveSceneProxy*> GatherVisiblePrimitivesGPU(const Engine::SceneView& view) const;
         friend class SceneRenderer;
         friend class RenderModule;
         void UpdateGPUResourceIfNeeded();
@@ -295,9 +294,7 @@ namespace Renderer {
             PrimitiveSceneInfo>>
             m_PrimitiveInfos;
 
-        std::vector<
-            Engine::PrimitiveSceneProxy*>
-            m_PrimitiveGPUProxyOrder;
+        SceneStaticMeshInstances m_StaticMeshInstances;
 
         SceneAccelerationStructure m_AccelerationStructure;
 

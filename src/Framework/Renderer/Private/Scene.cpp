@@ -11,7 +11,6 @@
 #include "LightComponent.h"
 #include "LightSceneProxy.h"
 #include "SceneShaderParameters.h"
-#include "FrustumCullPass.h"
 #include "HintRender.h"
 #include "RenderResource.h"
 #include "RHIPipelineStateCache.h"
@@ -302,6 +301,7 @@ namespace Renderer {
 
     Scene::~Scene()
     {
+        Engine::LocalVertexFactoryInstanceManager::Get().RemoveInstanceBlock(m_StaticMeshInstances.TransformBlock);
     }
 
 
@@ -753,54 +753,6 @@ namespace Renderer {
         return result;
     }
 
-    std::vector<Engine::PrimitiveSceneProxy*> Scene::GatherVisiblePrimitivesGPU(const Engine::SceneView& view) const
-    {
-        std::vector<Engine::PrimitiveSceneProxy*> result;
-        const auto& primitiveRes = m_GPUResourceInfo.PrimitiveResourceInfo;
-        result.reserve(primitiveRes.PrimitiveCount);
-
-        if (primitiveRes.PrimitiveCount == 0)
-        {
-            return result;
-        }
-
-        if (!primitiveRes.PrimitiveBoundsBuffer ||
-            !primitiveRes.VisibilityFlagsBuffer ||
-            m_PrimitiveGPUProxyOrder.size() < primitiveRes.PrimitiveCount)
-        {
-            return GatherVisiblePrimitivesCPU(view);
-        }
-
-        FrustumCullPassInput passInput;
-        passInput.ViewProjection = view.ViewProjectionMatrix;
-        passInput.PrimitiveCount = primitiveRes.PrimitiveCount;
-        passInput.PrimitiveBoundsBuffer = primitiveRes.PrimitiveBoundsBuffer.get();
-        passInput.VisibilityFlagsBuffer = primitiveRes.VisibilityFlagsBuffer.get();
-
-        std::vector<uint32_t> visibilityFlags;
-        if (!ExecuteFrustumCullPass(passInput, visibilityFlags) ||
-            visibilityFlags.size() < primitiveRes.PrimitiveCount)
-        {
-            return GatherVisiblePrimitivesCPU(view);
-        }
-
-        for (uint32_t index = 0; index < primitiveRes.PrimitiveCount; ++index)
-        {
-            if (visibilityFlags[index] == 0)
-            {
-                continue;
-            }
-
-            auto* proxy = m_PrimitiveGPUProxyOrder[index];
-            if (proxy)
-            {
-                result.push_back(proxy);
-            }
-        }
-
-        return result;
-    }
-
     std::vector<Engine::PrimitiveSceneProxy*> Scene::GatherVisiblePrimitives(const Engine::SceneView& view) const
     {
         return GatherVisiblePrimitivesCPU(view);
@@ -808,120 +760,35 @@ namespace Renderer {
 
     void Scene::UpdatePrimitiveGPUResource()
     {
-        auto& primitiveRes = m_GPUResourceInfo.PrimitiveResourceInfo;
-        auto& localVfInfo = primitiveRes.LocalVertexFactoryInstanceInfo;
-
-        m_PrimitiveGPUProxyOrder.clear();
-        m_PrimitiveGPUProxyOrder.reserve(m_PrimitiveInfos.size());
-
-        std::vector<AABBParameters> boundsData;
-        boundsData.reserve(m_PrimitiveInfos.size());
-
-        for (const auto& pair : m_PrimitiveInfos)
+        uint32_t primitiveCount = 0;
+        auto& meshes = m_StaticMeshInstances;
+        meshes.Instances.clear();
+        meshes.IDs.clear();
+        meshes.Instances.reserve(m_PrimitiveInfos.size());
+        std::vector<Engine::LocalVertexFactoryInstanceSubParameters> transforms;
+        transforms.reserve(m_PrimitiveInfos.size());
+        ForEachPrimitive([&](Engine::PrimitiveSceneProxy* proxy)
         {
-            const PrimitiveSceneInfo* info = pair.second.get();
-            if (!info || !info->bVisible)
+            ++primitiveCount;
+            if (auto* mesh = proxy->Cast<Engine::StaticMeshProxy>())
             {
-                continue;
+                const auto id = static_cast<uint32_t>(transforms.size());
+                meshes.Instances.push_back({mesh, id});
+                meshes.IDs.emplace(mesh, id);
+                transforms.emplace_back().LocalToWorld = mesh->GetLocalToWorld();
             }
+        });
+        m_GPUResourceInfo.PrimitiveResourceInfo.PrimitiveCount = primitiveCount;
 
-            Engine::PrimitiveSceneProxy* proxy = info->GetProxy();
-            if (!proxy)
-            {
-                continue;
-            }
-
-            const Core::AABB& bounds = proxy->GetBounds().Box;
-            AABBParameters data;
-            data.Min = Core::Float4(bounds.Min, 0.0f);
-            data.Max = Core::Float4(bounds.Max, 0.0f);
-
-            m_PrimitiveGPUProxyOrder.push_back(proxy);
-            boundsData.emplace_back(data);
-        }
-
-        primitiveRes.PrimitiveCount = static_cast<uint32_t>(boundsData.size());
-
-
-
-        RHI::RHIBufferDesc boundsDesc;
-        boundsDesc.Size = std::max<uint64_t>(1ull, static_cast<uint64_t>(boundsData.size() * sizeof(AABBParameters)));
-        boundsDesc.Stride = sizeof(AABBParameters);
-        boundsDesc.Usage =
-            RHI::ERHIBufferUsageFlag::Structured |
-            RHI::ERHIBufferUsageFlag::ShaderResource |
-            RHI::ERHIBufferUsageFlag::TransferDst;
-        boundsDesc.InitialQueueType = RHI::EQueueType::Compute;
-        primitiveRes.PrimitiveBoundsBuffer = std::make_shared<RenderCore::RenderBuffer>(boundsDesc);
-        primitiveRes.PrimitiveBoundsBuffer->InitRHIResource();
-        if (!boundsData.empty())
+        auto& localVF = Engine::LocalVertexFactoryInstanceManager::Get();
+        localVF.RemoveInstanceBlock(meshes.TransformBlock);
+        meshes.TransformBlock.reset();
+        if (!transforms.empty())
         {
-            primitiveRes.PrimitiveBoundsBuffer->UploadData(
-                boundsData.data(),
-                static_cast<uint32_t>(boundsData.size() * sizeof(AABBParameters)));
+            meshes.TransformBlock = localVF.CreateInstanceBlock("ScenePrimitiveLocalVFInstances");
+            meshes.TransformBlock->AddSubParameters(transforms);
         }
-
-        RHI::RHIBufferDesc visibilityDesc;
-        visibilityDesc.Size = std::max<uint64_t>(1ull, static_cast<uint64_t>(primitiveRes.PrimitiveCount * sizeof(uint32_t)));
-        visibilityDesc.Stride = sizeof(uint32_t);
-        visibilityDesc.Usage =
-            RHI::ERHIBufferUsageFlag::Structured |
-            RHI::ERHIBufferUsageFlag::UnorderedAccess |
-            RHI::ERHIBufferUsageFlag::TransferSrc |
-            RHI::ERHIBufferUsageFlag::TransferDst;
-        visibilityDesc.InitialQueueType = RHI::EQueueType::Compute;
-        primitiveRes.VisibilityFlagsBuffer = std::make_shared<RenderCore::RenderBuffer>(visibilityDesc);
-        primitiveRes.VisibilityFlagsBuffer->InitRHIResource();
-
-        std::vector<uint32_t> zeroVisibility(primitiveRes.PrimitiveCount, 0u);
-        const uint32_t uploadSize = primitiveRes.PrimitiveCount > 0 ?
-            primitiveRes.PrimitiveCount * sizeof(uint32_t) :
-            sizeof(uint32_t);
-        if (!zeroVisibility.empty()) {
-            primitiveRes.VisibilityFlagsBuffer->UploadData(static_cast<const void*>(zeroVisibility.data()),
-                uploadSize);
-        }
-
-
-        std::vector<Engine::LocalVertexFactoryInstanceSubParameters> subParameters;
-        subParameters.reserve(m_PrimitiveGPUProxyOrder.size());
-        localVfInfo.StaticMeshProxyToInstanceId.clear();
-
-        for (Engine::PrimitiveSceneProxy* proxy : m_PrimitiveGPUProxyOrder)
-        {
-            if (!proxy)
-            {
-                continue;
-            }
-
-            Engine::StaticMeshProxy* staticMeshProxy = proxy->Cast<Engine::StaticMeshProxy>();
-            if (!staticMeshProxy)
-            {
-                continue;
-            }
-
-            Engine::LocalVertexFactoryInstanceSubParameters param;
-            param.LocalToWorld = staticMeshProxy->GetLocalToWorld();
-
-            const uint32_t instanceId = static_cast<uint32_t>(subParameters.size());
-            subParameters.push_back(param);
-            localVfInfo.StaticMeshProxyToInstanceId.emplace(staticMeshProxy, instanceId);
-        }
-
-        auto& instanceManager = Engine::LocalVertexFactoryInstanceManager::Get();
-        if (localVfInfo.InstanceBlock)
-        {
-            instanceManager.RemoveInstanceBlock(localVfInfo.InstanceBlock);
-            localVfInfo.InstanceBlock.reset();
-        }
-
-        if (!subParameters.empty())
-        {
-            localVfInfo.InstanceBlock = instanceManager.CreateInstanceBlock("ScenePrimitiveLocalVFInstances");
-            localVfInfo.InstanceBlock->AddSubParameters(subParameters);
-        }
-
-        instanceManager.UpdateGPUResources();
+        localVF.UpdateGPUResources();
     }
 
     void Scene::EnsureDistanceFieldResources()

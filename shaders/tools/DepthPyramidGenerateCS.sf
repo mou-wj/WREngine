@@ -10,26 +10,33 @@ void MainCS(uint3 dispatchThreadID : SV_DispatchThreadID)
 {
     uint2 outCoord = dispatchThreadID.xy;
 
-    if (outCoord.x >= (uint)OutputExtent.x || outCoord.y >= (uint)OutputExtent.y)
+    uint2 dstSize = DepthMipExtents.zw;
+    if (any(outCoord >= dstSize))
     {
         return;
     }
 
-    uint2 srcSize;
-    srcSize.x = max(1u, (uint)InputExtent.x);
-    srcSize.y = max(1u, (uint)InputExtent.y);
+    uint2 srcSize = DepthMipExtents.xy;
+#if DEPTH_PYRAMID_MODE == 0
+    float2 uv = (float2(outCoord) + 0.5) / float2(dstSize);
+    uint2 srcCoord = min(uint2(uv * float2(srcSize)), srcSize - 1u);
+    OutDepthMipTexture[outCoord] = InputDepthTexture.Load(int3(srcCoord, 0));
+#else
+#if DEPTH_PYRAMID_MODE == 2
 
-    if (InputMipLevel == 0u)
+    // Cover the full normalized footprint, including odd source dimensions.
+    uint2 lo = outCoord * srcSize / dstSize;
+    uint2 hi = ((outCoord + 1u) * srcSize + dstSize - 1u) / dstSize;
+    float farthest = 0.0;
+    for (uint y = lo.y; y < hi.y; ++y)
     {
-        // Mip0: copy from external input texture mip0 to output mip0.
-        uint2 dstSize = uint2(max(1, OutputExtent.x), max(1, OutputExtent.y));
-        float2 uv = (float2(outCoord) + 0.5) / float2(dstSize);
-        uint2 srcCoord = min(uint2(uv * float2(srcSize)), srcSize - 1u);
-        float depth = InputDepthTexture.Load(int3((int)srcCoord.x, (int)srcCoord.y, 0)).r;
-        OutDepthMipTexture[outCoord] = depth;
-        return;
+        for (uint x = lo.x; x < hi.x; ++x)
+        {
+            farthest = max(farthest, SrcDepthMipTexture.Load(int2(x, y)).r);
+        }
     }
-
+    OutDepthMipTexture[outCoord] = farthest;
+#else
     // Each view exposes one mip. RDG orders the previous dispatch before this read.
     uint2 srcBase = outCoord << 1;
     uint2 s00 = min(srcBase + uint2(0u, 0u), srcSize - 1u);
@@ -45,4 +52,6 @@ void MainCS(uint3 dispatchThreadID : SV_DispatchThreadID)
     // Keep the minimum source depth, consistent with the existing scene-depth convention.
     float mipDepth = min(min(d00, d10), min(d01, d11));
     OutDepthMipTexture[outCoord] = mipDepth;
+#endif
+#endif
 }

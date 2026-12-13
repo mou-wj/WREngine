@@ -145,6 +145,10 @@ SceneRenderer
 
 接口与列表定义在 Engine 的 [SceneView.h](../../../src/Framework/Engine/PublicHeader/SceneView.h)，具体工具的回调由上层填入。主视口启用超分时，通常的场景扩展在内部尺寸构图，标记为 `bColorOnlyAtOutputResolution` 的扩展在超分后以原视图和输出颜色构图，深度实参为空。Editor 的变换轴和视角轴使用此标记。扩展仍属于同一张图，生命周期与注册示例见 [RDG 核心实现](../../key_implemetion/performance/03-rdg-execution-and-state.md)。 [超分流程](../../key_implemetion/algorithm/07-screen-space-and-antialiasing.md#时域超分辨率)
 
+### 5.2 静态网格实例剔除
+
+`Scene` 维护静态网格代理、实例 ID 和 Local Vertex Factory 变换块。`InstanceCullingManager` 按 `Scene` 和 `SceneView` 提供两个查询。CPU 查询返回可见实例，可用同视图的已完成 HZB 执行 GPU 遮挡测试和回读。GPU 查询把视锥和 HZB 结果保留在 RenderGraph 缓冲中。前向和延迟渲染在完整单采样视口用 CPU 视锥结果构建预深度，静态网格绘制阶段消费 GPU 标志生成间接绘制参数。阴影通过 CPU 视锥查询构建直接批次。 [数据与资源寿命](../../key_implemetion/performance/05-assets-materials-and-instance-data.md#场景实例剔除与间接绘制) · [遮挡算法](../../key_implemetion/algorithm/07-screen-space-and-antialiasing.md#hzb-深度金字塔与保守剔除)
+
 ## 6. 渲染管线中的角色分工
 
 可以把整个渲染系统分成 4 层：

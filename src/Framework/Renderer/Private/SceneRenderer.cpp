@@ -7,6 +7,8 @@
 #include "MaterialCore.h"
 #include "RHIPipelineStateCache.h"
 #include "SceneShaderParameters.h"
+#include "DepthPyramidGenerate.h"
+#include <bit>
 #include "Log.h"
 using namespace RenderCore;
 using namespace Engine;
@@ -467,6 +469,44 @@ namespace Renderer {
         
 
     }
+    IndirectStaticMeshDraws SceneRenderer::BuildStaticMeshDraws(RenderGraphBuilder& builder,
+        const Engine::SceneView& view, MeshBatchList& batches)
+    {
+        RenderGraphTextureRef hzb = nullptr;
+        const auto& depthDesc = SceneTextures.SceneDepth->GetDesc();
+        if (depthDesc.SampleCount == 1 && view.Viewport.X == 0 && view.Viewport.Y == 0 &&
+            view.Viewport.Width == static_cast<int>(depthDesc.Width) &&
+            view.Viewport.Height == static_cast<int>(depthDesc.Height))
+        {
+            MeshBatchList occluders;
+            StaticMeshDrawBuild(Scene, view, occluders);
+            if (!occluders.empty())
+            {
+                const auto prefix = "InstanceCulling." + std::to_string(reinterpret_cast<uintptr_t>(
+                    builder.AllocateParameter<uint8_t>()));
+                auto* preDepth = builder.CreateTexture(prefix + ".PreDepth", depthDesc);
+                auto pyramidDesc = depthDesc;
+                pyramidDesc.Format = RHI::ERHIFormat::R32_Float;
+                pyramidDesc.Usage = RHI::ERHITextureCreateFlag::ShaderResource | RHI::ERHITextureCreateFlag::UAV;
+                pyramidDesc.MipLevels = static_cast<uint32_t>(std::bit_width(std::max(depthDesc.Width, depthDesc.Height)));
+                auto* farDepth = builder.CreateTexture(prefix + ".FarDepth", pyramidDesc);
+                AddPreDepthPass(builder, occluders, view.ViewProjectionMatrix, preDepth, CullModeOverride);
+                if (AddBuildDepthPyramidPass(builder, {preDepth, farDepth, true}))
+                {
+                    hzb = farDepth;
+                }
+            }
+        }
+
+        const auto visibility = InstanceCullingManager(builder, hzb).CullInstancesGPU(*Scene, view);
+        const auto indirectDraws = AddIndirectStaticMeshDraws(builder, *Scene, visibility, batches);
+        if (!indirectDraws.Arguments)
+        {
+            StaticMeshDrawBuild(Scene, view, batches);
+        }
+        return indirectDraws;
+    }
+
     void SceneRenderer::AddPreDepthPass(RenderCore::RenderGraphBuilder& graphBuilder, const MeshBatchList& meshBatchList, const Core::Mat4& viewProj, RenderCore::RenderGraphTextureRef depth, std::optional<RHI::ERHICullMode> cullModeOverride)
     {
         // 创建深度模板状态
@@ -495,7 +535,7 @@ namespace Renderer {
             
             auto vfType = VertexFactoryType::GetRegisterMap()["LocalVertexFactory"];
             auto vfFlags = meshBatch.VertexFactory->GetVertexFactoryFlags();
-            bool supportInstance = meshBatch.InstanceDataIds.size() > 1;
+            const bool supportInstance = meshBatch.InstanceDataIds.size() > 1;
             if (supportInstance) {
                 LocalVertexFactoryFeatureFlags flags;
                 flags.PackedFlags = vfFlags;
@@ -514,7 +554,6 @@ namespace Renderer {
 
                 auto rasterizerState = RHIPipelineStateCache::GetOrCreateRasterizerState(rasterizerDesc);
                 pipelineDesc.RasterizerState = rasterizerState;
-                bool supportInstance = meshBatch.InstanceDataIds.size() > 1;
                 uint32_t vsPermutationId = 0;
                 if (supportInstance) {
                     vsPermutationId = 1;
@@ -578,14 +617,13 @@ namespace Renderer {
                         meshBatch.VertexFactory->Bind(cmd);
                         if (supportInstance)
                         {
-                            auto* instances = meshBatch.InstanceDataBufferAccessor->GetInstanceIdBuffer()->GetRHI();
                             if (bMasked)
                             {
-                                static_cast<LocalVertexFactory*>(meshBatch.VertexFactory)->BindInstanceBuffer(cmd, instances, 0);
+                                BindMeshBatchInstances(cmd, meshBatch, {});
                             }
                             else
                             {
-                                cmd.SetStreamSource(1, instances, 0);
+                                cmd.SetStreamSource(1, meshBatch.InstanceDataBufferAccessor->GetInstanceIdBuffer()->GetRHI(), 0);
                             }
                         }
                         // Bind Pipeline
@@ -612,16 +650,7 @@ namespace Renderer {
                         cmd.BeginRenderPass(passInfo);
                         cmd.SetViewport(0, 0, width, height, 0.0f, 1.0f);
                         cmd.SetScissor(0, 0, width, height);
-                        for (auto& element : meshBatch.Elements)
-                        {
-                            cmd.DrawIndexed(
-                                meshBatch.IndexBuffer->GetRHI(),
-                                element.NumIndices,
-                                meshBatch.InstanceDataIds.size(),
-                                element.FirstIndex,
-                                element.BaseVertexIndex,
-                                meshBatch.StartInstance);
-                        }
+                        DrawStaticMeshBatch(cmd, meshBatch, {});
                         cmd.EndRenderPass();
                     });
             }

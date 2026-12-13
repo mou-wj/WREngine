@@ -1,57 +1,19 @@
 #pragma once
 
-#include "GlobalShader.h"
-#include "ShaderParameter.h"
-#include "RHICommandList.h"
-#include "ShaderCore.h"
-#include "RenderResource.h"
-#include <vector>
+#include "RenderGraphBuilder.h"
 
-namespace Renderer {
-
-    BEGIN_SHADER_PARAMETER_STRUCT(AABBParameters)
+namespace Renderer
+{
+    BEGIN_SHADER_PARAMETER_STRUCT(InstanceCullBounds)
         SHADER_PARAMETER(Core::Float4, Min)
         SHADER_PARAMETER(Core::Float4, Max)
-    END_SHADER_PARAMETER_STRUCT(AABBParameters)
+    END_SHADER_PARAMETER_STRUCT(InstanceCullBounds)
 
-    BEGIN_SHADER_PARAMETER_STRUCT(FrustumCullParameters)
-        SHADER_PARAMETER(Core::Float4x4, ViewProjection)
-        SHADER_PARAMETER(uint32_t, PrimitiveCount)
-        SHADER_PARAMETER_RHI_STRUCTURED_BUFFER(AABBParameters, AABBs)
-        SHADER_PARAMETER_RHI_UAV(RWStructuredBuffer<uint>, VisibilityFlags)
-    END_SHADER_PARAMETER_STRUCT(FrustumCullParameters)
+    BEGIN_SHADER_PARAMETER_STRUCT(InstanceCullWord)
+        SHADER_PARAMETER(uint32_t, Value)
+    END_SHADER_PARAMETER_STRUCT(InstanceCullWord)
 
-    class FrustumCullCS : public RenderCore::GlobalShader
-    {
-    public:
-        DECLARE_GLOBAL_SHADER_TYPE(FrustumCullCS);
-
-        static bool ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters)
-        {
-            return true;
-        }
-
-        static void ModifyShaderCompilerEnvironment(const RenderCore::ShaderPermutationParameters& parameters, RenderCore::ShaderCompilerEnvironment& outEnvironment)
-        {
-        }
-
-        static const RenderCore::ShaderParametersMetadata* GetShaderParameterMetadata()
-        {
-            return FrustumCullParameters::GetMetaData();
-        }
-    };
-
-    struct FrustumCullPassInput
-    {
-        Core::Float4x4 ViewProjection;
-        uint32_t PrimitiveCount = 0;
-        RenderCore::RenderBuffer* PrimitiveBoundsBuffer = nullptr;
-        RenderCore::RenderBuffer* VisibilityFlagsBuffer = nullptr;
-    };
-
-    // Runs frustum culling on GPU and reads visibility flags back to CPU.
-    RENDERER_API bool ExecuteFrustumCullPass(
-        const FrustumCullPassInput& input,
-        std::vector<uint32_t>& outVisibilityFlags);
-
-} // namespace Renderer
+    // Output: one visibility flag per world-space bound, indexed by instance ID.
+    RENDERER_API RenderCore::RenderGraphBufferRef AddFrustumCullPass(RenderCore::RenderGraphBuilder& builder,
+        RenderCore::RenderGraphBufferRef bounds, const Core::Float4x4& viewProjection, bool bDepthRangeZeroToOne);
+}

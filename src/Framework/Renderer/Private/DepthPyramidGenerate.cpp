@@ -17,26 +17,21 @@ namespace Renderer {
         RHI::ERHIShaderFrequency::Compute
     );
 
-    void AddBuildDepthPyramidPass(RenderCore::RenderGraphBuilder& graphBuilder, const BuildDepthPyramidPassInput& input)
+    bool AddBuildDepthPyramidPass(RenderCore::RenderGraphBuilder& graphBuilder, const BuildDepthPyramidPassInput& input)
     {
         if (!input.SceneDepthTexture || !input.DepthPyramidTexture)
         {
-            return;
+            return false;
         }
 
-        auto* shader = RenderCore::GShaderMap.GetShader<DepthPyramidGenerateCS>(0);
-        if (!shader)
+        auto* copyShader = RenderCore::GShaderMap.GetShader<DepthPyramidGenerateCS>(0);
+        auto* reduceShader = RenderCore::GShaderMap.GetShader<DepthPyramidGenerateCS>(input.bReduceFarthestDepth ? 2 : 1);
+        if (!copyShader || !reduceShader)
         {
-            return;
+            return false;
         }
 
-        auto* computeShader = dynamic_cast<RHI::RHIComputeShader*>(shader->GetRHIShader());
-        if (!computeShader)
-        {
-            return;
-        }
-
-        const auto& sceneDepthDesc = input.SceneDepthTexture->GetDesc();
+        const auto& sourceDesc = input.SceneDepthTexture->GetDesc();
         const auto& pyramidDesc = input.DepthPyramidTexture->GetDesc();
 
         const uint32_t mipCount = pyramidDesc.MipLevels;
@@ -52,25 +47,22 @@ namespace Renderer {
             mipDesc.MipCount = 1;
             mipDesc.Texture = input.DepthPyramidTexture;
             mipDesc.ViewType = RHI::ERHITextureViewType::TextureView2D;
-            mipUAVs.push_back(graphBuilder.CreateTextureUAV("DepthPyramidGenerateMip" + std::to_string(mip), mipDesc));
+            mipUAVs.push_back(graphBuilder.CreateTextureUAV(input.DepthPyramidTexture->GetName() + ".Mip" + std::to_string(mip), mipDesc));
         }
-
-        RHI::RHIComputePipelineStateDesc computeDesc;
-        computeDesc.ComputeShader = computeShader;
-        auto* pipelineState = RHI::RHIPipelineStateCache::GetOrCreateComputePipelineState(computeDesc);
 
         for (uint32_t mip = 0; mip < mipCount; ++mip)
         {
+            const auto* shader = mip == 0 ? copyShader : reduceShader;
+            RHI::RHIComputePipelineStateDesc computeDesc;
+            computeDesc.ComputeShader = static_cast<RHI::RHIComputeShader*>(shader->GetRHIShader());
+            auto* pipelineState = RHI::RHIPipelineStateCache::GetOrCreateComputePipelineState(computeDesc);
             const uint32_t previousMip = mip > 0 ? mip - 1 : 0;
-            const auto& sourceDesc = mip == 0 ? sceneDepthDesc : pyramidDesc;
             const uint32_t dstWidth = std::max(1u, pyramidDesc.Width >> mip);
             const uint32_t dstHeight = std::max(1u, pyramidDesc.Height >> mip);
 
             auto* params = graphBuilder.AllocateParameter<DepthPyramidGenerateParameters>();
-            params->InputExtent = {int(std::max(1u, sourceDesc.Width >> previousMip)),
-                int(std::max(1u, sourceDesc.Height >> previousMip))};
-            params->OutputExtent = {int(dstWidth), int(dstHeight)};
-            params->InputMipLevel = mip;
+            params->DepthMipExtents = {mip == 0 ? sourceDesc.Width : std::max(1u, pyramidDesc.Width >> previousMip),
+                mip == 0 ? sourceDesc.Height : std::max(1u, pyramidDesc.Height >> previousMip), dstWidth, dstHeight};
             params->InputDepthTexture = input.SceneDepthTexture;
             // The shader binds two disjoint single-mip UAVs. The whole-chain intent
             // orders each dispatch and transitions the chain for the later SRV consumer.
@@ -89,5 +81,6 @@ namespace Renderer {
                     cmd.Dispatch((dstWidth + 7) / 8, (dstHeight + 7) / 8, 1);
                 });
         }
+        return true;
     }
 } // namespace Renderer

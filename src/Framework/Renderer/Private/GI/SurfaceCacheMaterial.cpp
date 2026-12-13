@@ -217,7 +217,7 @@ namespace Renderer
     std::vector<SurfaceCacheMeshInstance> SurfaceCacheMaterial::GatherSceneInstances(Scene& scene)
     {
         std::vector<SurfaceCacheMeshInstance> result;
-        const auto& ids = scene.GetGPUResourceInfo().PrimitiveResourceInfo.LocalVertexFactoryInstanceInfo.StaticMeshProxyToInstanceId;
+        const auto& ids = scene.GetStaticMeshInstances().IDs;
         scene.ForEachPrimitive([&](PrimitiveSceneProxy* primitive)
         {
             if (!primitive || !primitive->IsVisible() || !primitive->IsA<StaticMeshProxy>())

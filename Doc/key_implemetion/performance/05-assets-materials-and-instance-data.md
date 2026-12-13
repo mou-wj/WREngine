@@ -118,6 +118,15 @@ BeginUpdateGPUResources 清空本次可见实例 ID 并置 dirty；参数数组�
 
 2026-10-26 的 Editor 直接使用这些接口枚举/编辑参数，仅有效编辑时创建组件实例；复制网格为覆盖创建独立实例，母材质保存副本仍通过 MaterialAsset。界面不提供 MaterialInstanceAsset，也不新增资产管理器。场景资源重建前的具体 Fence 等待见 [UI/Editor 生命周期](08-ui-rendering-and-window-lifetime.md)，业务编辑和材质快照发布继续串行。
 
+### 场景实例剔除与间接绘制
+
+`Scene::UpdatePrimitiveGPUResource` 在处理场景变更时维护可见静态网格代理、连续实例 ID 及 Local VF 变换块。场景持有代理及实例块，场景更新或销毁时注销旧块。剔除、GI、虚拟几何与 Local VF 共享场景实例 ID。 [Scene.cpp](../../../src/Framework/Renderer/Private/Scene.cpp)
+
+- `CullInstancesCPU(scene, view)` 使用场景 BVH 做 CPU 视锥查询，返回每个可见实例的代理和 ID。构造时给出与该场景、视图匹配的已完成最远深度金字塔时，仅上传候选包围盒，执行 GPU HZB 查询。RenderGraph 将结果转为 TransferSrc，独立图形队列提交拷贝，并等待该提交返回的 Fence 后再筛选 CPU 列表。调用者提供该视图对应的深度，管理器核验纹理格式、尺寸与视口，缺少可用 HZB 时保留 CPU 视锥结果。
+- `CullInstancesGPU(scene, view)` 使用构造时绑定的 RenderGraph 注册 GPU 视锥 Pass。若图内已安排为该视图生成 HZB，再注册 GPU 遮挡 Pass。返回实例数及按场景 ID 索引的可见性缓冲，缓存寿命与当前图一致。执行该查询无需等待或读回 GPU。 [InstanceCullingManager.cpp](../../../src/Framework/Renderer/Private/InstanceCullingManager.cpp)
+
+正常渲染在完整单采样视口用 CPU 视锥候选构建预深度批次，在同一张图生成 HZB。前向和延迟的主静态网格绘制使用 GPU 查询。StaticMeshProcess 按 Vertex Factory、材质、索引缓冲和共享实例集合构建批次，压缩每个批次自己的实例区间，为各段填充间接绘制参数。每个段的间接命令是 20 字节，实例流使用批次字节偏移，`FirstInstance=0`。不可见批次得到零实例绘制。图声明 SRV、UAV、顶点读取和间接参数访问并管理临时资源回收。 [StaticMeshProcess.cpp](../../../src/Framework/Renderer/Private/StaticMeshProcess.cpp) · [绘制调度](../../../src/Framework/Renderer/Private/SceneRenderer.cpp)
+
 ## 资源文件系统树与当前目录网格
 
 [EditorAssetPanel](../../../src/Editor/AssetEditor/Private/EditorAssetPanel.cpp) 将文件显示与实际资产加载分开。FileEntry 只保存路径和 bDirectory；m_TreeEntries 按目录保存已访问的子项，目录树与右侧网格读取同一份 CPU 元数据。未展开的目录按需读取，文件树过滤时可能递归扫描其他分支；不在每个正常 UI 帧重新进行全盘枚举。Refresh 清除此元数据并重新读取，不清空 AssetManager，也不执行资产热重载。没有文件 watcher，外部变化要显式刷新。

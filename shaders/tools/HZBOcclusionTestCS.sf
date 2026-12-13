@@ -1,0 +1,58 @@
+#include "/Generated/ShaderParameters/HZBOcclusionTestParameters.sf"
+
+bool IsOccluded(InstanceCullBounds box)
+{
+    float2 minUV = 1.0;
+    float2 maxUV = 0.0;
+    float nearest = 1.0;
+    for (uint i = 0; i < 8u; ++i)
+    {
+        float3 corner = float3((i & 1u) ? box.Max.x : box.Min.x,
+                               (i & 2u) ? box.Max.y : box.Min.y,
+                               (i & 4u) ? box.Max.z : box.Min.z);
+        float4 clip = mul(ViewProjection, float4(corner, 1.0));
+        if (clip.w <= 1e-6 || clip.z <= NearClipZ * clip.w + 1e-6)
+        {
+            return false;
+        }
+
+        float3 ndc = clip.xyz / clip.w;
+        float2 uv = ndc.xy * float2(1.0, ScreenYSign) * 0.5 + 0.5;
+        minUV = min(minUV, uv);
+        maxUV = max(maxUV, uv);
+        nearest = min(nearest, ndc.z * DepthScaleBias.x + DepthScaleBias.y);
+    }
+
+    uint width, height, levels;
+    DepthPyramidTexture.GetDimensions(0, width, height, levels);
+    float2 pixelMargin = 1.0 / float2(width, height);
+    minUV = saturate(minUV - pixelMargin);
+    maxUV = saturate(maxUV + pixelMargin);
+    float2 span = (maxUV - minUV) * float2(width, height);
+    uint mip = min(MipCount - 1u, uint(ceil(log2(max(1.0, max(span.x, span.y))))));
+    DepthPyramidTexture.GetDimensions(mip, width, height, levels);
+    int2 last = int2(width, height) - 1;
+    int2 lo = clamp(int2(minUV * float2(width, height)), 0, last);
+    int2 hi = clamp(int2(maxUV * float2(width, height)), lo, last);
+
+    // A single uncovered or farther pixel is enough to retain the bound.
+    float farthest = 0.0;
+    for (int y = lo.y; y <= hi.y; ++y)
+    {
+        for (int x = lo.x; x <= hi.x; ++x)
+        {
+            farthest = max(farthest, DepthPyramidTexture.Load(int3(x, y, mip)));
+        }
+    }
+    return nearest > farthest + 1e-5;
+}
+
+[numthreads(64, 1, 1)]
+void MainCS(uint3 threadId : SV_DispatchThreadID)
+{
+    uint index = threadId.x + threadId.y * (65535u * 64u);
+    if (index < PrimitiveCount)
+    {
+        VisibilityFlags[index].Value = FrustumFlags[index].Value != 0u && !IsOccluded(AABBs[index]) ? 1u : 0u;
+    }
+}

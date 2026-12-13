@@ -10,9 +10,7 @@
 namespace Renderer {
 
     BEGIN_SHADER_PARAMETER_STRUCT(DepthPyramidGenerateParameters)
-        SHADER_PARAMETER(Core::Int2, InputExtent)
-        SHADER_PARAMETER(Core::Int2, OutputExtent)
-        SHADER_PARAMETER(uint32_t, InputMipLevel)
+        SHADER_PARAMETER(Core::UInt4, DepthMipExtents)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float>, InputDepthTexture)
         RDG_TEXTURE_ACCESS(DepthMipChain, RHI::ERHIResourceAccess::UAV)
         SHADER_PARAMETER_RHI_UAV(DEPTH_PYRAMID_STORAGE, SrcDepthMipTexture)
@@ -22,6 +20,10 @@ namespace Renderer {
     class DepthPyramidGenerateCS : public RenderCore::GlobalShader
     {
     public:
+        static constexpr char ReductionModeDefine[] = "DEPTH_PYRAMID_MODE";
+        using ReductionMode = RenderCore::FPermutationDimensionEnum<ReductionModeDefine, 3>;
+        using PermutationDomain = RenderCore::ShaderPermutationDomain<ReductionMode>;
+
         DECLARE_GLOBAL_SHADER_TYPE(DepthPyramidGenerateCS);
 
         static bool ShouldCompilePermutation(const RenderCore::ShaderPermutationParameters& parameters)
@@ -29,8 +31,12 @@ namespace Renderer {
             return true;
         }
 
-        static void ModifyShaderCompilerEnvironment(const RenderCore::ShaderPermutationParameters&, RenderCore::ShaderCompilerEnvironment& environment)
+        static void ModifyShaderCompilerEnvironment(const RenderCore::ShaderPermutationParameters& parameters,
+            RenderCore::ShaderCompilerEnvironment& environment)
         {
+            PermutationDomain domain;
+            domain.SetFromId(parameters.PermutationId);
+            domain.ModifyCompilationEnvironment(environment);
             environment.bPreserveStorageImageFormats = true;
         }
 
@@ -44,8 +50,9 @@ namespace Renderer {
     {
         RenderCore::RenderGraphTextureRef SceneDepthTexture = nullptr;
         RenderCore::RenderGraphTextureRef DepthPyramidTexture = nullptr;
+        bool bReduceFarthestDepth = false;
     };
 
-    RENDERER_API void AddBuildDepthPyramidPass(RenderCore::RenderGraphBuilder& graphBuilder, const BuildDepthPyramidPassInput& input);
+    RENDERER_API bool AddBuildDepthPyramidPass(RenderCore::RenderGraphBuilder& graphBuilder, const BuildDepthPyramidPassInput& input);
 
 } // namespace Renderer

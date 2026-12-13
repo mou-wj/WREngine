@@ -1,0 +1,30 @@
+#include "/Generated/ShaderParameters/InstanceCullDrawParameters.sf"
+
+[numthreads(64, 1, 1)]
+void MainCS(uint3 threadId : SV_DispatchThreadID)
+{
+    uint index = threadId.x + threadId.y * (65535u * 64u);
+    if (index >= BatchCount)
+    {
+        return;
+    }
+
+    InstanceCullBatch batch = Batches[index];
+    uint count = 0u;
+    // Each batch owns a disjoint range, shared by all its sections.
+    for (uint n = 0; n < batch.InstanceCount; ++n)
+    {
+        uint id = CandidateIDs[batch.FirstInstance + n].Value;
+        if (Visibility[id].Value != 0u)
+        {
+            CompactedIDs[batch.FirstInstance + count++].Value = id;
+        }
+    }
+    for (uint n = 0; n < batch.DrawCount; ++n)
+    {
+        uint draw = batch.FirstDraw + n;
+        InstanceCullDrawArgs args = Draws[draw];
+        args.InstanceCount = count;
+        IndirectArguments[draw] = args;
+    }
+}

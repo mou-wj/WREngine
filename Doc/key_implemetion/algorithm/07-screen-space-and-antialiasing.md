@@ -4,19 +4,17 @@
 
 ## 先区分是否接入
 
-当前 DefferedSceneRenderer 的尾部构建直接光、IBL、深度金字塔和 SSGI，最后按条件绘制天空。独立 SSR、GPU HZB 和 AA 类存在，不等于都在默认渲染链启用。
+延迟渲染在写入 GBuffer 前按视图执行实例剔除，在光照后继续使用场景深度金字塔和 SSGI。独立 SSR 的深度分支仍引用缺失的 `/tools/ScreenSpaceReflectionDepthPyramidCS.sf`。taaTAA 在打开时域超分时由主链调度，FxaaCS 保留独立 Shader。
 
-HZBOcclusionTestCS 引用 `/tools/HZBOcclusionTestCS.sf`，独立 SSR 的深度分支引用 `/tools/ScreenSpaceReflectionDepthPyramidCS.sf`；本次文件盘点未找到这两个 Shader。它们属于缺失实现/依赖。taaTAA 在打开时域超分时由主链调度，FxaaCS 保留独立 Shader。
+## HZB 深度金字塔与保守剔除
 
-## 深度金字塔的降采样
+主视图采用标准深度，近处为小值，深度清为 1。遮挡判断使用预深度的 max 金字塔，现有 SSGI 使用场景深度的 min 金字塔，两者有各自的 RenderGraph 资源。视图不覆盖完整目标时仅使用视锥剔除。 [实例剔除的场景归属](../../architecture/render/renderer.md#52-静态网格实例剔除)
 
-[DepthPyramidGenerateCS.sf](../../../shaders/tools/DepthPyramidGenerateCS.sf) mip0 从外部 depth 取值，后续 mip 对前一级 2×2 采样归约，边界 clamp。各级尺寸 max(1,width>>mip)，组数 ceil(size/8)。构造完整金字塔总 texel 数约 4/3 WH，计算和存储仍为 O(WH)。
+[DepthPyramidGenerateCS.sf](../../../shaders/tools/DepthPyramidGenerateCS.sf) 在同尺寸 mip0 复制原深度。复制、min 和 max 各用一个着色器变体，源与目标尺寸由 RenderGraph 的纹理描述以 `UInt4` 提供。max 路径在后一层每个维度的像素 i 上归约前一层的半开整数区间 `[floor(i·s/d), ceil((i+1)·s/d))`，其中 s 和 d 是输入和输出尺寸。奇数尺寸会产生相邻单元重叠，目的是让每个输出像素完整覆盖归一化纹理区间。全链总 texel 数约为 4/3 WH，时间和显存都是 O(WH)。默认 min 路径保留原来的 2×2 归约。
 
-当前主路径的窗口深度为 0 至 1，深度清理值为 1，比较函数为 Less。Min 归约选取邻域最前深度。需要保守最远深度的遮挡算法应使用与其判定匹配的归约方式。
+[HZBOcclusionTestCS.sf](../../../shaders/tools/HZBOcclusionTestCS.sf) 先读取视锥结果。用 VP 投影世界 AABB 八个角，只要有角点触及近面或 w≤ε，就保留该实例。其余实例用投影角点扩大一像素构成 UV 矩形，按长边占据的像素数选取层级，并遍历矩形覆盖的所有 mip texel。通常为少数几个 texel。只有盒的最近深度比覆盖范围内的最大深度还大，并且超过 0.00001 深度容差，才剔除。深度为 1 的背景样本使遮挡测试失败。Vulkan 和 D3D12 使用纹理上方为原点的映射，OpenGL 使用底部原点并将 NDC 深度按 0.5 缩放和偏移得到实际写入的设备深度。
 
-深度金字塔使用 `R32_Float` 纹理，原场景深度仍为 `D32_Float` 深度附件。每个 Mip 调度一个 Compute Pass，同时声明整条 Mip 链的 UAV 访问，让 RDG 按写入顺序插入屏障。每个 Dispatch 分别绑定相邻的单 Mip 读写视图，Mip 0 从外部深度 SRV 读取。Shader 保留 SPIR-V 中的 `R32f` 图像格式，用于有类型存储读。
-
-HZB 的基本原理是用物体投影矩形的保守深度范围与覆盖该矩形的层级深度比较；当前 ProjectAABBToScreenSpace 忽略某些 w<=0/屏幕外角点，穿越近面或包围屏幕的盒子可能不保守，不能当通用保守裁剪。GPU Shader 还缺失，因此其接口不构成可验证完整遮挡剔除器。
+本轮复用当帧预深度，成本包含深度通道和金字塔构建，收益取决于挡住的 GBuffer/前向着色工作。全屏合适性和各后端坐标分支通过专门的可见性读回核查，测试输入包含近面相交、奇数尺寸和部分覆盖。 [InstanceCullingTest.cpp](../../../src/Tests/InstanceCullingTest.cpp)
 
 ## SSR 的现有步进
 

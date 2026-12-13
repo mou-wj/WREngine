@@ -15,8 +15,7 @@ namespace Renderer
                                                                           float targetPixelError)
         {
             std::vector<VirtualGeometryInstance> instances;
-            const auto& instanceIDs = scene.GetGPUResourceInfo().PrimitiveResourceInfo
-                                          .LocalVertexFactoryInstanceInfo.StaticMeshProxyToInstanceId;
+            const auto& instanceIDs = scene.GetStaticMeshInstances().IDs;
             for (auto* primitive : scene.GatherVisiblePrimitives(view))
             {
                 if (!primitive || !primitive->IsA<Engine::StaticMeshProxy>())

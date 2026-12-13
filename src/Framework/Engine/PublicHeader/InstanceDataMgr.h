@@ -40,6 +40,7 @@ namespace Engine
         uint32_t GetSubParameterCount() const { return static_cast<uint32_t>(m_SubParameters.size()); }
         uint32_t GetInstanceIdCount() const { return static_cast<uint32_t>(m_InstanceIds.size()); }
         RenderCore::RenderBuffer* GetInstanceIdBuffer() const override;
+        RenderCore::RenderBuffer* GetInstanceDataBuffer() const { return m_InstanceDataBuffer.get(); }
         RHI::RHIShaderResourceView* GetInstanceDataSRV() const;
 
     private:
