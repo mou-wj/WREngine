@@ -2,6 +2,7 @@
 #include "VertexFactory.h"
 #include "RHIApi.h"
 #include "ShaderCompiler.h"
+#include "Log.h"
 #include <stdexcept>
 #include <algorithm>
 using namespace RenderCore;
@@ -64,249 +65,252 @@ namespace Engine {
         outEnvironment.SetDefine("MATERIAL_SHADING_MODEL", static_cast<int32_t>(parameters.ShadingModel));
     }
 
-    void MeshMaterialShaderMap::Initialize() {
-        auto meshShaderTypes = ShaderType::GetRegisterMap()[ShaderType::EShaderTypeFlag::MeshMaterial];
-        auto vfTypes = VertexFactoryType::GetRegisterMap();
-        for(auto& meshShaderType : meshShaderTypes) {
-            auto st = static_cast<MeshMaterialShaderType*>(meshShaderType.second);
-            for (auto& vfType : vfTypes) {
-                auto vft = vfType.second;
-                for (int i = 0; i < static_cast<int>(EShadingModel::COUNT_MAX); i++) {
-                    for (int j = 0; j < st->TotalPermutationCount; j++)
+    namespace
+    {
+        void SetShaderJobInput(ShaderCompileJob& job, ShaderType& type, uint32_t permutationId,
+            ERHIShaderPlatform platform, ShaderCompilerEnvironment environment)
+        {
+            job.Type = &type;
+            job.PermutationId = permutationId;
+            job.Input.VirtualSourceFilePath = type.SourceFile;
+            job.Input.EntryPoint = type.EntryPoint;
+            job.Input.Frequency = type.Frequency;
+            job.Input.Platform = platform;
+            job.Input.Environment = std::move(environment);
+        }
+
+        bool PrepareShaderJob(const MeshMaterialShaderKey& key, ShaderCompileJob& job,
+            std::vector<const ShaderParametersMetadata*>& metadata)
+        {
+            auto* type = key.ShaderType;
+            if (!type)
+            {
+                job.ErrorMessage = "Material shader type is null";
+                return false;
+            }
+
+            MeshMaterialShaderPermutationParameters permutation{};
+            permutation.Platform = static_cast<uint32_t>(key.Platform);
+            permutation.PermutationId = static_cast<uint32_t>(key.PermutationId);
+            permutation.MaterialParams = key.MaterialParameter;
+            permutation.VFType = key.VF;
+            if (type->ShouldCompilePermutation && !type->ShouldCompilePermutation(permutation))
+            {
+                job.ErrorMessage = "Material shader permutation is unsupported";
+                return false;
+            }
+
+            ShaderCompilerEnvironment environment;
+            environment.IncludePaths.push_back(Core::GetShaderFilesRootDir());
+            if (key.VF)
+            {
+                VertexFactoryShaderPermutationParameters vfPermutation{key.VF, type, key.VertexFactoryFlags, key.Platform};
+                if (!key.VF->ShouldCompile(vfPermutation))
+                {
+                    job.ErrorMessage = "VertexFactory permutation is unsupported";
+                    return false;
+                }
+                metadata.push_back(key.VF->RootParametersMetadata);
+                key.VF->ModifyCompilationEnvironment(vfPermutation, environment);
+            }
+            if (type->ModifyCompilationEnvironment)
+            {
+                type->ModifyCompilationEnvironment(permutation, environment);
+            }
+
+            metadata.push_back(type->RootParametersMetadata);
+            SetShaderJobInput(job, *type, permutation.PermutationId, key.Platform, std::move(environment));
+            job.ConstructCompiled = [factory = key.VF](const ShaderCompiledInitializer& initializer)
+            {
+                MeshMaterialShaderType::ShaderCompiledInitializer meshInitializer(
+                    initializer.Type, initializer.Code, initializer.ParameterMap, initializer.PermutationId, factory);
+                meshInitializer.bDeferRHIInitialization = initializer.bDeferRHIInitialization;
+                return initializer.Type->ConstructCompiled(meshInitializer);
+            };
+            return true;
+        }
+
+        bool PrepareShaderJob(const MaterialShaderKey& key, ShaderCompileJob& job,
+            std::vector<const ShaderParametersMetadata*>& metadata)
+        {
+            auto* type = key.ShaderType;
+            if (!type)
+            {
+                job.ErrorMessage = "Material shader type is null";
+                return false;
+            }
+
+            MaterialShaderPermutationParameters permutation{};
+            permutation.Platform = static_cast<uint32_t>(key.Platform);
+            permutation.PermutationId = static_cast<uint32_t>(key.PermutationId);
+            permutation.MaterialParams = key.MaterialParameter;
+            if (type->ShouldCompilePermutation && !type->ShouldCompilePermutation(permutation))
+            {
+                job.ErrorMessage = "Material shader permutation is unsupported";
+                return false;
+            }
+
+            ShaderCompilerEnvironment environment;
+            environment.IncludePaths.push_back(Core::GetShaderFilesRootDir());
+            if (type->ModifyCompilationEnvironment)
+            {
+                type->ModifyCompilationEnvironment(permutation, environment);
+            }
+
+            metadata.push_back(type->RootParametersMetadata);
+            SetShaderJobInput(job, *type, permutation.PermutationId, key.Platform, std::move(environment));
+            return true;
+        }
+
+        bool InitMaterialShaderRHI(ShaderCompileJob& job)
+        {
+            if (!job.Result)
+            {
+                return false;
+            }
+            if (!job.Result->InitShaderRHI())
+            {
+                job.ErrorMessage = "Failed to initialize material RHI shader";
+                LOG_ERROR("%s for %s (Permutation %u)", job.ErrorMessage.c_str(), job.Type->Name.c_str(), job.PermutationId);
+                return false;
+            }
+            return true;
+        }
+
+        template<typename Key>
+        void InitializeMaterialShaders(const std::vector<Key>& keys, std::unordered_map<Key, ShaderSP>& shaderMap)
+        {
+            std::vector<const ShaderParametersMetadata*> metadata;
+            std::vector<ShaderCompileJob> jobs;
+            std::vector<const Key*> jobKeys;
+            for (const auto& key : keys)
+            {
+                if (shaderMap.contains(key))
+                {
+                    continue;
+                }
+                ShaderCompileJob job;
+                if (PrepareShaderJob(key, job, metadata))
+                {
+                    jobs.push_back(std::move(job));
+                    jobKeys.push_back(&key);
+                }
+            }
+
+            ShaderCompiler::GenerateShaderParameterMetaDataSF(metadata);
+            ShaderCompiler::CompileShaderJobs(jobs);
+            for (size_t index = 0; index < jobs.size(); ++index)
+            {
+                if (InitMaterialShaderRHI(jobs[index]))
+                {
+                    shaderMap.emplace(*jobKeys[index], std::move(jobs[index].Result));
+                }
+            }
+        }
+
+        template<typename Key>
+        Shader* CompileMaterialShader(const Key& key, std::unordered_map<Key, ShaderSP>& shaderMap, std::string& lastError)
+        {
+            std::vector<const ShaderParametersMetadata*> metadata;
+            std::vector<ShaderCompileJob> jobs(1);
+            auto& job = jobs.front();
+            if (!PrepareShaderJob(key, job, metadata))
+            {
+                lastError = std::move(job.ErrorMessage);
+                return nullptr;
+            }
+
+            ShaderCompiler::GenerateShaderParameterMetaDataSF(metadata);
+            ShaderCompiler::CompileShaderJobs(jobs);
+            if (!InitMaterialShaderRHI(job))
+            {
+                lastError = std::move(job.ErrorMessage);
+                return nullptr;
+            }
+
+            auto* result = job.Result.get();
+            shaderMap.emplace(key, std::move(job.Result));
+            return result;
+        }
+    }
+
+    void MeshMaterialShaderMap::Initialize()
+    {
+        const auto& shaderTypes = ShaderType::GetRegisterMap()[ShaderType::EShaderTypeFlag::MeshMaterial];
+        const auto& factoryTypes = VertexFactoryType::GetRegisterMap();
+        std::vector<MeshMaterialShaderKey> keys;
+        for (const auto& [shaderName, shaderType] : shaderTypes)
+        {
+            auto* type = static_cast<MeshMaterialShaderType*>(shaderType);
+            for (const auto& [factoryName, factory] : factoryTypes)
+            {
+                for (uint8_t model = 0; model < static_cast<uint8_t>(EShadingModel::COUNT_MAX); ++model)
+                {
+                    MaterialPermutationParameters material;
+                    material.ShadingModel = static_cast<EShadingModel>(model);
+                    for (int32_t permutation = 0; permutation < type->TotalPermutationCount; ++permutation)
                     {
-                        for (int k = 0; k < vft->PermutationTotalCount; k++) {
-                            MaterialPermutationParameters mParameter;
-                            mParameter.ShadingModel = static_cast<EShadingModel>(i);
-                            MeshMaterialShaderKey key(st, vft, j, k , mParameter);
-                            CompileShader(key);
+                        for (uint32_t flags = 0; flags < factory->PermutationTotalCount; ++flags)
+                        {
+                            keys.emplace_back(type, factory, permutation, flags, material);
                         }
                     }
                 }
             }
         }
+        InitializeMaterialShaders(keys, m_ShaderMap);
     }
-    void MeshMaterialShaderMap::Clear() {
+
+    void MeshMaterialShaderMap::Clear()
+    {
         m_ShaderMap.clear();
     }
-    RenderCore::Shader* MeshMaterialShaderMap::GetShader(const MeshMaterialShaderKey& key) {
+
+    RenderCore::Shader* MeshMaterialShaderMap::GetShader(const MeshMaterialShaderKey& key)
+    {
         m_LastError.clear();
-        auto it = m_ShaderMap.find(key);
-        if (it != m_ShaderMap.end()) {
+        const auto it = m_ShaderMap.find(key);
+        if (it != m_ShaderMap.end())
+        {
             return it->second.get();
         }
-        return CompileShader(key);
+        return CompileMaterialShader(key, m_ShaderMap, m_LastError);
     }
 
-    RenderCore::Shader* MeshMaterialShaderMap::CompileShader(const MeshMaterialShaderKey& key)
+    void MaterialShaderMap::Initialize()
     {
-        auto* st = key.ShaderType;
-
-        if (!st)
+        const auto& shaderTypes = ShaderType::GetRegisterMap()[ShaderType::EShaderTypeFlag::Material];
+        std::vector<MaterialShaderKey> keys;
+        for (const auto& [name, shaderType] : shaderTypes)
         {
-            m_LastError = "Material shader type is null";
-            return nullptr;
-        }
-
-        RHI::ERHIShaderPlatform platform = key.Platform;
-        auto vfType = key.VF;
-
-
-        // 2. 遍历该 ShaderType 的所有变体组合 (由 IMPLEMENT_SHADER_TYPE 宏自动提取)
-
-        // 3. 检查当前变体是否需要编译
-        MeshMaterialShaderPermutationParameters permParams;
-        permParams.MaterialParams.ShadingModel = key.MaterialParameter.ShadingModel;
-        permParams.Platform = static_cast<uint32_t>(platform);
-        permParams.PermutationId = static_cast<uint32_t>(key.PermutationId);
-        permParams.VFType = vfType;
-        if (st->ShouldCompilePermutation && !st->ShouldCompilePermutation(permParams))
-        {
-            m_LastError = "Material shader permutation is unsupported";
-            return nullptr;
-        }
-
-        // 4. 准备编译环境 (Environment)
-        ShaderCompilerEnvironment env;
-        env.IncludePaths.push_back(Core::GetShaderFilesRootDir());
-        if (vfType) {
-            VertexFactoryShaderPermutationParameters vfPermParams{};
-            vfPermParams.VFType = vfType;
-            vfPermParams.ShaderType = st;
-            vfPermParams.VertexFactoryFlags = key.VertexFactoryFlags;
-            vfPermParams.Platform = platform;
-            if (!vfType->ShouldCompile(vfPermParams))
+            auto* type = static_cast<MaterialShaderType*>(shaderType);
+            for (uint8_t model = 0; model < static_cast<uint8_t>(EShadingModel::COUNT_MAX); ++model)
             {
-                m_LastError = "VertexFactory permutation is unsupported";
-                return nullptr;
-            }
-            auto parameterInfos = ShaderCompiler::GenerateOrGetShaderPrameterMetaDataSF(*(vfType->RootParametersMetadata));
-            vfType->ModifyCompilationEnvironment(vfPermParams, env);
-
-        }
-
-        // A. 处理 Shader 参数 (VFS 注册)
-        if (st->RootParametersMetadata)
-        {
-            // 生成 HLSL 并注册到 GShaderVirtualFileSystem
-            auto parameterInfos = ShaderCompiler::GenerateOrGetShaderPrameterMetaDataSF(*(st->RootParametersMetadata));
-        }
-
-        // B. 处理变体宏注入 (调用子类静态方法)
-        if (st->ModifyCompilationEnvironment)
-        {
-            // 内部会调用 Domain.SetFromId(permId) 和 Domain.ModifyCompilationEnvironment(env)
-            st->ModifyCompilationEnvironment(permParams, env);
-        }
-
-
-
-        // 5. 构造编译输入并调用编译器
-        ShaderCompileInput input;
-        input.VirtualSourceFilePath = st->SourceFile;
-        input.EntryPoint = st->EntryPoint;
-        input.Frequency = st->Frequency;
-        input.Platform = platform;
-        input.Environment = std::move(env); // 移动环境数据
-
-        ShaderCompilationOutput output = ShaderCompiler::Compile(input);
-
-        if (!output.bSuccess)
-        {
-            m_LastError = output.ErrorMessage;
-            // 记录错误并跳过此变体
-            // LOG_ERROR("Failed to compile %s (Permutation %d)", st->Name.c_str(), permId);
-            return nullptr;
-        }
-
-        // 6. 构造 RHI Shader 对象
-        MeshMaterialShaderType::ShaderCompiledInitializer initializer(st, output.PackedBinaryData, output.ParameterMap, key.PermutationId,key.VF);
-
-        // 7. 实例化并缓存
-        ShaderSP shaderInstance = std::shared_ptr<Shader>(st->ConstructCompiled(initializer));
-
-        // ShaderMap 结构: std::unordered_map<ShaderType*, std::map<ShaderPermutationId, ShaderSP>>
-
-        if (!shaderInstance)
-        {
-            m_LastError = "Material shader construction returned null";
-            return nullptr;
-        }
-        m_ShaderMap[key] = shaderInstance;
-        return shaderInstance.get();
-
-
-    }
-
-    void MaterialShaderMap::Initialize() {
-        auto meshShaderTypes = ShaderType::GetRegisterMap()[ShaderType::EShaderTypeFlag::Material];
-        auto vfTypes = VertexFactoryType::GetRegisterMap();
-        for (auto& meshShaderType : meshShaderTypes) {
-            auto st = static_cast<MaterialShaderType*>(meshShaderType.second);
-
-            for (int i = 0; i < static_cast<int>(EShadingModel::COUNT_MAX); i++) {
-                for (int j = 0; j < st->TotalPermutationCount; j++)
+                MaterialPermutationParameters material;
+                material.ShadingModel = static_cast<EShadingModel>(model);
+                for (int32_t permutation = 0; permutation < type->TotalPermutationCount; ++permutation)
                 {
-
-                    MaterialPermutationParameters mParameter;
-                    mParameter.ShadingModel = static_cast<EShadingModel>(i);
-                    MaterialShaderKey key(st, j, mParameter);
-                    CompileShader(key);
-
+                    keys.emplace_back(type, permutation, material);
                 }
             }
-            
         }
+        InitializeMaterialShaders(keys, m_ShaderMap);
     }
-    void MaterialShaderMap::Clear() {
+
+    void MaterialShaderMap::Clear()
+    {
         m_ShaderMap.clear();
     }
-    RenderCore::Shader* MaterialShaderMap::GetShader(const MaterialShaderKey& key) {
+
+    RenderCore::Shader* MaterialShaderMap::GetShader(const MaterialShaderKey& key)
+    {
         m_LastError.clear();
-        auto it = m_ShaderMap.find(key);
-        if (it != m_ShaderMap.end()) {
+        const auto it = m_ShaderMap.find(key);
+        if (it != m_ShaderMap.end())
+        {
             return it->second.get();
         }
-        return CompileShader(key);
-    }
-
-    RenderCore::Shader* MaterialShaderMap::CompileShader(const MaterialShaderKey& key)
-    {
-        auto* st = key.ShaderType;
-
-        if (!st)
-        {
-            m_LastError = "Material shader type is null";
-            return nullptr;
-        }
-
-        RHI::ERHIShaderPlatform platform = key.Platform;
-
-
-        // 2. 遍历该 ShaderType 的所有变体组合 (由 IMPLEMENT_SHADER_TYPE 宏自动提取)
-
-        // 3. 检查当前变体是否需要编译
-        MaterialShaderPermutationParameters permParams;
-        permParams.Platform = static_cast<uint32_t>(platform);
-        permParams.PermutationId = static_cast<uint32_t>(key.PermutationId);
-        permParams.MaterialParams = key.MaterialParameter;
-        if (st->ShouldCompilePermutation && !st->ShouldCompilePermutation(permParams))
-        {
-            m_LastError = "Material shader permutation is unsupported";
-            return nullptr;
-        }
-
-        // 4. 准备编译环境 (Environment)
-        ShaderCompilerEnvironment env;
-        env.IncludePaths.push_back(Core::GetShaderFilesRootDir());
-        // A. 处理 Shader 参数 (VFS 注册)
-        if (st->RootParametersMetadata)
-        {
-            // 生成 HLSL 并注册到 GShaderVirtualFileSystem
-            auto parameterInfos = ShaderCompiler::GenerateOrGetShaderPrameterMetaDataSF(*(st->RootParametersMetadata));
-        }
-
-        // B. 处理变体宏注入 (调用子类静态方法)
-        if (st->ModifyCompilationEnvironment)
-        {
-            // 内部会调用 Domain.SetFromId(permId) 和 Domain.ModifyCompilationEnvironment(env)
-            st->ModifyCompilationEnvironment(permParams, env);
-        }
-
-
-
-        // 5. 构造编译输入并调用编译器
-        ShaderCompileInput input;
-        input.VirtualSourceFilePath = st->SourceFile;
-        input.EntryPoint = st->EntryPoint;
-        input.Frequency = st->Frequency;
-        input.Platform = platform;
-        input.Environment = std::move(env); // 移动环境数据
-
-        ShaderCompilationOutput output = ShaderCompiler::Compile(input);
-
-        if (!output.bSuccess)
-        {
-            m_LastError = output.ErrorMessage;
-            // 记录错误并跳过此变体
-            // LOG_ERROR("Failed to compile %s (Permutation %d)", st->Name.c_str(), permId);
-            return nullptr;
-        }
-
-        // 6. 构造 RHI Shader 对象
-        MaterialShaderType::ShaderCompiledInitializer initializer(st, output.PackedBinaryData, output.ParameterMap, key.PermutationId);
-
-        // 7. 实例化并缓存
-        ShaderSP shaderInstance = std::shared_ptr<Shader>(st->ConstructCompiled(initializer));
-
-        // ShaderMap 结构: std::unordered_map<ShaderType*, std::map<ShaderPermutationId, ShaderSP>>
-
-        if (!shaderInstance)
-        {
-            m_LastError = "Material shader construction returned null";
-            return nullptr;
-        }
-        m_ShaderMap[key] = shaderInstance;
-        return shaderInstance.get();
+        return CompileMaterialShader(key, m_ShaderMap, m_LastError);
     }
 
     RenderCore::ShaderSP MeshMaterialShaderMap::GetShaderShared(const MeshMaterialShaderKey& key)

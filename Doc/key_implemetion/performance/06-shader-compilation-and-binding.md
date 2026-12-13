@@ -26,6 +26,29 @@ RDG Buffer SRV 的 BaseType 必须为 RDGBuffer_SRV。2026-10-31 发现 ShaderPa
 
 LocalVertexFactory::SetData 根据实际顶点流设置 TexCoord、Normal、Tangent 等位，实例批次另加 InstanceData。原 ShouldCompilePermutation 硬编码只接受 3/19（UV+normal、以及其实例化组合），导致 Engine 的 Shape 网格虽然资源完整，仍因带 tangent 的 7/23 被 MaterialCore 判为 `VertexFactory permutation is unsupported`。当前按字段构造支持集合：必须有 UV/normal，tangent 和 instance 可选，不允许 vertex color 或未知位；对应仍是四种明确组合。现有 LocalVertexFactory.sf 已包含切线和实例分支，不删网格切线、不跳过错误、不新增 Shader 或渲染路径。默认材质不使用法线贴图；该修正不等于修复生成器已有的 tangent.w 问题，见 [网格算法](../algorithm/08-mesh-import-and-geometry.md)。
 
+## ShaderMap 分批初始化
+
+`RenderModule::StartupModule` 在渲染线程依次初始化 `MeshMaterialShaderMap`、`MaterialShaderMap` 和 `GlobalShaderMap`。各 ShaderMap 收集根参数元数据和需要编译的排列，`ShaderCompiler` 提供两个同步批处理接口。每个接口的非空批次使用本地 `Core::TaskPool`，worker 数上限为任务组数与硬件线程数的较小值。独立测试可以在初始化 RHI 后由测试线程直接调用。 [启动入口](../../../src/Framework/Renderer/Private/RenderModule.cpp) · [任务池机制](01-task-and-render-threads.md#taskpool-的生产消费和完成)
+
+1. `GenerateShaderParameterMetaDataSF` 接收根参数元数据指针列表，去重后每十份提交一个任务。生成器按现有引用关系补齐依赖参数头，生成的文本注册到 `GShaderVirtualFileSystem`。VFS 查找使用共享锁，注册使用独占锁。同名依赖已经注册时，后续任务沿用缓存内容。
+2. 初始化线程执行 `ShouldCompilePermutation` 和 `ModifyCompilationEnvironment`，把类型、排列和编译输入填入 `ShaderCompileJob`。网格材质还收集 VertexFactory 的元数据和编译宏，并提供构造回调，用原有的专用初始化参数传递工厂类型。参数头全部完成后，`CompileShaderJobs` 每十项提交一个任务，末组可以少于十项。worker 编译字节码、建立反射绑定并构造 CPU Shader，将 `ShaderSP` 或错误信息写回对应任务。旧结果在派发前由调用线程释放。批量编译通过 `bDeferRHIInitialization` 延迟后端资源创建。编译器对 SPIR-V 诊断文件的写入单独串行化。 [MaterialCore.cpp](../../../src/Framework/Engine/Private/MaterialCore.cpp) · [ShaderCompiler.cpp](../../../src/Framework/RenderCore/Private/ShaderCompiler.cpp)
+3. 两个接口都通过 `TaskHandle::Future.get()` 等待整批结束。发生任务异常时，池析构先等待已提交的任务退出，再把异常交回调用方。编译接口正常返回后，初始化线程按收集顺序调用 `InitShaderRHI`，成功的实例才写入 ShaderMap，失败的任务可以从 `ErrorMessage` 取得原因。材质缓存缺失时也从准备任务、生成头、编译到 RHI 创建顺序执行。缓存由原调用线程维护，`Clear` 释放缓存项。批次之间的等待只涉及 CPU。 [GlobalShader.cpp](../../../src/Framework/RenderCore/Private/GlobalShader.cpp) · [Shader.cpp](../../../src/Framework/RenderCore/Private/Shader.cpp)
+
+恢复 TaskPool 后，Windows x64 Debug 编译 `Langcher` 和 `Tests` 通过。Vulkan、OpenGL、DirectX 12 的 `MaterialShaderCompilationTest` 验证按需编译、RHI 创建及动态参数修改后的缓存复用。三个后端的 `MaterialShadingModelTest` 均读回六种材质的可见结果，`InstanceCullingTest` 的可见性标志也与预期一致。Vulkan Launcher Editor 提交首帧并正常关闭，启动日志仍记录既有的 `ScreenSpaceReflectionDepthPyramidCS` 编译错误。
+
+### 串行与 TaskPool 启动实测
+
+在 Intel Core i7-13700HX（24 逻辑处理器）上用同一个 Windows x64 Debug 计时构建启动 Vulkan Editor，每次新建进程并打开空场景。串行模式在调用线程执行两个批处理接口的同一任务函数，TaskPool 模式使用每组十项的现行调度。先各预热一次，再交替测量五轮。统计单次 `Initialize` 的墙钟时间，包含任务收集、参数头处理、CPU 编译、RHI 实例化及缓存写入。表格取中位数，合计取每轮三个 ShaderMap 耗时之和的中位数。
+
+| ShaderMap | 编译成功 / 提交 | 串行 | TaskPool | 耗时变化 |
+| --- | ---: | ---: | ---: | ---: |
+| `MeshMaterialShaderMap` | 194 / 194 | 13,785.624 ms | 3,263.477 ms | 减少 76.3% |
+| `MaterialShaderMap` | 8 / 8 | 245.794 ms | 259.034 ms | 增加 5.4% |
+| `GlobalShaderMap` | 113 / 114 | 1,518.149 ms | 601.242 ms | 减少 60.4% |
+| 合计 | 315 / 316 | 15,549.567 ms | 4,088.852 ms | 减少 73.7% |
+
+两种模式的任务数和成功数一致，唯一失败项是既有的 `ScreenSpaceReflectionDepthPyramidCS`。普通材质的八个排列只占一个任务组，TaskPool 工作者仍按顺序编译该组。计时范围止于各 ShaderMap 返回，整体 Launcher 启动时间另包含其他模块。原始样本与启动日志位于忽略目录 `out/diagnostics/shader-map-benchmark`。测量后移除了临时串行开关和计时代码。
+
 ## 三个编译出口
 
 | 目标 | 当前路径 | 运行时产物 |

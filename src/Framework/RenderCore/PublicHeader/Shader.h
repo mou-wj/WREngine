@@ -178,6 +178,7 @@ namespace RenderCore {
         const std::vector<char>& Code;
         const ShaderParameterAllocationMap& ParameterMap;
         uint32_t PermutationId;
+        bool bDeferRHIInitialization = false;
         ShaderCompiledInitializer(const ShaderType* type,
             const std::vector<char>& code,
             const ShaderParameterAllocationMap& parameterMap,
@@ -352,6 +353,7 @@ public:
     // RHI Resource
     RHIShader* GetRHIShader() const { return _rhiShader.get(); }
     void SetRHIShader(RHIShaderSP shader) { _rhiShader = shader; }
+    bool InitShaderRHI();
 
     // Compilation (Called by the RenderGraphBuilder)
     bool Compile();
@@ -374,7 +376,6 @@ protected:
         const uint64_t metadataOffset,
         ShaderParameterBindingInfo& outBindings);
 
-    void InitShaderRHI(ERHIShaderFrequency frequency, const std::vector<char>& shaderSourceCode);
     // Shader Name (for debugging and identification)
     std::string _name;
 

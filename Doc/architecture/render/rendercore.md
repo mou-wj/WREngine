@@ -261,6 +261,8 @@ Shader
 
 `GlobalShader` 继承自 `Shader`，作为全局 shader 的基础类；其对应的 `GlobalShaderMap` 则负责缓存已经编译好的实例。
 
+Renderer 初始化时，全局、材质和网格材质 ShaderMap 都先向 `ShaderCompiler` 提交参数元数据，再提交 Shader 排列编译任务。编译器在两个接口内分别分批执行 CPU 工作，并在整批完成后返回。RHI Shader 由原初始化线程统一创建，再按对应 ShaderMap 的键写入缓存。 [批次、同步与资源寿命](../../key_implemetion/performance/06-shader-compilation-and-binding.md#shadermap-分批初始化)
+
 这说明 `RenderCore` 既负责底层资源与图执行，也负责 shader 资源的编译、缓存和查询。
 
 ---

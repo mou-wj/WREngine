@@ -273,9 +273,6 @@ namespace Engine {
         const std::string& GetLastError() const { return m_LastError; }
 
     private:
-        RenderCore::Shader* CompileShader(const MeshMaterialShaderKey& key);
-
-
         std::unordered_map<
             MeshMaterialShaderKey,
             RenderCore::ShaderSP
@@ -322,9 +319,6 @@ namespace Engine {
 
 
     private:
-        RenderCore::Shader* CompileShader(const MaterialShaderKey& key);
-
-
         std::unordered_map<
             MaterialShaderKey,
             RenderCore::ShaderSP

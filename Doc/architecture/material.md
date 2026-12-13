@@ -72,7 +72,7 @@ MaterialRenderState 保存 BlendMode、CullMode 和 bTwoSided，由快照按值�
 
 Renderer 提供 Pass 所需 ShaderType、VertexFactory 和排列参数，MaterialResource 补充材质模型并从现有 GMeshMaterialShaderMap 获取共享 Shader。缓存键包含图形平台，普通参数值和资产地址不进入编译键。当前程序固定为 BuiltinSurface，不宣称已经实现任意 HLSL、材质图、异步编译、磁盘缓存或完整 UE ShaderMap ID。
 
-状态 Unrequested / Ready / Failed 表示最近一次请求，Ready 不表示所有潜在 Pass 变体均已编译。编译失败保留具体错误并向调用方报错，没有悄悄替换为其他材质。原两个 CompileShader 成功分支已补充返回值。
+状态 Unrequested / Ready / Failed 表示最近一次请求，Ready 不表示所有潜在 Pass 变体均已编译。编译失败保留具体错误并向调用方报错。启动时两个材质 ShaderMap 先收集有效排列和参数元数据，再调用 RenderCore 的批处理接口；缓存缺失也沿用同一套任务准备和实例初始化流程。网格材质通过专用初始化参数传递 VertexFactory，RHI 资源在 ShaderMap 调用线程创建。 [批处理与同步](../key_implemetion/performance/06-shader-compilation-and-binding.md#shadermap-分批初始化)
 
 ## 5. 渲染快照与生命周期
 

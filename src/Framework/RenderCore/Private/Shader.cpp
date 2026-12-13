@@ -16,7 +16,10 @@ Shader::Shader(const ShaderCompiledInitializer& initializer)
     if (metadata) {
 		InitShaderBindings(metadata, initializer.ParameterMap);
     }
-    InitShaderRHI(initializer.Type->Frequency, initializer.Code);
+    if (!initializer.bDeferRHIInitialization)
+    {
+        InitShaderRHI();
+    }
 }
 
 // Destructor
@@ -152,9 +155,15 @@ void Shader::InitShaderBindings(const ShaderParametersMetadata* metadata, const 
         _bindings);
 }
 
-void Shader::InitShaderRHI(ERHIShaderFrequency frequency, const std::vector<char>& shaderSourceCode)
+bool Shader::InitShaderRHI()
 {
-    switch (frequency)
+    if (_rhiShader)
+    {
+        return true;
+    }
+
+    const auto& shaderSourceCode = _shaderSourceCode;
+    switch (_shaderType)
     {
     case RHI::ERHIShaderFrequency::Unknown:
         break;
@@ -203,7 +212,7 @@ void Shader::InitShaderRHI(ERHIShaderFrequency frequency, const std::vector<char
     default:
         break;
     }
-
+    return _rhiShader != nullptr;
 }
 
 

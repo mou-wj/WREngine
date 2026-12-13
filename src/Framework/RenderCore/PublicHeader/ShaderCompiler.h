@@ -144,6 +144,16 @@ namespace RenderCore
         std::vector<std::string> IncludedFiles;
     };
 
+    struct ShaderCompileJob
+    {
+        ShaderType* Type = nullptr;
+        uint32_t PermutationId = 0;
+        ShaderCompileInput Input;
+        ShaderSP Result;
+        ConstructCompiledFuncType ConstructCompiled;
+        std::string ErrorMessage;
+    };
+
     // ============================================================
     // Shader Compiler
     // ============================================================
@@ -156,6 +166,12 @@ namespace RenderCore
 
             // Compile the shader described by ShaderCompileInput.
             static ShaderCompilationOutput Compile(const ShaderCompileInput& input);
+
+            // Wait until the parameter headers have been registered in the shader VFS.
+            static void GenerateShaderParameterMetaDataSF(const std::vector<const ShaderParametersMetadata*>& metadata);
+
+            // Wait for all jobs to produce CPU shader instances. The caller initializes their RHI resources.
+            static void CompileShaderJobs(std::vector<ShaderCompileJob>& jobs);
 
             /**
              * 生成 ShaderParameter 的结构体定义字符串，带全局缓存。

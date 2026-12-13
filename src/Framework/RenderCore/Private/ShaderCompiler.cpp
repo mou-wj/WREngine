@@ -8,6 +8,9 @@
 #include <wrl/client.h>
 #include <stack>
 #include <string>
+#include <shared_mutex>
+#include <thread>
+#include <unordered_set>
 #include <d3d12shader.h>
 
 // Include platform-specific compilation libraries
@@ -22,11 +25,46 @@
 #include "PathInfo.h"
 #include "ShaderCompiledDataPacker.h"
 #include "Log.h"
+#include "TaskPool.h"
 
 namespace RenderCore {
 
     namespace
     {
+        std::mutex ShaderDumpMutex;
+
+        constexpr size_t ShaderTaskBatchSize = 10;
+
+        template<typename Work>
+        void RunShaderTaskBatches(size_t count, Work work)
+        {
+            if (count == 0)
+            {
+                return;
+            }
+
+            const size_t batchCount = (count + ShaderTaskBatchSize - 1) / ShaderTaskBatchSize;
+            const size_t workerCount = std::min<size_t>(batchCount, std::max(1u, std::thread::hardware_concurrency()));
+            Core::TaskPool pool(workerCount);
+            std::vector<Core::TaskHandle> tasks;
+            tasks.reserve(batchCount);
+            for (size_t begin = 0; begin < count; begin += ShaderTaskBatchSize)
+            {
+                const size_t end = std::min(begin + ShaderTaskBatchSize, count);
+                tasks.push_back(pool.AddTask([work, begin, end]
+                {
+                    for (size_t index = begin; index < end; ++index)
+                    {
+                        work(index);
+                    }
+                }));
+            }
+            for (const auto& task : tasks)
+            {
+                task.Future.get();
+            }
+        }
+
         std::string GetPathFileNameWithoutSuffix(const std::string& path)
         {
             auto fileName = std::filesystem::path(path).filename().string();
@@ -175,17 +213,21 @@ namespace RenderCore {
     class ShaderVirtualFileSystem {
     public:
         // 1. 注册虚拟文件（例如由 Generator 生成的参数代码）
-        void RegisterVirtualFile(const std::string& virtualPath, std::string content) {
-            m_VirtualFiles[virtualPath] = std::move(content);
+        std::string RegisterVirtualFile(const std::string& virtualPath, std::string content)
+        {
+            const std::unique_lock lock(m_Mutex);
+            return m_VirtualFiles.try_emplace(virtualPath, std::move(content)).first->second;
         }
 
         // 2. 注册物理路径映射（将 /Engine/ 映射到磁盘实际路径）
         void RegisterMountPoint(const std::string& virtualDir, const std::string& physicalDir) {
+            const std::unique_lock lock(m_Mutex);
             m_MountPoints[virtualDir] = physicalDir;
         }
 
         // 3. 核心接口：获取文件内容（供编译器后端调用）
         std::optional<std::string> GetFileContent(const std::string& path) const {
+            const std::shared_lock lock(m_Mutex);
             // A. 先检查是否是内存中的虚拟文件
             auto it = m_VirtualFiles.find(path);
             if (it != m_VirtualFiles.end()) {
@@ -206,6 +248,7 @@ namespace RenderCore {
 
 
     private:
+        mutable std::shared_mutex m_Mutex;
         std::map<std::string, std::string> m_VirtualFiles;
         std::map<std::string, std::string> m_MountPoints;
 
@@ -269,12 +312,7 @@ namespace RenderCore {
             // ================================
             EmitResources(root, "", code);
 
-            std::string result = code.str();
-
-            //LOG_INFO("%s", Result.c_str());
-            GShaderVirtualFileSystem.RegisterVirtualFile(virtualPath, result);
-
-            return result;
+            return GShaderVirtualFileSystem.RegisterVirtualFile(virtualPath, code.str());
         }
 
 
@@ -558,6 +596,64 @@ ShaderCompilationOutput ShaderCompiler::Compile(const ShaderCompileInput& input)
 std::string ShaderCompiler::GenerateOrGetShaderPrameterMetaDataSF(const ShaderParametersMetadata& root)
 {
     return GShaderParameterSFGenerator.GenerateOrGetShaderParameterMetaDataSF(root);
+}
+
+void ShaderCompiler::GenerateShaderParameterMetaDataSF(const std::vector<const ShaderParametersMetadata*>& metadata)
+{
+    std::vector<const ShaderParametersMetadata*> parameterHeaders;
+    parameterHeaders.reserve(metadata.size());
+    std::unordered_set<const ShaderParametersMetadata*> seenParameters;
+    for (const auto* parameters : metadata)
+    {
+        if (parameters && seenParameters.insert(parameters).second)
+        {
+            parameterHeaders.push_back(parameters);
+        }
+    }
+
+    RunShaderTaskBatches(parameterHeaders.size(), [&](size_t index)
+    {
+        GenerateOrGetShaderPrameterMetaDataSF(*parameterHeaders[index]);
+    });
+}
+
+void ShaderCompiler::CompileShaderJobs(std::vector<ShaderCompileJob>& jobs)
+{
+    // Release any previously published result on the caller thread before workers write the result slots.
+    for (auto& job : jobs)
+    {
+        job.Result.reset();
+        job.ErrorMessage.clear();
+    }
+
+    RunShaderTaskBatches(jobs.size(), [&](size_t index)
+    {
+        auto& job = jobs[index];
+        if (!job.Type || !job.Type->ConstructCompiled)
+        {
+            job.ErrorMessage = "Shader compile job has no shader type or constructor";
+            LOG_ERROR("%s (job %zu)", job.ErrorMessage.c_str(), index);
+            return;
+        }
+
+        const auto output = Compile(job.Input);
+        if (!output.bSuccess)
+        {
+            job.ErrorMessage = output.ErrorMessage.empty() ? "Shader compilation failed" : output.ErrorMessage;
+            LOG_ERROR("Failed to compile %s (Permutation %u): %s", job.Type->Name.c_str(), job.PermutationId, job.ErrorMessage.c_str());
+            return;
+        }
+
+        ShaderCompiledInitializer initializer(job.Type, output.PackedBinaryData, output.ParameterMap, job.PermutationId);
+        initializer.bDeferRHIInitialization = true;
+        const auto& construct = job.ConstructCompiled ? job.ConstructCompiled : job.Type->ConstructCompiled;
+        job.Result.reset(construct(initializer));
+        if (!job.Result)
+        {
+            job.ErrorMessage = "Shader construction returned null";
+            LOG_ERROR("%s for %s (Permutation %u)", job.ErrorMessage.c_str(), job.Type->Name.c_str(), job.PermutationId);
+        }
+    });
 }
 
 
@@ -1445,7 +1541,7 @@ void ShaderCompiler::CompileHLSLToSPIRV(const std::string& preprocessedSource, c
         {
             out.ErrorMessage = "DXC failed with no detailed error output.";
         }
-        //写一个写出到文档逻辑
+        const std::lock_guard lock(ShaderDumpMutex);
         std::ofstream fout("error.txt");
         fout << preprocessedSource;
         fout.close();
@@ -1547,6 +1643,7 @@ void ShaderCompiler::CompileHLSLToSPIRV(const std::string& preprocessedSource, c
             return false;
         }
         };
+    const std::lock_guard lock(ShaderDumpMutex);
     writeSpirvToFile("test.spv", spirvOut);
 
 }
