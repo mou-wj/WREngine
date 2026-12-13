@@ -4,6 +4,7 @@
 #include "StaticMesh.h"
 #include "RenderResource.h"
 #include "StaticMeshProxy.h"
+#include <optional>
 #include <span>
 namespace Engine {
     class InstanceIdBufferDefferedAccessor;
@@ -77,6 +78,13 @@ namespace Renderer {
         const GPUInstanceCullingResult& visibility, MeshBatchList& batches);
     void BindMeshBatchInstances(RHI::RHIGraphicCommandList& cmd, const MeshBatch& batch, const IndirectStaticMeshDraws& draws);
     void DrawStaticMeshBatch(RHI::RHIGraphicCommandList& cmd, const MeshBatch& batch, const IndirectStaticMeshDraws& draws);
+
+    void AddStaticMeshForwardPass(RenderCore::RenderGraphBuilder& builder, Scene& scene, const Engine::SceneView& view,
+        const MeshBatch& batch, const IndirectStaticMeshDraws& draws, const RenderCore::RenderTargetBindingSlots& targets,
+        std::optional<RHI::ERHICullMode> cullModeOverride);
+    bool AddStaticMeshGBufferPass(RenderCore::RenderGraphBuilder& builder, const Engine::SceneView& view,
+        const MeshBatch& batch, const IndirectStaticMeshDraws& draws, const RenderCore::RenderTargetBindingSlots& targets,
+        std::optional<RHI::ERHICullMode> cullModeOverride);
 
     struct StaticMeshMaterialDefferedShadingCSParameters;
     RENDERER_API void AddStaticMeshDefferedShadingPass(RenderCore::RenderGraphBuilder& builder, StaticMeshMaterialDefferedShadingCSParameters* params,bool isIBLMode);

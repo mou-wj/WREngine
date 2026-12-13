@@ -7,6 +7,7 @@
 #include "HashHelper.hpp"
 #include "RHIPipelineStateCache.h"
 #include "InstanceCullingManager.h"
+#include "Log.h"
 #include <unordered_map>
 #include <set>
 using namespace RenderCore;
@@ -415,6 +416,153 @@ namespace Renderer {
                     element.FirstIndex, element.BaseVertexIndex, batch.StartInstance);
             }
         }
+    }
+
+    namespace
+    {
+        BEGIN_SHADER_PARAMETER_STRUCT(StaticMeshForwardPassParameters)
+            SHADER_PARAMETER_STRUCT_REFERENCE(IndirectStaticMeshDraws, IndirectDraws)
+            SHADER_PARAMETER_STRUCT_REFERENCE(StaticMeshMaterialShaderVSParameters, vertexParameters)
+            SHADER_PARAMETER_STRUCT_REFERENCE(StaticMeshMaterialShaderPSParameters, pixelParameters)
+        END_SHADER_PARAMETER_STRUCT(StaticMeshForwardPassParameters)
+
+        BEGIN_SHADER_PARAMETER_STRUCT(StaticMeshGBufferPassParameters)
+            SHADER_PARAMETER_STRUCT_REFERENCE(IndirectStaticMeshDraws, IndirectDraws)
+            SHADER_PARAMETER_STRUCT_REFERENCE(StaticMeshMaterialShaderVSParameters, vertexParameters)
+            SHADER_PARAMETER_STRUCT_REFERENCE(StaticMeshMaterialGBufferShaderPSParameters, pixelParameters)
+        END_SHADER_PARAMETER_STRUCT(StaticMeshGBufferPassParameters)
+
+        template<typename PassParameters>
+        void AddStaticMeshMaterialPass(RenderGraphBuilder& builder, Scene* scene, const SceneView& view,
+            const MeshBatch& batch, const IndirectStaticMeshDraws& draws, const RenderTargetBindingSlots& targets,
+            std::optional<ERHICullMode> cullModeOverride, ShaderType* pixelShaderType, const char* passName)
+        {
+            constexpr bool isForward = std::is_same_v<PassParameters, StaticMeshForwardPassParameters>;
+            const auto& materialProxy = *batch.MaterialProxy;
+            const bool supportsInstance = draws.Arguments || batch.InstanceDataIds.size() > 1;
+            LocalVertexFactoryFeatureFlags flags;
+            flags.PackedFlags = batch.VertexFactory->GetVertexFactoryFlags();
+            if (supportsInstance)
+            {
+                flags.SupportsInstanceData = true;
+            }
+
+            MeshMaterialShaderKey shaderKey;
+            shaderKey.ShaderType = &StaticMeshMaterialShaderVS::StaticType;
+            shaderKey.VF = &LocalVertexFactory::StaticType;
+            shaderKey.PermutationId = 0;
+            shaderKey.VertexFactoryFlags = flags.PackedFlags;
+            shaderKey.MaterialParameter.ShadingModel = materialProxy.GetShadingModel();
+            const auto materialResource = materialProxy.GetResource();
+            auto* vertexShader = materialResource->GetMeshShader(shaderKey);
+            shaderKey.ShaderType = static_cast<MeshMaterialShaderType*>(pixelShaderType);
+            auto* pixelShader = materialResource->GetMeshShader(shaderKey);
+
+            RHIRasterizerStateDesc rasterizerDesc;
+            rasterizerDesc.PolygonMode = ERHIPolygonMode::Fill;
+            rasterizerDesc.CullMode = materialProxy.ResolveCullMode(cullModeOverride);
+            rasterizerDesc.FrontFace = batch.FrontFace;
+            rasterizerDesc.LineWidth = 1.0f;
+            rasterizerDesc.bDepthBiasEnable = false;
+
+            RHIDepthStencilStateDesc depthStencilDesc;
+            depthStencilDesc.bDepthTestEnable = true;
+            depthStencilDesc.bDepthWriteEnable = true;
+            depthStencilDesc.DepthCompareOp = ERHICompareOp::Less;
+
+            RHIColorBlendAttachmentDesc blendAttachment;
+            blendAttachment.bBlendEnable = isForward && IsTransparentBlend(materialProxy.GetBlendMode());
+            RHIColorBlendStateDesc blendDesc;
+            blendDesc.Attachments.assign(targets.NumColorRenderTargets, blendAttachment);
+
+            RHIGraphicsPipelineStateDesc pipelineDesc;
+            pipelineDesc.ShaderStages.VertexShader = dynamic_cast<RHIVertexShader*>(vertexShader->GetRHIShader());
+            pipelineDesc.ShaderStages.FragmentShader = dynamic_cast<RHIFragmentShader*>(pixelShader->GetRHIShader());
+            pipelineDesc.RasterizerState = RHIPipelineStateCache::GetOrCreateRasterizerState(rasterizerDesc);
+            pipelineDesc.DepthStencilState = RHIPipelineStateCache::GetOrCreateDepthStencilState(depthStencilDesc);
+            pipelineDesc.ColorBlendState = RHIPipelineStateCache::GetOrCreateColorBlendState(blendDesc);
+            pipelineDesc.VertexDescState = batch.VertexFactory->GetRHIVertexDescState();
+            if (supportsInstance)
+            {
+                pipelineDesc.VertexDescState = static_cast<LocalVertexFactory*>(batch.VertexFactory)->GetRHIInstancedVertexDescState();
+            }
+
+            auto& attachments = pipelineDesc.AttachmentDesc;
+            attachments.ColorAttachmentCount = targets.NumColorRenderTargets;
+            for (uint32_t i = 0; i < targets.NumColorRenderTargets; ++i)
+            {
+                attachments.ColorAttachments[i].Format = targets[i].Texture->GetDesc().Format;
+                attachments.ColorAttachments[i].Actions = targets[i].Action;
+            }
+            attachments.bEnableDepth = true;
+            attachments.DepthStencilFormat = targets.DepthStencil.Texture->GetDesc().Format;
+            attachments.DepthActions = targets.DepthStencil.DepthAction;
+            auto* pipeline = RHIPipelineStateCache::GetOrCreateGraphicsPipelineState(pipelineDesc);
+
+            auto* params = builder.AllocateParameter<PassParameters>();
+            params->IndirectDraws = draws;
+            auto& vertexFactory = params->vertexParameters.vertexFactoryParameters;
+            vertexFactory.CameraWorldPosition = view.CameraWorldPos;
+            vertexFactory.ViewProjection = view.ViewProjectionMatrix;
+            vertexFactory.LocalToWorld = batch.LocalToWorld;
+            if (supportsInstance)
+            {
+                vertexFactory.LocalVFInstanceInfo.InstanceData = batch.InstanceDataBufferSRV;
+            }
+            params->pixelParameters.vertexFactoryParameters = vertexFactory;
+            params->pixelParameters.renderTargetSlots = targets;
+            if constexpr (isForward)
+            {
+                BuildShaderParameters(scene, builder, params->pixelParameters.Scene);
+            }
+            BuildShaderParameters(batch.MaterialProxy.get(), builder, params->pixelParameters.Material);
+
+            builder.AddPass<PassParameters>(passName, PassParameters::GetMetaData(), params, EPassFlag::Graphic,
+                [batch, viewport = view.Viewport, vertexShader, pixelShader, pipeline, params](RHICommandListBase& list)
+                {
+                    auto& cmd = static_cast<RHIGraphicCommandList&>(list);
+                    cmd.SetGraphicPipelineState(pipeline);
+                    batch.VertexFactory->Bind(cmd);
+                    BindMeshBatchInstances(cmd, batch, params->IndirectDraws);
+                    cmd.SetViewport(viewport.X, viewport.Y, viewport.Width, viewport.Height, 0.0f, 1.0f);
+                    cmd.SetScissor(viewport.X, viewport.Y, viewport.Width, viewport.Height);
+                    SetShaderParameters(cmd, vertexShader, &params->vertexParameters);
+                    SetShaderParameters(cmd, pixelShader, &params->pixelParameters);
+
+                    RHIRenderPassInfo passInfo;
+                    passInfo.RenderTargets = params->pixelParameters.renderTargetSlots.GetBoundRenderTarget();
+                    passInfo.RenderTargets.DepthStencil.ClearBinding.Depth = 1.0f;
+                    passInfo.RenderArea.X = viewport.X;
+                    passInfo.RenderArea.Y = viewport.Y;
+                    passInfo.RenderArea.Width = viewport.Width;
+                    passInfo.RenderArea.Height = viewport.Height;
+                    cmd.BeginRenderPass(passInfo);
+                    DrawStaticMeshBatch(cmd, batch, params->IndirectDraws);
+                    cmd.EndRenderPass();
+                });
+        }
+    }
+
+    void AddStaticMeshForwardPass(RenderGraphBuilder& builder, Scene& scene, const SceneView& view,
+        const MeshBatch& batch, const IndirectStaticMeshDraws& draws, const RenderTargetBindingSlots& targets,
+        std::optional<ERHICullMode> cullModeOverride)
+    {
+        AddStaticMeshMaterialPass<StaticMeshForwardPassParameters>(builder, &scene, view, batch, draws, targets,
+            cullModeOverride, StaticMeshMaterialShaderPS::GetStaticType(), "StaticMeshDrawPass");
+    }
+
+    bool AddStaticMeshGBufferPass(RenderGraphBuilder& builder, const SceneView& view,
+        const MeshBatch& batch, const IndirectStaticMeshDraws& draws, const RenderTargetBindingSlots& targets,
+        std::optional<ERHICullMode> cullModeOverride)
+    {
+        if (IsTransparentBlend(batch.MaterialProxy->GetBlendMode()))
+        {
+            LOG_ERROR("Blend mode not supported");
+            return false;
+        }
+        AddStaticMeshMaterialPass<StaticMeshGBufferPassParameters>(builder, nullptr, view, batch, draws, targets,
+            cullModeOverride, StaticMeshMaterialGBufferShaderPS::GetStaticType(), "StaticMeshGBufferPass");
+        return true;
     }
 
     void AddStaticMeshDefferedShadingPass(RenderCore::RenderGraphBuilder& builder, StaticMeshMaterialDefferedShadingCSParameters* params, bool isIBLMode)

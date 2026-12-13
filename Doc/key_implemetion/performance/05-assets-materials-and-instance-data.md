@@ -127,6 +127,8 @@ BeginUpdateGPUResources 清空本次可见实例 ID 并置 dirty；参数数组�
 
 正常渲染在完整单采样视口用 CPU 视锥候选构建预深度批次，在同一张图生成 HZB。前向和延迟的主静态网格绘制使用 GPU 查询。StaticMeshProcess 按 Vertex Factory、材质、索引缓冲和共享实例集合构建批次，再通过 `BuildStaticMeshIndirectDrawsCS` 压缩各批次的可见实例 ID，为各段填充间接绘制参数。每个段的间接命令是 20 字节，实例流使用批次字节偏移，`FirstInstance=0`。不可见批次得到零实例绘制。图声明 SRV、UAV、顶点读取和间接参数访问并管理临时资源回收。 [StaticMeshProcess.cpp](../../../src/Framework/Renderer/Private/StaticMeshProcess.cpp) · [绘制调度](../../../src/Framework/Renderer/Private/SceneRenderer.cpp)
 
+前向和延迟 Scene Renderer 分别传入 `SceneColor` 或 GBuffer A–D，以及 `SceneDepth` 的 RDG 附件绑定，调用 `AddStaticMeshForwardPass` 或 `AddStaticMeshGBufferPass`。两个入口共用 Mesh Shader Key、实例化 Vertex Factory 选择、材质参数、PSO 和命令录制，前向入口另外填写场景光照参数。PSO 使用绑定的颜色和深度附件格式及读写动作。前向与延迟使用各自的 Shader 参数元数据声明对附件和间接缓冲的访问。执行回调拷贝当前批次与视口，直接绘制和间接绘制仍分别由 `DrawStaticMeshBatch` 按缓冲是否可用选择。 [共用绘制实现](../../../src/Framework/Renderer/Private/StaticMeshProcess.cpp#L436)
+
 ## 资源文件系统树与当前目录网格
 
 [EditorAssetPanel](../../../src/Editor/AssetEditor/Private/EditorAssetPanel.cpp) 将文件显示与实际资产加载分开。FileEntry 只保存路径和 bDirectory；m_TreeEntries 按目录保存已访问的子项，目录树与右侧网格读取同一份 CPU 元数据。未展开的目录按需读取，文件树过滤时可能递归扫描其他分支；不在每个正常 UI 帧重新进行全盘枚举。Refresh 清除此元数据并重新读取，不清空 AssetManager，也不执行资产热重载。没有文件 watcher，外部变化要显式刷新。
