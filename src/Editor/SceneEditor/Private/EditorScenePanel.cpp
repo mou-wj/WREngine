@@ -4,6 +4,7 @@
 #include "StaticMeshComponent.h"
 #include "imgui.h"
 #include <cmath>
+#include <cstdio>
 #include <utility>
 
 namespace Editor
@@ -22,6 +23,29 @@ namespace Editor
         if (m_Scene) m_Scene->UpdateViewportHover(ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) ? Core::Float2{-1,-1} :
             Core::Float2{mouse.x-geometry.X,mouse.y-geometry.Y});
         SlateWidget::Draw();
+
+        constexpr float fpsMargin = 8.0f;
+        const ImVec2 fpsPadding{6.0f, 4.0f};
+        char fpsText[32];
+        std::snprintf(fpsText, sizeof(fpsText), "%.0f FPS", ImGui::GetIO().Framerate);
+        const auto fpsTextSize = ImGui::CalcTextSize(fpsText);
+        if (geometry.Width >= fpsTextSize.x + 2.0f * (fpsMargin + fpsPadding.x) &&
+            geometry.Height >= fpsTextSize.y + 2.0f * (fpsMargin + fpsPadding.y))
+        {
+            ImGui::SetNextWindowPos({geometry.X + fpsMargin, geometry.Y + fpsMargin});
+            ImGui::SetNextWindowBgAlpha(0.7f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, fpsPadding);
+            constexpr auto fpsFlags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoSavedSettings |
+                ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBringToFrontOnFocus;
+            if (ImGui::Begin("##SceneViewportFPS", nullptr, fpsFlags))
+            {
+                ImGui::TextUnformatted(fpsText);
+            }
+            ImGui::End();
+            ImGui::PopStyleVar();
+        }
+
         const auto* payload = ImGui::GetDragDropPayload();
         if (!payload || (!payload->IsDataType("EDITOR_ASSET_PATH") && !payload->IsDataType("EDITOR_MATERIAL_PATH"))) return;
         const bool material = payload->IsDataType("EDITOR_MATERIAL_PATH");
