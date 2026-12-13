@@ -1,6 +1,6 @@
 #pragma once
 
-#include "RenderGraphResource.h"
+#include "ShaderParameter.h"
 #include <vector>
 
 namespace RenderCore { class RenderTexture; }
@@ -14,6 +14,25 @@ namespace Engine
 namespace Renderer
 {
     class Scene;
+
+    BEGIN_SHADER_PARAMETER_STRUCT(InstanceCullBounds)
+        SHADER_PARAMETER(Core::Float4, Min)
+        SHADER_PARAMETER(Core::Float4, Max)
+    END_SHADER_PARAMETER_STRUCT(InstanceCullBounds)
+
+    BEGIN_SHADER_PARAMETER_STRUCT(InstanceCullWord)
+        SHADER_PARAMETER(uint32_t, Value)
+    END_SHADER_PARAMETER_STRUCT(InstanceCullWord)
+
+    // Output: one visibility flag per world-space bound, indexed by instance ID.
+    RENDERER_API RenderCore::RenderGraphBufferRef AddFrustumCullPass(RenderCore::RenderGraphBuilder& builder,
+        RenderCore::RenderGraphBufferRef bounds, const Core::Float4x4& viewProjection, bool bDepthRangeZeroToOne);
+
+    // Far-depth pyramid in native texture coordinates. Output flags include the input frustum mask.
+    // A null result means the caller should continue using the frustum mask.
+    RENDERER_API RenderCore::RenderGraphBufferRef AddHZBOcclusionTestPass(RenderCore::RenderGraphBuilder& builder,
+        RenderCore::RenderGraphBufferRef bounds, RenderCore::RenderGraphBufferRef frustumFlags,
+        RenderCore::RenderGraphTextureRef depthPyramid, const Core::Float4x4& viewProjection, bool bDepthRangeZeroToOne);
 
     struct StaticMeshInstance
     {

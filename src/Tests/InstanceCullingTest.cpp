@@ -1,6 +1,5 @@
 #include "TestBase.h"
 #include "../Framework/Renderer/Private/DepthPyramidGenerate.h"
-#include "../Framework/Renderer/Private/HZBOcclusionTest.h"
 #include "../Framework/Renderer/Private/InstanceCullingManager.h"
 #include "../Framework/Renderer/Private/Scene.h"
 #include "SceneView.h"

@@ -6,7 +6,7 @@
 #include "StaticMeshMaterialShader.h"
 #include "HashHelper.hpp"
 #include "RHIPipelineStateCache.h"
-#include "FrustumCullPass.h"
+#include "InstanceCullingManager.h"
 #include <unordered_map>
 #include <set>
 using namespace RenderCore;
@@ -246,39 +246,39 @@ namespace Renderer {
         AllocateInstanceDataIds(*scene, outDrawMeshList);
     }
 
-    BEGIN_SHADER_PARAMETER_STRUCT(InstanceCullBatch)
+    BEGIN_SHADER_PARAMETER_STRUCT(StaticMeshIndirectBatch)
         SHADER_PARAMETER(uint32_t, FirstInstance)
         SHADER_PARAMETER(uint32_t, InstanceCount)
         SHADER_PARAMETER(uint32_t, FirstDraw)
         SHADER_PARAMETER(uint32_t, DrawCount)
-    END_SHADER_PARAMETER_STRUCT(InstanceCullBatch)
+    END_SHADER_PARAMETER_STRUCT(StaticMeshIndirectBatch)
 
-    BEGIN_SHADER_PARAMETER_STRUCT(InstanceCullDrawArgs)
+    BEGIN_SHADER_PARAMETER_STRUCT(StaticMeshIndirectDrawArgs)
         SHADER_PARAMETER(uint32_t, IndexCount)
         SHADER_PARAMETER(uint32_t, InstanceCount)
         SHADER_PARAMETER(uint32_t, FirstIndex)
         SHADER_PARAMETER(int32_t, VertexOffset)
         SHADER_PARAMETER(uint32_t, FirstInstance)
-    END_SHADER_PARAMETER_STRUCT(InstanceCullDrawArgs)
-    static_assert(sizeof(InstanceCullDrawArgs) == sizeof(RHIDrawIndexedIndirectArguments));
+    END_SHADER_PARAMETER_STRUCT(StaticMeshIndirectDrawArgs)
+    static_assert(sizeof(StaticMeshIndirectDrawArgs) == sizeof(RHIDrawIndexedIndirectArguments));
 
-    BEGIN_SHADER_PARAMETER_STRUCT(InstanceCullDrawParameters)
+    BEGIN_SHADER_PARAMETER_STRUCT(BuildStaticMeshIndirectDrawsParameters)
         SHADER_PARAMETER(uint32_t, BatchCount)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(InstanceCullWord, Visibility)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(InstanceCullWord, CandidateIDs)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(InstanceCullBatch, Batches)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(InstanceCullDrawArgs, Draws)
+        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(StaticMeshIndirectBatch, Batches)
+        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(StaticMeshIndirectDrawArgs, Draws)
         SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(InstanceCullWord, CompactedIDs)
-        SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(InstanceCullDrawArgs, IndirectArguments)
-    END_SHADER_PARAMETER_STRUCT(InstanceCullDrawParameters)
+        SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(StaticMeshIndirectDrawArgs, IndirectArguments)
+    END_SHADER_PARAMETER_STRUCT(BuildStaticMeshIndirectDrawsParameters)
 
-    class InstanceCullDrawCS : public GlobalShader
+    class BuildStaticMeshIndirectDrawsCS : public GlobalShader
     {
     public:
-        DECLARE_GLOBAL_SHADER_TYPE(InstanceCullDrawCS);
-        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return InstanceCullDrawParameters::GetMetaData(); }
+        DECLARE_GLOBAL_SHADER_TYPE(BuildStaticMeshIndirectDrawsCS);
+        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return BuildStaticMeshIndirectDrawsParameters::GetMetaData(); }
     };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(InstanceCullDrawCS, "InstanceCullDrawCS", "/tools/InstanceCullDrawCS.sf", "MainCS", ERHIShaderFrequency::Compute);
+    IMPLEMENT_GLOBAL_SHADER_TYPE(BuildStaticMeshIndirectDrawsCS, "BuildStaticMeshIndirectDrawsCS", "/tools/BuildStaticMeshIndirectDrawsCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {
@@ -321,7 +321,7 @@ namespace Renderer {
     IndirectStaticMeshDraws AddIndirectStaticMeshDraws(RenderGraphBuilder& builder, const Scene& scene,
         const GPUInstanceCullingResult& visibility, MeshBatchList& batches)
     {
-        auto* shader = GShaderMap.GetShader<InstanceCullDrawCS>(0);
+        auto* shader = GShaderMap.GetShader<BuildStaticMeshIndirectDrawsCS>(0);
         const auto& instances = scene.GetStaticMeshInstances();
         if (!visibility.VisibilityFlags || visibility.InstanceCount != instances.Instances.size() || !shader)
         {
@@ -334,10 +334,10 @@ namespace Renderer {
             return {};
         }
 
-        auto* params = builder.AllocateParameter<InstanceCullDrawParameters>();
+        auto* params = builder.AllocateParameter<BuildStaticMeshIndirectDrawsParameters>();
         const auto prefix = "StaticMesh.BuildIndirectDraws." + std::to_string(reinterpret_cast<uintptr_t>(params));
         std::vector<uint32_t> ids;
-        std::vector<InstanceCullBatch> ranges;
+        std::vector<StaticMeshIndirectBatch> ranges;
         std::vector<RHIDrawIndexedIndirectArguments> draws;
         ranges.reserve(batches.size());
         auto* transformsSRV = instances.TransformBlock->GetInstanceDataSRV();
@@ -369,7 +369,7 @@ namespace Renderer {
         RHIComputePipelineStateDesc desc;
         desc.ComputeShader = static_cast<RHIComputeShader*>(shader->GetRHIShader());
         auto* pipeline = RHIPipelineStateCache::GetOrCreateComputePipelineState(desc);
-        builder.AddPass("StaticMesh.BuildIndirectDraws", InstanceCullDrawParameters::GetMetaData(), params, EPassFlag::Compute,
+        builder.AddPass("StaticMesh.BuildIndirectDraws", BuildStaticMeshIndirectDrawsParameters::GetMetaData(), params, EPassFlag::Compute,
             [=](RHICommandListBase& list)
             {
                 auto& cmd = static_cast<RHIComputeCommandList&>(list);

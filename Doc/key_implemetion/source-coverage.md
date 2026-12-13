@@ -96,7 +96,7 @@
 | [shaders/tools/DrawTexturePS.sf](../../shaders/tools/DrawTexturePS.sf) | 27 | 渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md)；[03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [shaders/tools/FrustumCullCS.sf](../../shaders/tools/FrustumCullCS.sf) | 32 | 算法、渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [shaders/tools/HZBOcclusionTestCS.sf](../../shaders/tools/HZBOcclusionTestCS.sf) | 58 | 算法、渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
-| [shaders/tools/InstanceCullDrawCS.sf](../../shaders/tools/InstanceCullDrawCS.sf) | 30 | 渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
+| [shaders/tools/BuildStaticMeshIndirectDrawsCS.sf](../../shaders/tools/BuildStaticMeshIndirectDrawsCS.sf) | 30 | 渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [shaders/tools/FullScreenVS.sf](../../shaders/tools/FullScreenVS.sf) | 30 | 接口/配置/基础辅助 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md)；[03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [shaders/tools/FxaaCS.sf](../../shaders/tools/FxaaCS.sf) | 62 | 算法、渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
 | [shaders/tools/IBLPrecomputeCS.sf](../../shaders/tools/IBLPrecomputeCS.sf) | 319 | 算法、渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
@@ -494,8 +494,6 @@
 | [src/Framework/Renderer/Private/DrawSkyPass.h](../../src/Framework/Renderer/Private/DrawSkyPass.h) | 67 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/Renderer/Private/ForwardSceneRenderer.cpp](../../src/Framework/Renderer/Private/ForwardSceneRenderer.cpp) | 216 | 渲染 | [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md)；[架构：renderer](../architecture/render/renderer.md) |
 | [src/Framework/Renderer/Private/ForwardSceneRenderer.h](../../src/Framework/Renderer/Private/ForwardSceneRenderer.h) | 9 | 接口/配置/基础辅助 | [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md)；[架构：renderer](../architecture/render/renderer.md) |
-| [src/Framework/Renderer/Private/FrustumCullPass.cpp](../../src/Framework/Renderer/Private/FrustumCullPass.cpp) | 74 | 并发、算法、渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
-| [src/Framework/Renderer/Private/FrustumCullPass.h](../../src/Framework/Renderer/Private/FrustumCullPass.h) | 19 | 算法、渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [src/Framework/Renderer/Private/GBufferInfo.cpp](../../src/Framework/Renderer/Private/GBufferInfo.cpp) | 127 | 接口/配置/基础辅助 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/Renderer/Private/GBufferInfo.h](../../src/Framework/Renderer/Private/GBufferInfo.h) | 212 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/Renderer/Private/GI/GlobalDiffuseLightMap.cpp](../../src/Framework/Renderer/Private/GI/GlobalDiffuseLightMap.cpp) | 479 | 内存、算法、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
@@ -505,10 +503,8 @@
 | [src/Framework/Renderer/Private/GlobalDistanceField.cpp](../../src/Framework/Renderer/Private/GlobalDistanceField.cpp) | 692 | 内存、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
 | [src/Framework/Renderer/Private/GlobalDistanceField.h](../../src/Framework/Renderer/Private/GlobalDistanceField.h) | 362 | 内存、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
 | [src/Framework/Renderer/Private/HintRender.cpp](../../src/Framework/Renderer/Private/HintRender.cpp) | 528 | 算法、渲染 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
-| [src/Framework/Renderer/Private/HZBOcclusionTest.cpp](../../src/Framework/Renderer/Private/HZBOcclusionTest.cpp) | 100 | 并发、渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
-| [src/Framework/Renderer/Private/HZBOcclusionTest.h](../../src/Framework/Renderer/Private/HZBOcclusionTest.h) | 12 | 渲染 | [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
-| [src/Framework/Renderer/Private/InstanceCullingManager.cpp](../../src/Framework/Renderer/Private/InstanceCullingManager.cpp) | 171 | 内存、渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
-| [src/Framework/Renderer/Private/InstanceCullingManager.h](../../src/Framework/Renderer/Private/InstanceCullingManager.h) | 49 | 渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
+| [src/Framework/Renderer/Private/InstanceCullingManager.cpp](../../src/Framework/Renderer/Private/InstanceCullingManager.cpp) | 324 | 内存、渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) / [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) / [07-screen-space-and-antialiasing](algorithm/07-screen-space-and-antialiasing.md) |
+| [src/Framework/Renderer/Private/InstanceCullingManager.h](../../src/Framework/Renderer/Private/InstanceCullingManager.h) | 68 | 渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Renderer/Private/IBLPrecomputeShader.cpp](../../src/Framework/Renderer/Private/IBLPrecomputeShader.cpp) | 19 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/Renderer/Private/IBLPrecomputeShader.h](../../src/Framework/Renderer/Private/IBLPrecomputeShader.h) | 67 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/Renderer/Private/MeshMaterialShader.cpp](../../src/Framework/Renderer/Private/MeshMaterialShader.cpp) | 13 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
@@ -782,7 +778,7 @@
 | [src/Tests/MaterialShadingModelTest.cpp](../../src/Tests/MaterialShadingModelTest.cpp) | 738 | Rendering | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) |
 | [src/Tests/SuperResolutionTest.cpp](../../src/Tests/SuperResolutionTest.cpp) | 191 | GPU readback | [TAAU](algorithm/07-screen-space-and-antialiasing.md) |
 | [src/Tests/FrameInterpolationTest.cpp](../../src/Tests/FrameInterpolationTest.cpp) | 185 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
-| [src/Tests/InstanceCullingTest.cpp](../../src/Tests/InstanceCullingTest.cpp) | 252 | 测试、GPU 读回 | [HZB 与遮挡剔除](algorithm/07-screen-space-and-antialiasing.md) |
+| [src/Tests/InstanceCullingTest.cpp](../../src/Tests/InstanceCullingTest.cpp) | 251 | 测试、GPU 读回 | [HZB 与遮挡剔除](algorithm/07-screen-space-and-antialiasing.md) |
 
 ## 后续维护
 

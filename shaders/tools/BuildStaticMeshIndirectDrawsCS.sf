@@ -1,4 +1,4 @@
-#include "/Generated/ShaderParameters/InstanceCullDrawParameters.sf"
+#include "/Generated/ShaderParameters/BuildStaticMeshIndirectDrawsParameters.sf"
 
 [numthreads(64, 1, 1)]
 void MainCS(uint3 threadId : SV_DispatchThreadID)
@@ -9,7 +9,7 @@ void MainCS(uint3 threadId : SV_DispatchThreadID)
         return;
     }
 
-    InstanceCullBatch batch = Batches[index];
+    StaticMeshIndirectBatch batch = Batches[index];
     uint count = 0u;
     // Each batch owns a disjoint range, shared by all its sections.
     for (uint n = 0; n < batch.InstanceCount; ++n)
@@ -23,7 +23,7 @@ void MainCS(uint3 threadId : SV_DispatchThreadID)
     for (uint n = 0; n < batch.DrawCount; ++n)
     {
         uint draw = batch.FirstDraw + n;
-        InstanceCullDrawArgs args = Draws[draw];
+        StaticMeshIndirectDrawArgs args = Draws[draw];
         args.InstanceCount = count;
         IndirectArguments[draw] = args;
     }

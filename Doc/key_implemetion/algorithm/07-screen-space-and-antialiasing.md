@@ -1,6 +1,6 @@
 # HZB、SSR、SSGI 与抗锯齿
 
-入口：[DepthPyramidGenerate.cpp](../../../src/Framework/Renderer/Private/DepthPyramidGenerate.cpp)、[HZBOcclusionTest.cpp](../../../src/Framework/Renderer/Private/HZBOcclusionTest.cpp)、[ScreenSpaceReflection.cpp](../../../src/Framework/Renderer/Private/ScreenSpaceReflection.cpp)、[ScreenSpaceGI.cpp](../../../src/Framework/Renderer/Private/GI/ScreenSpaceGI.cpp)、[AntiAliasingPostProcess.cpp](../../../src/Framework/Renderer/Private/PostProcess/AntiAliasingPostProcess.cpp)。架构：[Renderer](../../architecture/render/renderer.md)。
+入口：[DepthPyramidGenerate.cpp](../../../src/Framework/Renderer/Private/DepthPyramidGenerate.cpp)、[InstanceCullingManager.cpp](../../../src/Framework/Renderer/Private/InstanceCullingManager.cpp)、[ScreenSpaceReflection.cpp](../../../src/Framework/Renderer/Private/ScreenSpaceReflection.cpp)、[ScreenSpaceGI.cpp](../../../src/Framework/Renderer/Private/GI/ScreenSpaceGI.cpp)、[AntiAliasingPostProcess.cpp](../../../src/Framework/Renderer/Private/PostProcess/AntiAliasingPostProcess.cpp)。架构：[Renderer](../../architecture/render/renderer.md)。
 
 ## 先区分是否接入
 
