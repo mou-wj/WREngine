@@ -484,7 +484,7 @@ namespace Editor
         }
         else
         {
-            sceneRenderer->Build(builder);
+            sceneRenderer->BuildScreenSpacePreview(builder);
         }
         Engine::LocalVertexFactoryInstanceManager::Get().UpdateGPUResources();
         scene->UpdateGlobalDistanceFieldIfNeeded();

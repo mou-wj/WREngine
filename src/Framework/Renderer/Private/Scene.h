@@ -30,6 +30,7 @@ namespace Engine
 namespace Renderer {
     class TemporalUpsampling;
     class FrameInterpolation;
+    class SurfaceCacheSceneGI;
     static constexpr float SceneDistanceFieldBlockWorldSize = 10.0f;
     static constexpr uint32_t SceneStaticDistanceFieldTextureSize = 128;
     static constexpr uint32_t SceneDynamicDistanceFieldTextureSize = 128;
@@ -279,6 +280,7 @@ namespace Renderer {
         std::vector<Engine::PrimitiveSceneProxy*> GatherVisiblePrimitivesCPU(const Engine::SceneView& view) const;
         friend class SceneRenderer;
         friend class RenderModule;
+        friend class DefferedSceneRenderer;
         void UpdateGPUResourceIfNeeded();
         void ApplyPendingUpdates();
         void UpdatePrimitiveGPUResource();
@@ -322,6 +324,7 @@ namespace Renderer {
         SceneGPUResourceInfo m_GPUResourceInfo;
         ShadowMapAllocator m_ShadowMapAllocator;
         Core::BoxSphereBounds m_SceneBounds;
+        std::unique_ptr<SurfaceCacheSceneGI> m_SurfaceCacheGI;
         std::unique_ptr<TemporalUpsampling> m_SuperResolution;
         const Engine::RenderTarget* m_SuperResolutionTarget = nullptr;
         std::unique_ptr<FrameInterpolation> m_FrameInterpolation;

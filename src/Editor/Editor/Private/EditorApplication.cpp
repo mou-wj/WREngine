@@ -20,6 +20,7 @@
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include "ImMainWindow.h"
+#include "SceneInterface.h"
 #include "SceneViewport.h"
 #include "RenderThread.h"
 #include "SlateWidget.h"
@@ -692,6 +693,24 @@ namespace Editor
             if (ImGui::BeginMenu("Settings"))
             {
                 openRenderingSettings = ImGui::MenuItem("Viewport Rendering...");
+                if (auto* scene = m_Scene->GetSceneInterface(); scene && ImGui::BeginMenu("GI"))
+                {
+                    auto& settings = scene->GetSceneSetting();
+                    ImGui::MenuItem("Enable GI", nullptr, &settings.bEnableGlobalIllumination);
+                    ImGui::Separator();
+                    using Method = Engine::EGlobalIlluminationMethod;
+                    if (ImGui::MenuItem("ScreenSpace", nullptr, settings.GlobalIlluminationMethod == Method::ScreenSpace,
+                            settings.bEnableGlobalIllumination))
+                    {
+                        settings.GlobalIlluminationMethod = Method::ScreenSpace;
+                    }
+                    if (ImGui::MenuItem("Flux", nullptr, settings.GlobalIlluminationMethod == Method::Flux,
+                            settings.bEnableGlobalIllumination))
+                    {
+                        settings.GlobalIlluminationMethod = Method::Flux;
+                    }
+                    ImGui::EndMenu();
+                }
                 ImGui::EndMenu();
             }
             ImGui::Separator(); ImGui::Text("%s%s | %zu nodes",m_ProjectDirectory.empty()?"No project":MaterialLibrary::PathText(m_ProjectDirectory.filename()).c_str(),m_Scene->HasUnsavedChanges()?" *":"",GetSceneObjectCount());

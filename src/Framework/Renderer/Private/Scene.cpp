@@ -5,6 +5,7 @@
 #include "RenderThread.h"
 #include "PostProcess/AntiAliasingPostProcess.h"
 #include "PostProcess/FrameInterpolation.h"
+#include "GI/SurfaceCacheSceneGI.h"
 #include "SceneView.h"
 #include "PrimitiveSceneProxy.h"
 #include "PrimitiveComponent.h"
@@ -297,6 +298,10 @@ namespace Renderer {
 
     Scene::~Scene()
     {
+        if (m_SurfaceCacheGI)
+        {
+            RenderCore::ExecuteSync("Release scene GI caches", [this] { m_SurfaceCacheGI.reset(); });
+        }
         Engine::LocalVertexFactoryInstanceManager::Get().RemoveInstanceBlock(m_StaticMeshInstances.TransformBlock);
     }
 

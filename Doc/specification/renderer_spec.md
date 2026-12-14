@@ -100,6 +100,12 @@ MaterialParametersHelper 现支持显式 UV 梯度，Compute 使用 SampleGrad�
 
 [VirtualGeometryViewer](virtualgeometryviewer_spec.md) 直接提供独立实例，调用选择、Raster、Resolve 和 AddVirtualGeometryDeferredShadingPass，不注册到主 Scene。默认 GPU Dynamic LOD，提供 CPU 参考切换、视锥开关和按需 GPU Capture 对比；关闭 Dynamic LOD 才按 MipLevel 检查生成层，界面明确标记其不是完整 Cut。线框同样由 GPU 选择参数驱动。光照封装复用 SceneRenderer 的阴影访问表和级联参数准备，再运行既有 DeferredShadingCS；无 IBL 时不绑定环境参数。主 RenderModule 与 DefferedSceneRenderer 的流程没有改变。
 
+## 主场景的 GI 设置
+
+Editor 的 **Settings → GI** 提供 **Enable GI** 以及 **ScreenSpace**、**Flux** 两项选择。默认启用 ScreenSpace，沿用深度金字塔、屏幕空间漫反射和屏幕空间反射。Flux 在单个完整场景视口使用 Surface Cache、Radiosity、世界探针和 Screen Probe Gather，为不透明材质合成漫反射间接光。Flux 保留已有环境镜面反射，动态反射和硬件光追调试仍可在 GIViewer 中使用。
+
+关闭 GI 后显示直接光、既有 IBL 和天空盒。Flux 缺少可捕获实例或视口不满足当前布局限制时，同样输出基础光照。设置保存在当前编辑器会话中，打开其他工程时沿用。 [Renderer 编排与缓存](../key_implemetion/performance/13-screen-probe-gather.md#主场景的-flux-编排)
+
 ## Surface Cache Material 调用约定
 
 [SurfaceCacheMaterial](../../src/Framework/Renderer/Private/GI/SurfaceCacheMaterial.h) 是 Private/GI 下可由 Renderer 消费者显式调用的材质缓存基础。Initialize 接收实例快照，或用 GatherSceneInstances 在 Scene Flush 后收集，不按主视图剔除；LOD0、材质和局部 SDF 仍由原有 Engine 路径创建。它不自动加入主场景、修改灯光或创建编辑器 UI。
@@ -146,7 +152,7 @@ Viewer 默认显示 `Scene`。选择 `Mesh Cards in Scene` 按需初始化缓存
 
 在 `Reflections / Composite` 查看延迟底色与混合反射的合成。`Ray Direction` 用 RGB 表示世界方向，`Screen Hit` 用 RG 表示屏幕 UV、B 表示置信度。`Geometry Hit` 显示硬件或 SDF 几何命中与距离，`Hit Instance` 按场景实例 ID 着色。`Source` 的青色、品红表示有着色数据和缺少着色数据的硬件命中，绿色为屏幕，黄和橙为 SDF，紫色为世界探针，蓝色为环境。另有 `Roughness`、`Radiance` 和 `Contribution` 查看接收面粗糙度、入射辐射与镜面项。
 
-`Use radiosity in reflections` 控制离屏 Card 光照是否加入反弹项，`Use world cache` 控制粗糙反射的世界缓存回退。当前主场景仍使用 `DefferedSceneRenderer` 的常规 ScreenSpaceGI/SSR。预览反射合成复用同一延迟 GBuffer 与直接光，在延迟漫反射 IBL 之后写入镜面项。 [算法与回退](../key_implemetion/algorithm/21-hybrid-reflections.md)
+`Use radiosity in reflections` 控制离屏 Card 光照是否加入反弹项，`Use world cache` 控制粗糙反射的世界缓存回退。主场景在 ScreenSpace 下沿用 ScreenSpaceGI/SSR，在 Flux 下使用既有环境镜面反射。Viewer 的反射合成复用同一延迟 GBuffer 与直接光，在延迟漫反射 IBL 之后写入镜面项。 [算法与回退](../key_implemetion/algorithm/21-hybrid-reflections.md)
 
 ### 硬件追踪预览
 

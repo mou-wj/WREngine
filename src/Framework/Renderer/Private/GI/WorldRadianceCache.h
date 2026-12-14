@@ -44,7 +44,7 @@ namespace Renderer
         uint32_t GetUpdatedProbeCount() const { return m_UpdatedProbeCount; }
         WorldRadianceCacheParameters Update(RenderCore::RenderGraphBuilder& builder, const Core::Float3& camera,
             uint32_t budget, const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting,
-            const SceneEvnIBLLightParameters& environment, bool bHasEnvironment);
+            const SceneEvnIBLLightParameters& environment, bool bHasEnvironment, bool bIncludeSky = true);
         static void AddDebugPass(RenderCore::RenderGraphBuilder& builder, const WorldRadianceCacheParameters& cache,
             RenderCore::RenderGraphTextureRef output);
         static WorldRadianceCacheRayOutput AddRayLookupPass(RenderCore::RenderGraphBuilder& builder,

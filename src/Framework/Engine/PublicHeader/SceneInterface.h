@@ -29,6 +29,8 @@ namespace Engine {
 
     enum class ETransparencyMethod : uint8_t { Sorted, Weighted, LayeredRefraction };
 
+    enum class EGlobalIlluminationMethod : uint8_t { ScreenSpace, Flux };
+
     enum class ESuperResolutionPreset : uint8_t { Native, Quality, Balanced, Performance, Custom };
 
     enum class ESuperResolutionView : uint32_t
@@ -54,9 +56,11 @@ namespace Engine {
     struct SceneSetting {
         ETransparencyView TransparencyView = ETransparencyView::Composite;
         ETransparencyMethod TransparencyMethod = ETransparencyMethod::Sorted;
+        EGlobalIlluminationMethod GlobalIlluminationMethod = EGlobalIlluminationMethod::ScreenSpace;
         SuperResolutionSettings SuperResolution;
         EFrameInterpolationView FrameInterpolationView = EFrameInterpolationView::Generated;
         bool bPreviewFrameInterpolation = false;
+        bool bEnableGlobalIllumination = true;
         bool bDrawGrid = false;
         bool bDrawLightHints = false;
         // Borrowed light to visualize; nullptr draws no light hint. Remove the

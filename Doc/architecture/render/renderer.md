@@ -97,7 +97,7 @@ Launcher 的 `RenderModule::BeginRender` 同步交付视图族，由渲染线程
 
 Virtual Geometry 的可选流送由 Renderer::VirtualGeometryStreaming 管理每资源的 GPU Page Cache、驻留反馈和后台读取任务，Engine 的 PageStorage 负责压缩文件。Raster 沿原 Shader 参数、RDG 和队列 Fence 编排上传与选择，主场景 Renderer 不自动创建 Cache，也没有替换 RenderCore 的资源所有权或提交机制；接口与生命周期见 [流送实现](../../key_implemetion/performance/11-virtual-geometry-streaming.md)。
 
-Private/GI 的 SurfaceCacheMaterial 与 SurfaceCacheDirectLighting 分别提供表面材质捕获/查询和独立的漫反射直接出射 Radiance 缓存：使用 Engine 静态网格、材质代理和局部 SDF，分别持有材质与光照 Atlas，复用现有灯光、阴影绘制、MeshMaterialShader 和 RDG，由消费者显式重捕获/重算并检查版本；不改变场景、全局距离场或 RHI 的职责，也不自动加入主场景光照。后续 GI 消费者显式持有和调用该缓存，接口及生命周期见 [Surface Cache 工程实现](../../key_implemetion/performance/12-surface-cache-material.md)，投影与查询见 [算法专题](../../key_implemetion/algorithm/16-surface-cache-material.md)。
+Private/GI 的 SurfaceCacheMaterial 与 SurfaceCacheDirectLighting 分别提供表面材质捕获/查询和独立的漫反射直接出射 Radiance 缓存。两者使用 Engine 静态网格、材质代理和局部 SDF，分别持有材质与光照 Atlas，复用现有灯光、阴影绘制、MeshMaterialShader 和 RDG。主场景 Flux 和 GIViewer 分别持有自己的缓存，由各自的消费者编排捕获和更新。接口及生命周期见 [Surface Cache 工程实现](../../key_implemetion/performance/12-surface-cache-material.md)，投影与查询见 [算法专题](../../key_implemetion/algorithm/16-surface-cache-material.md)。
 
 Editor 的 GIViewer 在自己的模块内通过 [GIViewerRenderer](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) 编排独立预览图。材质与直接光照缓存作为 Radiosity 输入，间接出射光单独保存，并与直接出射光一起供世界和屏幕探针查询。世界探针缓存向 Screen Probe 提供可选的远场入射 Radiance，Viewer 直接调用 Renderer 的私有场景与 GI 接口，负责预览编排、Card 与探针预览以及像素检查，输出到自己的颜色目标。阶段选择和模块关系见 [Renderer 使用约定](../../specification/renderer_spec.md#lumen-gi-viewer) 与 [Editor 架构](../app/editor.md)，缓存与 Pass 时序见 [工程专题](../../key_implemetion/performance/13-screen-probe-gather.md)。
 
@@ -148,6 +148,10 @@ SceneRenderer
 ### 5.2 静态网格实例剔除
 
 `Scene` 维护静态网格代理、实例 ID 和 Local Vertex Factory 变换块。`InstanceCullingManager` 按 `Scene` 和 `SceneView` 提供两个查询。CPU 查询返回可见实例，可用同视图的已完成 HZB 执行 GPU 遮挡测试和回读。GPU 查询把视锥和 HZB 结果保留在 RenderGraph 缓冲中。前向和延迟渲染在完整单采样视口用 CPU 视锥结果构建预深度，静态网格绘制阶段消费 GPU 标志生成间接绘制参数。阴影通过 CPU 视锥查询构建直接批次。 [数据与资源寿命](../../key_implemetion/performance/05-assets-materials-and-instance-data.md#场景实例剔除与间接绘制) · [遮挡算法](../../key_implemetion/algorithm/07-screen-space-and-antialiasing.md#hzb-深度金字塔与保守剔除)
+
+### 5.3 主场景的 GI 路径
+
+`RenderModule` 通过 `SceneRenderer::Build` 进入场景构图。延迟 Renderer 读取 `SceneSetting` 的 GI 开关与方案，并在不透明光照之后选择现有屏幕空间通道，或调用场景持有的 `SurfaceCacheSceneGI` 合成 Flux 漫反射间接光。天空、透明及视图叠加依序消费场景颜色。GIViewer 继续使用独立的预览构图入口。 [设置与支持范围](../../specification/renderer_spec.md#主场景的-gi-设置) · [缓存与提交时序](../../key_implemetion/performance/13-screen-probe-gather.md#主场景的-flux-编排)
 
 ## 6. 渲染管线中的角色分工
 

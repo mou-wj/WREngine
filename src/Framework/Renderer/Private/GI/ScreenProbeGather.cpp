@@ -184,6 +184,7 @@ namespace Renderer
         gather->Environment = input.Environment;
         gather->QueryCount = uint32_t(queryCount);
         gather->bHasEnvironment = input.bHasEnvironment ? 1u : 0u;
+        gather->bIncludeSky = input.bIncludeSky ? 1u : 0u;
         gather->bUseWorldCache = world.Candidates ? 1u : 0u;
         gather->Queries = CreateBufferSRV(builder, output.Queries);
         gather->MaterialResults = CreateBufferSRV(builder, queryResults);

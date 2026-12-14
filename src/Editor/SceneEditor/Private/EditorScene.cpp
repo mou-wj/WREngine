@@ -306,6 +306,8 @@ namespace Editor
         std::unique_ptr<Engine::SceneInterface> scene(Engine::GetRenderModuleInstance()->AllocateScene());
         scene->GetSceneSetting().bDrawGrid = true;
         scene->GetSceneSetting().bDrawLightHints = true;
+        scene->GetSceneSetting().bEnableGlobalIllumination = m_Scene->GetSceneSetting().bEnableGlobalIllumination;
+        scene->GetSceneSetting().GlobalIlluminationMethod = m_Scene->GetSceneSetting().GlobalIlluminationMethod;
         // Stage registration before replacing the current scene. These owners stay
         // alive until their borrowed registration/removal commands are consumed.
         try {

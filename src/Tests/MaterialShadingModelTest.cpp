@@ -8,6 +8,7 @@
 #include "MaterialAsset.h"
 #include "MaterialShaderParameter.h"
 #include "RenderGraphBuilder.h"
+#include "RenderGraphDebug.h"
 #include "RenderModule.h"
 #include "RenderResource.h"
 #include "RHIApi.h"
@@ -398,6 +399,112 @@ namespace Test
     };
 
     REGISTER_RENDER_TEST("MaterialShadingModelTest", MaterialShadingModelTest);
+
+    class SceneGlobalIlluminationTest final : public MaterialSceneTestBase
+    {
+    public:
+        void Run() override
+        {
+            MaterialTestTarget target;
+            auto cube = StaticMeshAsset::CreateShape(EBasicMeshShape::Cube);
+            auto neutral = MakeMaterial(EShadingModel::Lit);
+            neutral->GetMaterial()->SetParameter("BaseColor", std::array<float, 4>{0.65f, 0.65f, 0.65f, 1.0f});
+            auto red = MakeMaterial(EShadingModel::Lit);
+            red->GetMaterial()->SetParameter("BaseColor", std::array<float, 4>{0.85f, 0.03f, 0.02f, 1.0f});
+            StaticMeshComponent receiver;
+            receiver.SetStaticMesh(cube->GetMesh());
+            receiver.SetMaterial(0, neutral->GetMaterial());
+            receiver.SetWorldLocation({0, 0, 1.1f});
+            receiver.SetWorldScale({2, 2, 0.25f});
+            StaticMeshComponent donor;
+            donor.SetStaticMesh(cube->GetMesh());
+            donor.SetMaterial(0, red->GetMaterial());
+            donor.SetWorldLocation({-1.05f, 0, 0});
+            donor.SetWorldScale({0.20f, 2, 2.2f});
+            PointLightComponent light;
+            light.SetWorldLocation({-0.50f, 0.35f, -0.25f});
+            light.SetIntensity(8);
+            light.SetAttenuationRadius(6);
+            light.SetCastShadow(false);
+            std::unique_ptr<SceneInterface> scene(m_Renderer->AllocateScene());
+            scene->AddPrimitive(&receiver);
+            scene->AddPrimitive(&donor);
+            scene->AddLight(&light);
+            scene->FlushPendingUpdates();
+
+            Camera camera;
+            camera.SetPosition({0, 0, -3});
+            camera.SetTarget({0, 0, 1});
+            camera.SetPerspective(0.72f, float(Width) / Height, 0.1f, 30);
+            auto& settings = scene->GetSceneSetting();
+            uint64_t frame = 0;
+            using Method = EGlobalIlluminationMethod;
+            const auto render = [&](bool enabled, Method method)
+            {
+                settings.bEnableGlobalIllumination = enabled;
+                settings.GlobalIlluminationMethod = method;
+                SceneView view;
+                view.CameraWorldPos = camera.GetPosition();
+                view.ViewMatrix = camera.GetViewMatrix();
+                view.ProjectionMatrix = camera.GetProjectionMatrix();
+                view.ViewProjectionMatrix = view.ProjectionMatrix * view.ViewMatrix;
+                view.InvViewProjectionMatrix = Core::Inverse(view.ViewProjectionMatrix);
+                view.Viewport = {0, 0, Width, Height};
+                view.bDepthRangeZeroToOne = true;
+                SceneViewFamily family;
+                family.Scene = scene.get();
+                family.RenderTarget = &target;
+                family.AddView(view);
+                family.BuildAllViews();
+                BeginRenderGraphCapture(++frame);
+                m_Renderer->BeginRender(&family);
+                auto graph = EndRenderGraphCapture();
+                Pixels pixels(Width * Height);
+                target.GetRenderTarget()->ReadData(pixels.data(), 0, 0);
+                return std::pair{std::move(graph), std::move(pixels)};
+            };
+            const auto hasPass = [](const std::shared_ptr<const RenderGraphDebugFrame>& frame, const char* name)
+            {
+                return frame && std::ranges::any_of(frame->Graphs, [name](const auto& graph)
+                {
+                    return std::ranges::any_of(graph.Passes, [name](const auto& pass) { return pass.Name == name; });
+                });
+            };
+            const auto [disabledGraph, disabled] = render(false, Method::ScreenSpace);
+            Require(hasPass(disabledGraph, "SceneGI.CopyBaseLighting") && !hasPass(disabledGraph, "ScreenSpaceGIPass"),
+                "GI disabled should display the lighting-only result");
+            const auto [screenGraph, screen] = render(true, Method::ScreenSpace);
+            Require(hasPass(screenGraph, "ScreenSpaceGIPass") && !hasPass(screenGraph, "ScreenProbeIntegration"),
+                "ScreenSpace mode should use the legacy GI pass only");
+            const auto [firstFluxGraph, firstFlux] = render(true, Method::Flux);
+            Require(hasPass(firstFluxGraph, "SurfaceCacheClear") && hasPass(firstFluxGraph, "ScreenProbeIntegration") &&
+                hasPass(firstFluxGraph, "SceneGI.Composite") && !hasPass(firstFluxGraph, "ScreenSpaceGIPass"),
+                "Flux should capture, gather, and composite into the main scene only once");
+            const auto [stableGraph, flux] = render(true, Method::Flux);
+            Require(!hasPass(stableGraph, "SurfaceCacheClear") && hasPass(stableGraph, "ScreenProbeSpatial"),
+                "Flux should reuse its capture and filter the result on the next frame");
+            const float bounce = CenterDifference(flux, disabled);
+            Require(bounce > 0.001f, "Flux should contribute visible indirect lighting to the model");
+
+            donor.SetWorldLocation({-0.95f, 0, 0});
+            scene->FlushPendingUpdates();
+            Require(hasPass(render(true, Method::Flux).first, "SurfaceCacheClear"),
+                "Moving an instance should rebuild the Flux capture");
+            const auto [disabledAgainGraph, disabledAgain] = render(false, Method::Flux);
+            Require(hasPass(disabledAgainGraph, "SceneGI.CopyBaseLighting") && !hasPass(disabledAgainGraph, "ScreenProbeIntegration"),
+                "Disabling Flux should stop scheduling its passes");
+            const auto [restartedGraph, restarted] = render(true, Method::Flux);
+            Require(hasPass(restartedGraph, "SurfaceCacheClear") && CenterDifference(restarted, disabledAgain) > 0.001f,
+                "Re-enabling Flux should rebuild its caches and contribute indirect lighting");
+
+            std::cout << "SCENE_GLOBAL_ILLUMINATION_TEST_OK fluxDifference=" << bounce << std::endl;
+            scene->RemoveLight(&light);
+            scene->RemovePrimitive(&donor);
+            scene->RemovePrimitive(&receiver);
+            scene->FlushPendingUpdates();
+        }
+    };
+    REGISTER_RENDER_TEST("SceneGlobalIlluminationTest", SceneGlobalIlluminationTest);
 
     class MaterialTransparencyTest final : public MaterialSceneTestBase
     {

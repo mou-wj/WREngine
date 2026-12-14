@@ -5,13 +5,35 @@
 #include "GBufferInfo.h"
 #include "DrawSkyPass.h"
 #include "GI/ScreenSpaceGI.h"
+#include "GI/SurfaceCacheSceneGI.h"
 #include <iostream>
 using namespace RenderCore;
 using namespace Engine;
 
 namespace Renderer {
 
-    void DefferedSceneRenderer::Build(RenderCore::RenderGraphBuilder& builder)
+    void DefferedSceneRenderer::Build(RenderGraphBuilder& builder)
+    {
+        const auto settings = Scene->GetSceneSetting();
+        auto& surfaceCacheGI = Scene->m_SurfaceCacheGI;
+        if (settings.bEnableGlobalIllumination && settings.GlobalIlluminationMethod == EGlobalIlluminationMethod::Flux)
+        {
+            if (!surfaceCacheGI)
+            {
+                surfaceCacheGI = std::make_unique<SurfaceCacheSceneGI>();
+            }
+        }
+        else
+        {
+            surfaceCacheGI.reset();
+        }
+
+        const bool bScreenSpaceGI = settings.bEnableGlobalIllumination &&
+            settings.GlobalIlluminationMethod == EGlobalIlluminationMethod::ScreenSpace;
+        BuildPasses(builder, false, false, bScreenSpaceGI, surfaceCacheGI.get());
+    }
+
+    void DefferedSceneRenderer::BuildScreenSpacePreview(RenderGraphBuilder& builder)
     {
         BuildPasses(builder, false);
     }
@@ -26,7 +48,8 @@ namespace Renderer {
         return BuildPasses(builder, false, true);
     }
 
-    RenderGraphTextureRef DefferedSceneRenderer::BuildPasses(RenderGraphBuilder& builder, bool bDeferSpecular, bool bLightingOnly)
+    RenderGraphTextureRef DefferedSceneRenderer::BuildPasses(RenderGraphBuilder& builder, bool bDeferSpecular,
+        bool bLightingOnly, bool bScreenSpaceGI, SurfaceCacheSceneGI* surfaceCacheGI)
     {
         RenderTargetBindingSlots renderTargetBindingSlots;
         renderTargetBindingSlots.NumColorRenderTargets = CreateGBufferInfo({}).NumTargets;
@@ -115,25 +138,28 @@ namespace Renderer {
             {
                 return defferedColor;
             }
-            //构建深度金字塔
-			BuildDepthPyramidPassInput input;
-            input.SceneDepthTexture = SceneTextures.SceneDepth;
-            input.DepthPyramidTexture = SceneTextures.SceneDepthPyramid;
-            AddBuildDepthPyramidPass(builder, input);
-
-			//然后基于深度金字塔和Gbuffer生成屏幕空间反射和漫反射GI
-            ScreenSpaceGIPassInput ssgiInput;
-            ssgiInput.DepthPyramid = SceneTextures.SceneDepthPyramid;
-            ssgiInput.GBufferA = SceneTextures.GBufferA;
-			ssgiInput.GBufferB = SceneTextures.GBufferB;
-			ssgiInput.GBufferC = SceneTextures.GBufferC;
-            ssgiInput.SceneColor = defferedColor;
-            ssgiInput.OutputGI = SceneTextures.SceneColor;
-            ssgiInput.ViewProj = view.ViewProjectionMatrix;
-            ssgiInput.InvViewProj = view.InvViewProjectionMatrix;
-            ssgiInput.CameraPos = view.CameraWorldPos;
-            AddScreenSpaceGIPass(builder, ssgiInput);
-
+            if (bScreenSpaceGI)
+            {
+                AddBuildDepthPyramidPass(builder, {SceneTextures.SceneDepth, SceneTextures.SceneDepthPyramid});
+                ScreenSpaceGIPassInput input;
+                input.DepthPyramid = SceneTextures.SceneDepthPyramid;
+                input.GBufferA = SceneTextures.GBufferA;
+                input.GBufferB = SceneTextures.GBufferB;
+                input.GBufferC = SceneTextures.GBufferC;
+                input.SceneColor = defferedColor;
+                input.OutputGI = SceneTextures.SceneColor;
+                input.ViewProj = view.ViewProjectionMatrix;
+                input.InvViewProj = view.InvViewProjectionMatrix;
+                input.CameraPos = view.CameraWorldPos;
+                AddScreenSpaceGIPass(builder, input);
+            }
+            else
+            {
+                const auto indirect = surfaceCacheGI && Views->Size() == 1
+                    ? surfaceCacheGI->AddPasses(builder, *Scene, view, paramss->GBuffer.GBufferInput)
+                    : nullptr;
+                AddIndirectLightingCompositePass(builder, view, defferedColor, indirect, SceneTextures.SceneColor);
+            }
 
             if (sceneEnvMap != nullptr) {
                 AddDrawSkyBoxPass(builder, sceneEnvMap, SceneTextures.SceneColor, SceneTextures.SceneDepth, view);

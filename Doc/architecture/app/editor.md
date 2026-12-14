@@ -116,6 +116,7 @@ UI 确认只保存工程操作及路径，在下一 TickFrame 的绘制前执行
 
 - Scene：对象列表填满面板的剩余区域，空白处右键创建，对象行右键选中该对象并提供 Delete。原 Duplicate、Remove、Focus selected 按钮和视口操作说明已移除。右侧 Node Properties 只在存在选中组件时显示，根据属性描述生成状态、局部变换及专有参数；空工程、未选中组件或移除最后一个节点后不生成属性窗口，也不命中该面板。折叠会将原栏宽和分隔条空间交给视口；重新选中时恢复已保存的右栏比例。底层复制接口仍保留，面板不提供复制按钮。
 - Ribbon → View：Top / Bottom / Left / Right / Front / Back 六向切换，按钮第二行注明相机所在轴侧，当前固定方向高亮。Orbit 恢复默认斜向环绕角度，Focus selected 聚焦所选对象，无选择时禁用；Viewport controls 在同一页展示选择/清空、光源图标、环绕、平移和缩放的操作说明。切换保留当前焦点和距离，沿用既有透视投影；这里的六向视图不表示已实现正交编辑管线。
+- Settings → GI 在编辑器会话中修改 `SceneSetting` 的启用状态和 ScreenSpace / Flux 选择，主视口下次构图使用新设置。 [GI 使用约定](../../specification/renderer_spec.md#主场景的-gi-设置)
 - 视口：左键点击模型选中最近几何命中，点击空白清空选择；只有按下/松开期间移动始终小于 4 像素且释放仍在视口内才触发。右键拖动环绕、中键平移、滚轮缩放。投影使用实际视口宽高比；场景通过既有 Renderer 绘制。
 - 右上角方向示意属于 SceneEditor：EditorScene 向本帧 SceneView::DrawExtensions 加入回调，Private/EditorViewAxes 在同一 RDG 中以线列表绘制六条半轴、以缩放球面三角形绘制端点。+X 红、+Y 蓝、+Z 绿，负端点用对应淡色；只加载/保存场景颜色，不访问场景深度。默认最大 144 像素，随相机旋转，极小视口不显示。
 - 各球中心以屏幕正向显示 +X/-X、+Y/-Y、+Z/-Z，悬停或按住的球及轴线变黄，沿用原球面明暗。标签由既有 ViewAxes Shader 的小字形生成，不增加字体纹理。EditorSceneViewportWidget 在 Draw 前用 ImGui 鼠标位置和 GUI 遮挡刷新 hover，移出视口/进入其他 GUI 区域会清除高亮；Window 仍独占事件路由与捕获，没有重复投递鼠标事件。

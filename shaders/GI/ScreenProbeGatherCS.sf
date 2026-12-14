@@ -30,7 +30,7 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
             result.Radiance = float4(cache.rgb, 1.0);
             result.Status.y = uint(cache.w);
         }
-        else
+        else if (bIncludeSky != 0u)
         {
             float3 direction = normalize(Queries[index].Direction.xyz);
             float3 sky = bHasEnvironment != 0u

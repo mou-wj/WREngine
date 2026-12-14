@@ -37,7 +37,7 @@ AddCapturePasses 返回的是当前图的参数绑定；Register 每图注册四
 
 CPU 发起批量查询时，`AddSurfaceCacheQueryPass(builder, cache, queries)` 会创建 Query Buffer 并由 RDG 上传；Screen Probe 这种 GPU 生产者可调用接收 `RenderGraphBufferRef` 和 queryCount 的重载，直接把前序 UAV 输出作为 SRV 输入给同一 Query Shader。两种入口共用 `SurfaceCacheQuery` 布局和结果格式，后者不会读回 CPU；Query/Result 均为图内临时数据，不能跨 Builder 缓存。
 
-本阶段不自动挂入 RenderModule 主场景，也不在每帧隐式全场景捕获；独立消费者显式编排，后续 Lighting/Radiosity 可以复用同一缓存与 Lookup，不需要重新从屏幕恢复材质。捕获编排完成标志只表示已经添加 Pass，不表示 GPU 已执行；图构建/执行失败时必须放弃该图和缓存内容，重新捕获或 Release，不能用部分结果继续查询。
+主场景的 Flux 和独立 GIViewer 分别显式编排自己的材质捕获，并通过持久缓存和 Lookup 向 Lighting/Radiosity 提供材质。捕获编排完成标志只表示已经添加 Pass，不表示 GPU 已执行。图构建或执行失败时，消费者需要放弃该图和缓存内容并重新捕获或 Release。 [主场景调用链](13-screen-probe-gather.md#主场景的-flux-编排)
 
 ## 独立直接光照缓存与全量更新
 
@@ -58,7 +58,7 @@ Renderer::AddSurfaceCacheLightingDebugPass(builder, lightParams, queryDebug, rad
 builder.Execute();
 ```
 
-AddUpdatePasses 每次完整清空/重绘缓存阴影并重算 Lighting Atlas；不会清空 Material Atlas。灯颜色、强度、开关、位置/旋转/半径/锥角/投影变化后，在场景更新后再次收集并调用该接口即可；不变时可 Register(builder, material) 复用持久结果。调用方可先 Invalidate；禁止用旧参数继续查询。运行时修改 Scene 不会自动驱动本独立缓存，未接入主场景 GI。
+AddUpdatePasses 每次清空并重绘缓存阴影、重算 Lighting Atlas，保留 Material Atlas。灯颜色、强度、开关、位置、旋转、半径、锥角或投影变化后，Flux 和 GIViewer 都会重新收集灯光并更新缓存，灯光保持不变时以 Register(builder, material) 复用持久结果。
 
 Material 的 Initialize、Release、AddCapturePasses 更新 Revision。Lighting 的 IsValidFor/Register 检查对象身份与 Revision，重新捕获后旧 Lighting 会被拒绝，AddUpdatePasses 完成构图后发布新版本。物体变换、几何、材质代理、SDF 分配变化仍按第一阶段约定：退休旧用户，Release/Initialize 新实例快照，AddCapturePasses，再 AddUpdatePasses。相同 Atlas 尺寸可复用 Lighting 分配；尺寸改变须在退休后 Release/Initialize Lighting。不能仅改组件而继续使用旧快照；失效机制是显式的全量重建流程，没有引入 Scene 监听或增量脏卡系统。
 

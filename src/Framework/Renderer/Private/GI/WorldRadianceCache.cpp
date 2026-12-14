@@ -35,6 +35,7 @@ namespace Renderer
         SHADER_PARAMETER(uint32_t, DirectionSize)
         SHADER_PARAMETER(float, TraceDistance)
         SHADER_PARAMETER(uint32_t, bHasEnvironment)
+        SHADER_PARAMETER(uint32_t, bIncludeSky)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(WorldRadianceUpdateRecord, Updates)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQuery, WorldQueries)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQueryResult, WorldHits)
@@ -196,7 +197,7 @@ namespace Renderer
 
     WorldRadianceCacheParameters WorldRadianceCache::Update(RenderGraphBuilder& builder, const Core::Float3& camera,
         uint32_t budget, const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting,
-        const SceneEvnIBLLightParameters& environment, bool bHasEnvironment)
+        const SceneEvnIBLLightParameters& environment, bool bHasEnvironment, bool bIncludeSky)
     {
         if (!std::isfinite(camera.X) || !std::isfinite(camera.Y) || !std::isfinite(camera.Z) ||
             std::max({std::abs(camera.X), std::abs(camera.Y), std::abs(camera.Z)}) > 1e8f)
@@ -319,6 +320,7 @@ namespace Renderer
             store->DirectionSize = DirectionSize;
             store->TraceDistance = TraceDistance;
             store->bHasEnvironment = bHasEnvironment ? 1u : 0u;
+            store->bIncludeSky = bIncludeSky ? 1u : 0u;
             store->Updates = rays->Updates;
             store->WorldQueries = ReadBuffer(builder, queries);
             store->WorldHits = ReadBuffer(builder, hits);

@@ -15,6 +15,8 @@ namespace Renderer
         Core::Mat4 LocalToWorld = Core::Mat4::Identity();
         std::shared_ptr<Engine::StaticMeshRenderData> RenderData;
         std::vector<std::shared_ptr<const Engine::MaterialRenderProxy>> Materials;
+
+        bool operator==(const SurfaceCacheMeshInstance&) const = default;
     };
 
     // World-aligned orthographic capture. Each tile belongs to exactly one instance.

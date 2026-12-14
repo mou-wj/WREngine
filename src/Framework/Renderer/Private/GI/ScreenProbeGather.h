@@ -38,6 +38,7 @@ namespace Renderer
         SHADER_PARAMETER_STRUCT_REFERENCE(SceneEvnIBLLightParameters, Environment)
         SHADER_PARAMETER(uint32_t, QueryCount)
         SHADER_PARAMETER(uint32_t, bHasEnvironment)
+        SHADER_PARAMETER(uint32_t, bIncludeSky)
         SHADER_PARAMETER(uint32_t, bUseWorldCache)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQuery, Queries)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQueryResult, MaterialResults)
@@ -78,6 +79,7 @@ namespace Renderer
         RenderCore::RenderGraphTextureRef IndirectDiffuseOutput = nullptr;
         RenderCore::RenderGraphTextureRef DebugOutput = nullptr;
         bool bHasEnvironment = false;
+        bool bIncludeSky = true;
         bool bWriteDefaultDebug = true;
         uint32_t TileSize = 8;
         uint32_t RaysPerProbe = 8;

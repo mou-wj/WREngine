@@ -1,0 +1,18 @@
+#include "/Generated/ShaderParameters/SceneIndirectLightingCompositeParameters.sf"
+
+[numthreads(8, 8, 1)]
+void MainCS(uint3 thread : SV_DispatchThreadID)
+{
+    if (any(thread.xy >= ViewSize))
+    {
+        return;
+    }
+
+    uint2 pixel = ViewOffset + thread.xy;
+    float3 color = BaseLighting.Load(int3(pixel, 0)).rgb;
+    if (bAddIndirect != 0u)
+    {
+        color += IndirectDiffuse.Load(int3(pixel, 0)).rgb;
+    }
+    SceneOutput[pixel] = float4(color, 1.0);
+}
