@@ -3,11 +3,14 @@
 #include "/core/ShadingContext.sf"
 #if MATERIAL_SHADING_MODEL != SHADINGMODEL_UNLIT
 #include "/core/SceneParametersHelper.sf"
-#include "/core/EnvIBLParametersHelper.sf"
 #else
 #include "/core/ShadingCommon.sf"
 #endif
 #include "/core/MaterialParametersHelper.sf"
+#if MATERIAL_SHADING_MODEL != SHADINGMODEL_UNLIT
+// Declare all storage buffers before the IBL textures consume OpenGL binding numbers.
+#include "/core/EnvIBLParametersHelper.sf"
+#endif
 #include "/Generated/ShaderParameters/TransparencyPixelParameters.sf"
 
 float3 ReadRefractionTap(float2 pixel, float surfaceDepth, float3 fallback)
@@ -26,11 +29,12 @@ float3 ReadRefractionTap(float2 pixel, float surfaceDepth, float3 fallback)
 float3 SampleRefraction(ShadingContext context, MaterialData material, float3 normal, float3 view, float3 pixel,
     out float2 displacement)
 {
+    MaterialGPUData parameters = GetMaterialData(MaterialID);
     float ior = material.IndexOfRefraction;
     float3 transmitted = refract(-view, normal, rcp(ior));
-    float distanceInMedium = TransparencyOptics.z / max(0.1, abs(dot(normal, transmitted)));
+    float distanceInMedium = parameters.AbsorptionThickness.w / max(0.1, abs(dot(normal, transmitted)));
     // Approximate a single slab by projecting the offset from its unrefracted exit point.
-    float3 displaced = context.WorldPosition + (transmitted + view) * (distanceInMedium * TransparencyOptics.w);
+    float3 displaced = context.WorldPosition + (transmitted + view) * (distanceInMedium * parameters.RefractionStrength);
     float4 sourceClip = mul(ViewProjection, float4(context.WorldPosition, 1.0));
     float4 exitClip = mul(ViewProjection, float4(displaced, 1.0));
     float2 exitPixel = pixel.xy;
@@ -42,12 +46,12 @@ float3 SampleRefraction(ShadingContext context, MaterialData material, float3 no
     displacement = (exitPixel - pixel.xy) * TransparencyPixelSize;
 
     float3 centerColor = TransparencyBackground.Load(int3(int2(pixel.xy), 0)).rgb;
-    float2 spread = float2(1.0, 1.0) * (3.0 * material.Roughness * material.Roughness * TransparencyOptics.w);
+    float2 spread = float2(1.0, 1.0) * (3.0 * material.Roughness * material.Roughness * parameters.RefractionStrength);
     float3 background = 0.25 * (ReadRefractionTap(exitPixel + float2(spread.x, spread.y), pixel.z, centerColor) +
         ReadRefractionTap(exitPixel + float2(spread.x, -spread.y), pixel.z, centerColor) +
         ReadRefractionTap(exitPixel + float2(-spread.x, spread.y), pixel.z, centerColor) +
         ReadRefractionTap(exitPixel - spread, pixel.z, centerColor));
-    float3 absorption = exp(-TransparencyAbsorption * distanceInMedium);
+    float3 absorption = exp(-parameters.AbsorptionThickness.rgb * distanceInMedium);
     return background * absorption;
 }
 
@@ -76,8 +80,8 @@ float4 ShadeTransparency(VertexFactoryVSToPS input, float4 screenPosition)
     ShadingContext context;
     VertexFactoryFillShadingContext(input, context);
     MaterialData material = BuildMaterialData(context.UV0);
-    material.Transmission = TransparencyOptics.y;
-    material.IndexOfRefraction = TransparencyOptics.x;
+    material.Transmission = GetMaterialData(MaterialID).Transmission;
+    material.IndexOfRefraction = GetMaterialData(MaterialID).SurfaceData.w;
     float3 normal = HasMaterialTexture(MATERIAL_TEXTURE_NORMAL) ?
         normalize(mul(material.NormalTS, context.TangentToWorld)) : normalize(context.WorldNormal);
     float3 view = normalize(context.ViewDirection);

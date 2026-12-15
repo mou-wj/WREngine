@@ -4,6 +4,7 @@
 #include "../Framework/Renderer/Private/VirtualGeometry/VirtualGeometryLODSelection.h"
 #include "StaticMesh.h"
 #include "MaterialAsset.h"
+#include "MaterialShaderParameter.h"
 #include "TextureAsset.h"
 #include "GlobalShader.h"
 #include "Transform.hpp"
@@ -215,6 +216,11 @@ namespace Test
                     }
                 });
                 graph.Execute();
+                const auto stats = Engine::MaterialShaderParameterManager::Get().GetStatistics();
+                if (threshold > 0 && (stats.UploadedBytes || stats.RegisteredMaterialCount != materials.size()))
+                {
+                    throw std::runtime_error("Virtual geometry LOD change rebuilt material slots");
+                }
                 const auto fence = targets[0]->GetTracker().GetLastAccessFence();
                 GRHIApi->GetQueue(fence.QueueType)->WaitValue(fence.Value);
                 if (immediateRead)

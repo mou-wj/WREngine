@@ -359,21 +359,6 @@ namespace RHIOpenGL
                 }
                 break;
             }
-            case RHI::RHIShaderResourceParameter::EType::Sampler:
-            {
-                auto* sampler = dynamic_cast<OpenGLSampler*>(resourceParam.GetResourceAs<RHI::RHISampler>());
-                if (shader)
-                {
-                    for (const auto& combined : shader->GetShaderReflection().CombinedBindings)
-                    {
-                        if (combined.SamplerBinding == slot)
-                        {
-                            glBindSampler(combined.CombinedBinding, sampler ? sampler->GetHandle() : 0u);
-                        }
-                    }
-                }
-                break;
-            }
             case RHI::RHIShaderResourceParameter::EType::UniformBuffer:
             {
                 auto* buffer = dynamic_cast<OpenGLBuffer*>(resourceParam.GetResourceAs<RHI::RHIBuffer>());
@@ -418,6 +403,29 @@ namespace RHIOpenGL
             case RHI::RHIShaderResourceParameter::EType::AccelerationStructure:
             default:
                 break;
+            }
+        }
+
+        // ResourceBindings has no ordering guarantee. Texture binds clear stale samplers,
+        // so apply the reflected texture/sampler pairs after all texture units are set.
+        if (!shader)
+        {
+            return;
+        }
+        for (const auto& resource : parameter.ResourceParameters)
+        {
+            if (resource.Type != RHI::RHIShaderResourceParameter::EType::Sampler)
+            {
+                continue;
+            }
+            const auto slot = resource.Index + resource.ArrayIndex;
+            auto* sampler = dynamic_cast<OpenGLSampler*>(resource.GetResourceAs<RHI::RHISampler>());
+            for (const auto& combined : shader->GetShaderReflection().CombinedBindings)
+            {
+                if (combined.SamplerBinding == slot)
+                {
+                    glBindSampler(combined.CombinedBinding, sampler ? sampler->GetHandle() : 0u);
+                }
             }
         }
     }

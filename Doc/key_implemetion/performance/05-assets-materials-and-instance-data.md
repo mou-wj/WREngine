@@ -63,9 +63,40 @@ MaterialAsset 保存母材质的运行时 Key。网格组件按需创建独占�
 
 [Material.cpp](../../../src/Framework/Engine/Private/Material.cpp) 发布不可变参数/状态快照。动态参数仅改变 Parameters revision；CullMode/TwoSided/BlendMode 改 RenderState；ShadingModel 改 Compilation 并替换 MaterialResource。批次捕获 shared_ptr，保证它仍被引用期间 CPU 参数不被编辑覆盖，不等于 GPU 自动安全退休。
 
-MaterialResource 保存编译输入、请求过的 Shader 强引用与最后请求错误，查询复用全局 ShaderMap。当前程序固定 BuiltinSurface；前向/延迟 Surface Pass 显式拒绝未实现的 Masked/Translucent。不能根据 Opacity 参数存在就宣称透明流程已接通。
+MaterialResource 保存编译输入、请求过的 Shader 强引用与最后请求错误，查询复用全局 ShaderMap。当前程序固定 BuiltinSurface。Masked 在深度与表面着色阶段执行覆盖测试，Translucent 和 Additive 由独立透明 Pass 处理。
 
 名称、语义、类型构成参数 key；同名 BaseColor 向量和纹理可并存。构建绑定见 MaterialShaderParameter.cpp，默认纹理取 RenderCore globals，不作为 TextureAsset 或序列化依赖。各值和 TextureMask 位定义仍必须与 Shader 一致。
+
+### 全局材质参数表
+
+从 [Material.h](../../../src/Framework/Engine/PublicHeader/Material.h) 的 `MaterialShaderSlot` 开始，沿 [管理器声明](../../../src/Framework/Engine/PublicHeader/MaterialShaderParameter.h)、[管理器实现](../../../src/Framework/Engine/Private/MaterialShaderParameter.cpp)、[Shader 取数](../../../shaders/core/MaterialParametersHelper.sf) 可以跟踪一次参数变更。资产 Key 标识业务资源，MaterialID 只在当前 GPU 表中有效，不写入工程。默认纹理和采样器必须已初始化。
+
+1. **发布与注册**。控制线程完成参数修改并发布快照，场景沿原有渲染命令交给渲染线程。母材质与各个实例独立分配身份，同一对象的旧、新快照共享身份。只有渲染线程操作 ID、镜像、缓存及退役队列。管理器不持有业务对象，槽位用弱引用校验身份。第一次绑定将默认记录写入槽 0，正常 ID 从 1 开始。
+2. **版本与脏数据**。`RegisterMaterial` 比较 Parameters、RenderState、Compilation。命中时直接返回 ID。版本变化才从快照解析最终值，父材质修改也改变实例有效版本。与 CPU 镜像逐字节比较后，仅变化的数值写入以 ID 排序的 map。同一槽位覆盖中间修改。纹理替换会更新引用并清除图内纹理绑定，即使 TextureMask 不变也会重新绑定。纹理缺失或尚无 RHI 对象时用平坦法线或白色，并清对应位。
+3. **图内绑定**。`Bind` 调用 `UpdateGPUResources`，图的参数分配器持有 GraphBindings，管理器只存弱引用。每代外部缓冲在同图共用一个 SRV，纹理按 ID 缓存图内引用。首次遇到脏数据才插入 Graphics 队列的 `UploadMaterialTable`。Pass 参数用 `RDG_BUFFER_ACCESS` 声明 TransferDest，消费 Pass 声明结构化缓冲 SRV。构图期间补齐记录，RDG 工作线程录制时按连续 ID 合并，起始字节为首 ID × 128，长度为记录数 × 128。每段调用一次 RHI UpdateBuffer，沿用后端 staging。无变化时不加上传 Pass。
+4. **容量与图边界**。缓冲从 64 个槽开始，容量不足时按 2 倍增长，按原 ID 重填全部活跃记录。若同图先有 Draw 绑定旧缓冲，旧 Pass 只能写入旧容量内的记录，后续绑定使用新 SRV。统计累计该图各代实际录制的区间。扩容图可有多个上传 Pass。未执行就销毁的图保留脏记录，下次重新调度。当前假设按顺序构建、执行各图，且提交前完成材质编辑。同图同一 ID 不能为不同 Draw 保留两个独立数值版本。
+5. **提交与回收**。[RenderGraphBuilder](../../../src/Framework/RenderCore/Private/RenderGraphBuilder.cpp) 等录制任务完成后提交并回填外部资源状态与 Fence。图内跨队列顺序由 RDG 维护。下次开始使用表时分别记下图形和计算队列最后访问。写入前检查此前计算读，跨图计算首次读检查图形上传，未完成才等对应时间线。身份过期后停止使用槽位，待相关 Fence 完成再放回空闲栈。旧缓冲和替换下来的纹理还需检查自身最后访问。未再使用表时残留记录可保留到关闭。[MeshMaterialShaderMap::Clear](../../../src/Framework/Engine/Private/MaterialCore.cpp) 在释放全局默认资源前释放表，不加每帧 WaitIdle。
+6. **诊断与成本**。[MaterialEditor](../../../src/Editor/MaterialEditor/Private/EditorMaterialPanel.cpp) 展开 GPU material table 才通过 ExecuteSync 读取统计与单槽镜像。GraphNumber 按使用表的图递增，和显示帧数不一定相等。LastUploadGraph 表示已录制的上传，不表示 GPU 已完成。Registered 是累计注册数，Active 含默认槽。每张使用表的图首次绑定扫描槽位，成本随历史槽位高水位增长。每次脏记录插入为 O(log D)，D 为待上传槽数，合并遍历 O(D)。图内普通复用不重新求值。
+
+#### 数值布局与消费者
+
+`MaterialGPUData` 由同一份 ShaderParameter 元数据生成结构化缓冲元素声明。CPU 用 sizeof、alignof 和 offsetof 断言，元素 16 字节对齐，步长 128 字节。下表偏移以字节计。结构中没有指针或图资源。
+
+| 偏移 | 字段 | 分量 |
+| --- | --- | --- |
+| 0 | BaseColor | RGBA |
+| 16 | EmissiveOpacity | 自发光 RGB、Opacity |
+| 32 | PBRData | Metallic、Roughness、Specular、AO |
+| 48 | UVTransform | Tiling.xy、Offset.xy |
+| 64 | SurfaceData | NormalIntensity、OpacityMask、AlphaCutoff、透明折射率 |
+| 80 | ShadingModelData | 现有着色模型专用四分量 |
+| 96 / 100 | TextureMask / ShadingModelID | 两个 uint32，位定义见[材质架构](../../architecture/material.md#6-shader-参数与支持范围) |
+| 104 / 108 | Transmission / RefractionStrength | 两个 float，加色材质 Transmission 为零 |
+| 112 | AbsorptionThickness | 非负吸收 RGB、厚度 |
+
+[静态网格](../../../src/Framework/Renderer/Private/StaticMeshMaterialShader.h)、[透明](../../../src/Framework/Renderer/Private/TransparencyRender.cpp)和 [Card 捕获](../../../src/Framework/Renderer/Private/GI/SurfaceCacheMaterial.cpp) 从表取数，像素着色采用原有纹理采样。[VG Resolve](../../../src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryMaterialResolvePass.cpp) 按实例与 Cluster 的材质槽选择有效代理，使用同一张表和显式 SampleGrad。换 LOD 不改变身份。[GI 硬件命中](07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg) 在 Compute 中按 Section 读 ID，纹理属性沿用 Card 结果。材质变化通过原有 Surface Cache 快照判断触发重捕获，表上传本身不使 GI 几何失效。
+
+[MaterialTableTest、SceneGlobalIlluminationTest](../../../src/Tests/MaterialShadingModelTest.cpp) 与 [VirtualGeometryLODRenderTest](../../../src/Tests/VirtualGeometryLODRenderTest.cpp) 可检查读回、跨图复用和缓存响应。见[验证及成本对照](../../dev/bugfix/故障与修复记录-2026-12-15.md)和[后续限制](../../dev/optimize/优化点-2026-12-15.md)。
 
 ## 环境光计算产物管理
 

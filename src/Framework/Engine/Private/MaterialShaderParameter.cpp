@@ -3,76 +3,619 @@
 #include "TextureAsset.h"
 #include "RenderGraphBuilder.h"
 #include "RenderResource.h"
+#include "RHICommandContex.h"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <map>
 #include <stdexcept>
+#include <unordered_set>
 
 using namespace RHI;
 using namespace RenderCore;
-namespace Engine {
-void BuildShaderParameters(const MaterialRenderProxy* proxy, RenderGraphBuilder& builder, MaterialShaderParameters& out)
+
+namespace Engine
 {
-    if (!proxy || !GlobalWhiteTexture || !GlobalFlatNormalTexture) throw std::runtime_error("Material defaults are not initialized");
-    const auto scalar = [&](const char* name) {
-        return std::get<float>(proxy->GetParameter(name,EMaterialParameterType::Scalar)->GetValueVariant());
+    namespace
+    {
+        using TextureSet = std::array<RenderTextureSP, 5>;
+
+        void EvaluateUniforms(const MaterialRenderProxy& proxy, MaterialUniformData& out)
+        {
+            const auto scalar = [&](const char* name) {
+                return std::get<float>(proxy.GetParameter(name,EMaterialParameterType::Scalar)->GetValueVariant());
+            };
+            const auto vector = [&](const char* name) {
+                return std::get<std::array<float,4>>(proxy.GetParameter(name,EMaterialParameterType::Vector)->GetValueVariant());
+            };
+            const auto baseColor = vector("BaseColor");
+            const auto emissive = vector("EmissiveColor");
+            const auto tiling = vector("UVTiling");
+            const auto offset = vector("UVOffset");
+            out.BaseColor = {baseColor[0],baseColor[1],baseColor[2],baseColor[3]};
+            out.EmissiveColor = {emissive[0],emissive[1],emissive[2]};
+            out.Opacity = scalar("Opacity");
+            out.OpacityMask = scalar("OpacityMask");
+            out.Metallic = scalar("Metallic");
+            out.Roughness = scalar("Roughness");
+            out.Specular = scalar("Specular");
+            out.AmbientOcclusion = scalar("AmbientOcclusion");
+            out.NormalIntensity = scalar("NormalIntensity");
+            out.UVTiling = {tiling[0],tiling[1]};
+            out.UVOffset = {offset[0],offset[1]};
+            out.AlphaCutoff = proxy.GetBlendMode() == EBlendMode::Masked ?
+                std::clamp(scalar("AlphaCutoff"), 0.0f, 1.0f) : 0.0f;
+            const auto saturate = [](float value) { return std::clamp(value, 0.0f, 1.0f); };
+            out.ShadingModelData = {};
+            if (proxy.GetShadingModel() == EShadingModel::Subsurface)
+            {
+                const auto subsurface = vector("SubsurfaceColor");
+                const float strength = saturate(scalar("SubsurfaceStrength"));
+                out.ShadingModelData = {saturate(subsurface[0]) * strength, saturate(subsurface[1]) * strength,
+                    saturate(subsurface[2]) * strength, saturate(scalar("SubsurfaceRadius"))};
+            }
+            else if (proxy.GetShadingModel() == EShadingModel::ClearCoat)
+            {
+                out.ShadingModelData = {saturate(scalar("ClearCoatStrength")), saturate(scalar("ClearCoatRoughness")), 0.0f, 0.0f};
+            }
+            else if (proxy.GetShadingModel() == EShadingModel::Anisotropic)
+            {
+                const float anisotropy = std::clamp(scalar("Anisotropy"), -1.0f, 1.0f);
+                out.ShadingModelData.Z = (std::round(anisotropy * 127.0f) + 128.0f) / 255.0f;
+            }
+            else if (proxy.GetShadingModel() == EShadingModel::Cloth)
+            {
+                const auto sheen = vector("SheenColor");
+                const float strength = saturate(scalar("SheenStrength"));
+                out.ShadingModelData = {saturate(sheen[0]) * strength, saturate(sheen[1]) * strength, saturate(sheen[2]) * strength, 0.0f};
+            }
+        }
+
+        uint32_t ResolveTextures(const MaterialRenderProxy* proxy, TextureSet& textures)
+        {
+            if (!GlobalWhiteTexture || !GlobalFlatNormalTexture || !GlobalSampler)
+            {
+                throw std::runtime_error("Material defaults are not initialized");
+            }
+
+            constexpr const char* names[] = {"BaseColor", "Opacity", "Normal", "ORM", "Emissive"};
+            uint32_t mask = 0;
+            for (size_t i = 0; i < textures.size(); ++i)
+            {
+                const auto* parameter = proxy ? proxy->GetParameter(names[i], EMaterialParameterType::Texture) : nullptr;
+                auto asset = parameter ? std::get<std::shared_ptr<TextureAsset>>(parameter->GetValueVariant()) : nullptr;
+                auto texture = asset ? AssetResourceMgr::FindTexture(asset->GetResourceKey()) : nullptr;
+                if (texture && texture->GetRHI())
+                {
+                    textures[i] = std::move(texture);
+                    mask |= 1u << i;
+                }
+                else
+                {
+                    textures[i] = i == 2 ? GlobalFlatNormalTexture : GlobalWhiteTexture;
+                }
+            }
+            return mask;
+        }
+
+        MaterialTextureParameters BindTextures(RenderGraphBuilder& builder, const TextureSet& textures, uint32_t mask)
+        {
+            const auto bind = [&](const RenderTextureSP& texture)
+            {
+                const auto name = "MaterialTexture#" + std::to_string(reinterpret_cast<uintptr_t>(texture->GetRHI()));
+                return builder.RegisterExternalTexture(name, texture.get());
+            };
+            MaterialTextureParameters result{};
+            result.TextureMask = mask;
+            result.BaseColorTexture = bind(textures[0]);
+            result.OpacityTexture = bind(textures[1]);
+            result.NormalTexture = bind(textures[2]);
+            result.ORMTexture = bind(textures[3]);
+            result.EmissiveTexture = bind(textures[4]);
+            return result;
+        }
+
+        MaterialGPUData Pack(const MaterialRenderProxy& proxy, TextureSet& textures)
+        {
+            MaterialUniformData u{};
+            EvaluateUniforms(proxy, u);
+            MaterialGPUData data{};
+            data.BaseColor = u.BaseColor;
+            data.EmissiveOpacity = {u.EmissiveColor.X, u.EmissiveColor.Y, u.EmissiveColor.Z, u.Opacity};
+            data.PBRData = {u.Metallic, u.Roughness, u.Specular, u.AmbientOcclusion};
+            data.UVTransform = {u.UVTiling.X, u.UVTiling.Y, u.UVOffset.X, u.UVOffset.Y};
+            data.SurfaceData = {u.NormalIntensity, u.OpacityMask, u.AlphaCutoff, 0};
+            data.ShadingModelData = u.ShadingModelData;
+            data.TextureMask = ResolveTextures(&proxy, textures);
+            data.ShadingModelID = static_cast<uint32_t>(proxy.GetShadingModel());
+            if (IsTransparentBlend(proxy.GetBlendMode()))
+            {
+                const auto scalar = [&](const char* name)
+                {
+                    return std::get<float>(proxy.GetParameter(name, EMaterialParameterType::Scalar)->GetValueVariant());
+                };
+                const auto absorption = std::get<std::array<float, 4>>(
+                    proxy.GetParameter("Absorption", EMaterialParameterType::Vector)->GetValueVariant());
+                data.SurfaceData.W = std::clamp(scalar("IndexOfRefraction"), 1.0f, 3.0f);
+                data.Transmission = proxy.GetBlendMode() == EBlendMode::Additive ? 0.0f : std::clamp(scalar("Transmission"), 0.0f, 1.0f);
+                data.RefractionStrength = std::clamp(scalar("RefractionStrength"), 0.0f, 1.0f);
+                data.AbsorptionThickness = {std::max(0.0f, absorption[0]), std::max(0.0f, absorption[1]),
+                                            std::max(0.0f, absorption[2]), std::max(0.0f, scalar("Thickness"))};
+            }
+            return data;
+        }
+
+        bool Complete(RHIFence fence)
+        {
+            return !fence.Value || GRHIApi->GetQueue(fence.QueueType)->GetSyncPoint()->GetCurrentValue() >= fence.Value;
+        }
+
+        void WaitForAccess(RHIFence fence)
+        {
+            if (!Complete(fence))
+            {
+                GRHIApi->GetQueue(fence.QueueType)->WaitValue(fence.Value);
+            }
+        }
+
+        // Separate graphs may read the same generation on independent queues.
+        struct MaterialAccess
+        {
+            RHIFence Graphics;
+            RHIFence Compute;
+
+            bool IsComplete() const { return Complete(Graphics) && Complete(Compute); }
+        };
+
+        BEGIN_SHADER_PARAMETER_STRUCT(MaterialUploadParameters)
+            RDG_BUFFER_ACCESS(Buffer, ERHIResourceAccess::TransferDest)
+        END_SHADER_PARAMETER_STRUCT(MaterialUploadParameters)
+
+        struct MaterialUpload
+        {
+            std::map<MaterialID, MaterialGPUData> Records;
+            std::shared_ptr<MaterialUpload> PreviousGeneration;
+            uint32_t Ranges = 0;
+            bool bScheduled = false;
+            bool bRecorded = false;
+
+            void Record(RHICommandListBase& cmd, RHIBuffer* buffer)
+            {
+                std::vector<MaterialGPUData> range;
+                for (auto it = Records.begin(); it != Records.end();)
+                {
+                    const auto first = it->first;
+                    range.clear();
+                    do
+                    {
+                        range.push_back(it->second);
+                        ++it;
+                    } while (it != Records.end() && it->first == first + range.size());
+
+                    RHIUpdateBufferRegion region;
+                    region.Offset = first * sizeof(MaterialGPUData);
+                    region.Size = static_cast<uint32_t>(range.size() * sizeof(MaterialGPUData));
+                    GRHIApi->UpdateBuffer(cmd, buffer, range.data(), region);
+                    ++Ranges;
+                }
+                bRecorded = true;
+            }
+        };
+
+        // Only the graph arena owns RDG handles. Each buffer generation has its own upload pass.
+        struct GraphBindings
+        {
+            RenderGraphBuilder* Builder = nullptr;
+            RenderGraphBufferSRVRef View = nullptr;
+            std::unordered_map<MaterialID, MaterialTextureParameters> Textures;
+        };
+    }
+
+    struct MaterialShaderParameterManager::State
+    {
+        struct Slot
+        {
+            std::weak_ptr<MaterialShaderSlot> Owner;
+            MaterialRevisions Revisions;
+            MaterialGPUData Data{};
+            TextureSet Textures;
+            uint64_t LastUpload = 0;
+            bool bActive = false;
+        };
+
+        std::vector<Slot> Slots;
+        std::vector<MaterialID> Free;
+        std::vector<std::pair<MaterialID, MaterialAccess>> Pending;
+        RenderBufferSP Buffer;
+        std::vector<std::pair<RenderBufferSP, MaterialAccess>> OldBuffers;
+        std::vector<std::pair<RenderTextureSP, MaterialAccess>> OldTextures;
+        std::weak_ptr<GraphBindings> Current;
+        std::shared_ptr<MaterialUpload> Upload;
+        MaterialTableStats Stats;
+        MaterialAccess LastAccess;
+        RHIFence LastGraphicsUpload;
+
+        State()
+        {
+            auto& fallback = Slots.emplace_back();
+            fallback.Data = Pack(*Material().GetRenderProxyShared(), fallback.Textures);
+            fallback.bActive = true;
+        }
+
+        void Collect()
+        {
+            const auto retired = [](const auto& entry)
+            {
+                return entry.second.IsComplete() && Complete(entry.first->GetTracker().GetLastAccessFence());
+            };
+            std::erase_if(OldTextures, retired);
+            std::erase_if(OldBuffers, retired);
+
+            for (MaterialID id = 1; id < Slots.size(); ++id)
+            {
+                auto& slot = Slots[id];
+                if (slot.bActive && slot.Owner.expired())
+                {
+                    slot.bActive = false;
+                    Pending.emplace_back(id, LastAccess);
+                    if (Upload)
+                    {
+                        Upload->Records.erase(id);
+                        if (Upload->Records.empty())
+                        {
+                            Upload.reset();
+                        }
+                    }
+                }
+            }
+            std::erase_if(Pending, [&](const auto& entry)
+            {
+                if (!entry.second.IsComplete())
+                {
+                    return false;
+                }
+                for (auto& texture : Slots[entry.first].Textures)
+                {
+                    if (!Complete(texture->GetTracker().GetLastAccessFence()))
+                    {
+                        OldTextures.emplace_back(std::move(texture), LastAccess);
+                    }
+                }
+                Slots[entry.first] = {};
+                Free.push_back(entry.first);
+                return true;
+            });
+        }
+
+        std::shared_ptr<GraphBindings> Begin(RenderGraphBuilder& builder)
+        {
+            auto graph = Current.lock();
+            if (graph && graph->Builder == &builder)
+            {
+                return graph;
+            }
+
+            if (Buffer)
+            {
+                const auto fence = Buffer->GetTracker().GetLastAccessFence();
+                if (fence.QueueType == EQueueType::Compute)
+                {
+                    LastAccess.Compute = fence;
+                }
+                else
+                {
+                    LastAccess.Graphics = fence;
+                    if (Upload && Upload->bRecorded)
+                    {
+                        LastGraphicsUpload = fence;
+                    }
+                }
+            }
+            // A graph discarded before execution must leave its dirty slots pending.
+            if (Upload && Upload->bRecorded)
+            {
+                for (const auto& [id, data] : Upload->Records)
+                {
+                    Slots[id].LastUpload = Stats.GraphNumber;
+                }
+                Upload.reset();
+            }
+            if (Upload)
+            {
+                Upload->bScheduled = false;
+                Upload->PreviousGeneration.reset();
+            }
+            Collect();
+            ++Stats.GraphNumber;
+            auto* owner = builder.AllocateParameter<std::shared_ptr<GraphBindings>>();
+            *owner = std::make_shared<GraphBindings>();
+            (*owner)->Builder = &builder;
+            Current = *owner;
+            return *owner;
+        }
+
+        void Queue(MaterialID id)
+        {
+            if (!Upload)
+            {
+                Upload = std::make_shared<MaterialUpload>();
+            }
+            Upload->Records.insert_or_assign(id, Slots[id].Data);
+        }
+
+        void Grow(GraphBindings& graph)
+        {
+            uint32_t capacity = Stats.Capacity ? Stats.Capacity : 64;
+            while (capacity < Slots.size())
+            {
+                capacity *= 2;
+            }
+            RHIBufferDesc desc;
+            desc.Stride = sizeof(MaterialGPUData);
+            desc.Size = uint64_t(capacity) * desc.Stride;
+            desc.Usage = ERHIBufferUsageFlag::Structured | ERHIBufferUsageFlag::ShaderResource |
+                         ERHIBufferUsageFlag::TransferDst | ERHIBufferUsageFlag::TransferSrc;
+            desc.DebugName = "MaterialTable";
+            auto next = std::make_shared<RenderBuffer>(desc);
+            next->InitRHIResource();
+            if (Buffer)
+            {
+                OldBuffers.emplace_back(std::move(Buffer), LastAccess);
+                ++Stats.ResizeCount;
+            }
+            Buffer = std::move(next);
+            Stats.Capacity = capacity;
+            graph.View = nullptr;
+            auto previous = std::move(Upload);
+            for (MaterialID id = 0; id < Slots.size(); ++id)
+            {
+                if (Slots[id].bActive)
+                {
+                    Queue(id);
+                }
+            }
+            if (previous && previous->bScheduled)
+            {
+                Upload->PreviousGeneration = std::move(previous);
+            }
+        }
     };
-    const auto vector = [&](const char* name) {
-        return std::get<std::array<float,4>>(proxy->GetParameter(name,EMaterialParameterType::Vector)->GetValueVariant());
-    };
-    const auto baseColor = vector("BaseColor");
-    const auto emissive = vector("EmissiveColor");
-    const auto tiling = vector("UVTiling");
-    const auto offset = vector("UVOffset");
-    out.UniformData.BaseColor = {baseColor[0],baseColor[1],baseColor[2],baseColor[3]};
-    out.UniformData.EmissiveColor = {emissive[0],emissive[1],emissive[2]};
-    out.UniformData.Opacity = scalar("Opacity");
-    out.UniformData.OpacityMask = scalar("OpacityMask");
-    out.UniformData.Metallic = scalar("Metallic");
-    out.UniformData.Roughness = scalar("Roughness");
-    out.UniformData.Specular = scalar("Specular");
-    out.UniformData.AmbientOcclusion = scalar("AmbientOcclusion");
-    out.UniformData.NormalIntensity = scalar("NormalIntensity");
-    out.UniformData.UVTiling = {tiling[0],tiling[1]};
-    out.UniformData.UVOffset = {offset[0],offset[1]};
-    out.UniformData.AlphaCutoff = proxy->GetBlendMode() == EBlendMode::Masked ?
-        std::clamp(scalar("AlphaCutoff"), 0.0f, 1.0f) : 0.0f;
-    const auto saturate = [](float value) { return std::clamp(value, 0.0f, 1.0f); };
-    out.UniformData.ShadingModelData = {};
-    if (proxy->GetShadingModel() == EShadingModel::Subsurface)
+
+    MaterialShaderParameterManager& MaterialShaderParameterManager::Get()
     {
-        const auto subsurface = vector("SubsurfaceColor");
-        const float strength = saturate(scalar("SubsurfaceStrength"));
-        out.UniformData.ShadingModelData = {saturate(subsurface[0]) * strength, saturate(subsurface[1]) * strength,
-            saturate(subsurface[2]) * strength, saturate(scalar("SubsurfaceRadius"))};
+        static MaterialShaderParameterManager manager;
+        return manager;
     }
-    else if (proxy->GetShadingModel() == EShadingModel::ClearCoat)
+
+    MaterialShaderParameterManager::MaterialShaderParameterManager() = default;
+    MaterialShaderParameterManager::~MaterialShaderParameterManager() = default;
+
+    void MaterialShaderParameterManager::Release()
     {
-        out.UniformData.ShadingModelData = {saturate(scalar("ClearCoatStrength")), saturate(scalar("ClearCoatRoughness")), 0.0f, 0.0f};
+        if (!m_State)
+        {
+            return;
+        }
+        WaitForAccess(m_State->LastAccess.Graphics);
+        WaitForAccess(m_State->LastAccess.Compute);
+        if (m_State->Buffer)
+        {
+            WaitForAccess(m_State->Buffer->GetTracker().GetLastAccessFence());
+        }
+        for (const auto& [buffer, access] : m_State->OldBuffers)
+        {
+            WaitForAccess(buffer->GetTracker().GetLastAccessFence());
+        }
+        for (const auto& [texture, access] : m_State->OldTextures)
+        {
+            WaitForAccess(texture->GetTracker().GetLastAccessFence());
+        }
+        m_State.reset();
     }
-    else if (proxy->GetShadingModel() == EShadingModel::Anisotropic)
+
+    MaterialID MaterialShaderParameterManager::RegisterMaterial(const MaterialRenderProxy* proxy, RenderGraphBuilder& builder)
     {
-        const float anisotropy = std::clamp(scalar("Anisotropy"), -1.0f, 1.0f);
-        out.UniformData.ShadingModelData.Z = (std::round(anisotropy * 127.0f) + 128.0f) / 255.0f;
+        if (!m_State)
+        {
+            m_State = std::make_unique<State>();
+        }
+        auto& state = *m_State;
+        auto graph = state.Begin(builder);
+        if (!proxy)
+        {
+            return 0;
+        }
+        const auto& owner = proxy->m_ShaderSlot;
+        auto& id = owner->ID;
+        const bool existing = id && id < state.Slots.size() && state.Slots[id].Owner.lock() == owner;
+        if (existing && state.Slots[id].Revisions == proxy->GetRevisions())
+        {
+            return id;
+        }
+
+        TextureSet textures;
+        const auto data = Pack(*proxy, textures);
+        if (!existing)
+        {
+            if (state.Free.empty())
+            {
+                id = static_cast<MaterialID>(state.Slots.size());
+                state.Slots.emplace_back();
+            }
+            else
+            {
+                id = state.Free.back();
+                state.Free.pop_back();
+            }
+            ++state.Stats.RegisteredMaterialCount;
+        }
+
+        auto& slot = state.Slots[id];
+        slot.Owner = owner;
+        slot.bActive = true;
+        slot.Revisions = proxy->GetRevisions();
+        // The previous binding can still be referenced by a submitted draw or by this graph.
+        for (size_t i = 0; i < textures.size(); ++i)
+        {
+            auto& previous = slot.Textures[i];
+            if (previous && previous != textures[i])
+            {
+                state.OldTextures.emplace_back(std::move(previous), state.LastAccess);
+            }
+        }
+        slot.Textures = std::move(textures);
+        graph->Textures.erase(id);
+        if (!existing || std::memcmp(&slot.Data, &data, sizeof(data)) != 0)
+        {
+            slot.Data = data;
+            // A scheduled pass still targets the old allocation. Grow repacks all live slots before the next bind.
+            if (!state.Upload || !state.Upload->bScheduled || id < state.Stats.Capacity)
+            {
+                state.Queue(id);
+            }
+        }
+        return id;
     }
-    else if (proxy->GetShadingModel() == EShadingModel::Cloth)
+
+    RenderGraphBufferSRVRef MaterialShaderParameterManager::UpdateGPUResources(RenderGraphBuilder& builder, EQueueType reader)
     {
-        const auto sheen = vector("SheenColor");
-        const float strength = saturate(scalar("SheenStrength"));
-        out.UniformData.ShadingModelData = {saturate(sheen[0]) * strength, saturate(sheen[1]) * strength, saturate(sheen[2]) * strength, 0.0f};
+        if (!m_State)
+        {
+            m_State = std::make_unique<State>();
+        }
+        auto& state = *m_State;
+        auto graph = state.Begin(builder);
+        if (state.Stats.Capacity < state.Slots.size())
+        {
+            state.Grow(*graph);
+        }
+
+        if (!graph->View)
+        {
+            const auto name = "MaterialTable." + std::to_string(state.Stats.Capacity);
+            RenderGraphBufferSRVDesc desc;
+            desc.Buffer = builder.RegisterExternalBuffer(name, state.Buffer.get());
+            desc.Stride = sizeof(MaterialGPUData);
+            desc.NumElements = state.Stats.Capacity;
+            graph->View = builder.CreateBufferSRV(name + ".SRV", desc);
+        }
+        if (state.Upload && !state.Upload->bScheduled)
+        {
+            // RDG orders queues within this graph. A write must also retire earlier compute reads.
+            WaitForAccess(state.LastAccess.Compute);
+            state.LastAccess.Compute = {};
+            auto* params = builder.AllocateParameter<MaterialUploadParameters>();
+            params->Buffer = graph->View->GetDesc().Buffer;
+            builder.AddPass("UploadMaterialTable", MaterialUploadParameters::GetMetaData(), params, EPassFlag::Graphic,
+                [params, upload = state.Upload](RHICommandListBase& cmd)
+                {
+                    upload->Record(cmd, params->Buffer->GetRHIBuffer());
+                });
+            state.Upload->bScheduled = true;
+        }
+        else if (!state.Upload && reader == EQueueType::Compute && state.LastGraphicsUpload.Value)
+        {
+            WaitForAccess(state.LastGraphicsUpload);
+            state.LastGraphicsUpload = {};
+        }
+        return graph->View;
     }
-    out.TextureData.TextureMask = 0;
-    const auto texture = [&](const char* name, uint32_t bit, const RenderTextureSP& fallback) {
-        auto asset = std::get<std::shared_ptr<TextureAsset>>(proxy->GetParameter(name,EMaterialParameterType::Texture)->GetValueVariant());
-        if (asset) out.TextureData.TextureMask |= 1u << bit;
-        auto* renderTexture = asset ? asset->GetTexture() : fallback.get();
-        return builder.RegisterExternalTexture(std::string(name) + "#" + std::to_string(reinterpret_cast<uintptr_t>(renderTexture->GetRHI())),renderTexture);
-    };
-    // Bits match MaterialParametersHelper.sf, including Normal at bit 2.
-    out.TextureData.BaseColorTexture = texture("BaseColor",0,GlobalWhiteTexture);
-    out.TextureData.OpacityTexture = texture("Opacity",1,GlobalWhiteTexture);
-    out.TextureData.NormalTexture = texture("Normal",2,GlobalFlatNormalTexture);
-    out.TextureData.ORMTexture = texture("ORM",3,GlobalWhiteTexture);
-    out.TextureData.EmissiveTexture = texture("Emissive",4,GlobalWhiteTexture);
-    out.SamplerData.LinearWrapSampler = GlobalSampler.get();
-}
+
+    void MaterialShaderParameterManager::Bind(const MaterialRenderProxy* proxy, RenderGraphBuilder& builder,
+                                              MaterialTableParameters& out, EQueueType reader)
+    {
+        out.MaterialID = RegisterMaterial(proxy, builder);
+        out.MaterialBuffer = UpdateGPUResources(builder, reader);
+        auto graph = m_State->Current.lock();
+        auto [it, inserted] = graph->Textures.try_emplace(out.MaterialID);
+        if (inserted)
+        {
+            const auto& slot = m_State->Slots[out.MaterialID];
+            it->second = BindTextures(builder, slot.Textures, slot.Data.TextureMask);
+        }
+        out.TextureData = it->second;
+        out.SamplerData.LinearWrapSampler = GlobalSampler.get();
+    }
+
+    MaterialTableStats MaterialShaderParameterManager::GetStatistics() const
+    {
+        if (!m_State)
+        {
+            return {};
+        }
+        auto stats = m_State->Stats;
+        for (auto upload = m_State->Upload; upload; upload = upload->PreviousGeneration)
+        {
+            if (upload->bRecorded)
+            {
+                stats.UploadedMaterialCount += static_cast<uint32_t>(upload->Records.size());
+                stats.UploadRanges += upload->Ranges;
+            }
+            else if (upload == m_State->Upload)
+            {
+                stats.DirtyMaterialCount = static_cast<uint32_t>(upload->Records.size());
+            }
+        }
+        std::unordered_set<RenderTexture*> textures;
+        for (const auto& slot : m_State->Slots)
+        {
+            if (slot.bActive)
+            {
+                ++stats.ActiveMaterialCount;
+                for (const auto& texture : slot.Textures)
+                {
+                    textures.insert(texture.get());
+                }
+            }
+        }
+        stats.TextureResourceCount = static_cast<uint32_t>(textures.size());
+        stats.SamplerResourceCount = GlobalSampler ? 1 : 0;
+        stats.PendingReleaseCount = static_cast<uint32_t>(m_State->Pending.size());
+        stats.UploadedBytes = stats.UploadedMaterialCount * sizeof(MaterialGPUData);
+        stats.BufferBytes = stats.Capacity * sizeof(MaterialGPUData);
+        stats.UsedBytes = stats.ActiveMaterialCount * sizeof(MaterialGPUData);
+        return stats;
+    }
+
+    MaterialSlotInfo MaterialShaderParameterManager::Inspect(const MaterialRenderProxy* proxy) const
+    {
+        if (!proxy || !m_State)
+        {
+            return {};
+        }
+        const auto id = proxy->m_ShaderSlot->ID;
+        if (!id || id >= m_State->Slots.size() || m_State->Slots[id].Owner.lock() != proxy->m_ShaderSlot)
+        {
+            return {};
+        }
+        const auto& slot = m_State->Slots[id];
+        MaterialSlotInfo info{id, slot.Data, slot.Revisions.Parameters, slot.LastUpload};
+        if (m_State->Upload && m_State->Upload->Records.contains(id))
+        {
+            info.bDirty = !m_State->Upload->bRecorded;
+            if (!info.bDirty)
+            {
+                info.LastUploadGraph = m_State->Stats.GraphNumber;
+            }
+        }
+        return info;
+    }
+
+    void BuildShaderParameters(const MaterialRenderProxy* proxy, RenderGraphBuilder& builder, MaterialTableParameters& out)
+    {
+        MaterialShaderParameterManager::Get().Bind(proxy, builder, out);
+    }
+
+    void BuildShaderParameters(const MaterialRenderProxy* proxy, RenderGraphBuilder& builder, MaterialShaderParameters& out)
+    {
+        if (!proxy)
+        {
+            throw std::invalid_argument("Material proxy is missing");
+        }
+        EvaluateUniforms(*proxy, out.UniformData);
+        TextureSet textures;
+        const auto mask = ResolveTextures(proxy, textures);
+        out.TextureData = BindTextures(builder, textures, mask);
+        out.SamplerData.LinearWrapSampler = GlobalSampler.get();
+    }
 }

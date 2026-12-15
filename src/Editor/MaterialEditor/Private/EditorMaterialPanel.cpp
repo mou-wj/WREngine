@@ -4,6 +4,7 @@
 #include "MaterialAsset.h"
 #include "TextureAsset.h"
 #include "Material.h"
+#include "MaterialShaderParameter.h"
 #include "Camera.h"
 #include "EngineGlobal.h"
 #include "LightComponent.h"
@@ -657,6 +658,45 @@ namespace Editor
         }
         ImGui::EndDisabled();
         if (!m_Status.empty()) ImGui::TextWrapped("%s", m_Status.c_str());
+        if (ImGui::CollapsingHeader("GPU material table"))
+        {
+            Engine::MaterialTableStats stats;
+            Engine::MaterialSlotInfo slot;
+            RenderCore::ExecuteSync("Inspect material table", [&]
+            {
+                auto& table = Engine::MaterialShaderParameterManager::Get();
+                stats = table.GetStatistics();
+                slot = table.Inspect(proxy.get());
+            });
+            ImGui::Text("Active (incl. default) %u / %u | Retiring %u", stats.ActiveMaterialCount, stats.Capacity, stats.PendingReleaseCount);
+            ImGui::Text("Registered %u | Resizes %u", stats.RegisteredMaterialCount, stats.ResizeCount);
+            ImGui::Text("Used %llu / %llu bytes", stats.UsedBytes, stats.BufferBytes);
+            ImGui::Text("Graph %llu | Dirty %u", stats.GraphNumber, stats.DirtyMaterialCount);
+            ImGui::Text("Uploaded %u slots, %llu bytes, %u ranges", stats.UploadedMaterialCount, stats.UploadedBytes, stats.UploadRanges);
+            ImGui::Text("Bound textures %u | Samplers %u", stats.TextureResourceCount, stats.SamplerResourceCount);
+            if (slot.ID)
+            {
+                ImGui::Text("ID %u | Revision %llu | %s", slot.ID, slot.ParameterRevision, slot.bDirty ? "Dirty" : "Clean");
+                ImGui::Text("Last upload graph %llu | Mask 0x%02x | Model %u", slot.LastUploadGraph,
+                            slot.Data.TextureMask, slot.Data.ShadingModelID);
+                const auto row = [](const char* label, const Core::Float4& v)
+                {
+                    ImGui::Text("%s  %.3f  %.3f  %.3f  %.3f", label, v.X, v.Y, v.Z, v.W);
+                };
+                row("Base", slot.Data.BaseColor);
+                row("Emissive / opacity", slot.Data.EmissiveOpacity);
+                row("PBR", slot.Data.PBRData);
+                row("UV", slot.Data.UVTransform);
+                row("Surface", slot.Data.SurfaceData);
+                row("Model", slot.Data.ShadingModelData);
+                row("Absorption / thickness", slot.Data.AbsorptionThickness);
+                ImGui::Text("Transmission %.3f | Refraction %.3f", slot.Data.Transmission, slot.Data.RefractionStrength);
+            }
+            else
+            {
+                ImGui::TextDisabled("No draw registered for this material");
+            }
+        }
         const auto resource = material->GetMaterial()->GetResource();
         if (!resource->GetLastError().empty()) ImGui::TextWrapped("Shader error: %s", resource->GetLastError().c_str());
         ImGui::TextWrapped("Surface rendering currently supports Opaque Lit/Unlit. Mesh instances are not assets and are not saved as MaterialAsset files.");

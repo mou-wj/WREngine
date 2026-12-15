@@ -1,4 +1,5 @@
 #include "MaterialCore.h"
+#include "MaterialShaderParameter.h"
 #include "VertexFactory.h"
 #include "RHIApi.h"
 #include "ShaderCompiler.h"
@@ -263,6 +264,7 @@ namespace Engine {
 
     void MeshMaterialShaderMap::Clear()
     {
+        MaterialShaderParameterManager::Get().Release();
         m_ShaderMap.clear();
     }
 

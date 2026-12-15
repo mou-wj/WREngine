@@ -26,7 +26,7 @@ Material 到来源资产为弱引用。渲染快照独立保存有效参数、�
 | `Material.h/.cpp` | 共享母材质、组件实例、参数继承、版本与渲染快照 |
 | `MaterialCore.h/.cpp` | Shader 类型与缓存、编译资源、编译错误状态 |
 | `MaterialAsset.h/.cpp` | JSON 加载、纹理依赖解析、显式保存副本 |
-| `MaterialShaderParameter.h/.cpp` | 将快照转换为 RDG / Shader 参数，引用 RenderCore 公共默认纹理 |
+| `MaterialShaderParameter.h/.cpp` | 管理持久材质表、槽位和增量上传，构建图内 Shader 绑定，引用 RenderCore 公共默认纹理 |
 | Renderer 的批次与 Pass | 选择 ShaderType / VertexFactory / PSO，明确 Pass 剔除策略 |
 | RenderCore 的 RenderResource | 初始化、释放公共默认纹理资源 |
 
@@ -78,21 +78,21 @@ Renderer 提供 Pass 所需 ShaderType、VertexFactory 和排列参数，Materia
 
 Renderer 通过快照读取 BlendMode、ShadingModel、剔除配置和参数，不再用 GetParent 回读可变业务对象。批次及 Pass 闭包保留 shared_ptr 快照，编辑导致缓存替换时旧快照仍有效。
 
-没有 MaterialFrame、材质专用的按帧列表或全局 retained 对象列表。RenderGraphBuilder 的 Pass 管理与提交逻辑保持原样，材质调整不改变 RDG 生命周期，也不增加关闭时的等待。
+[MaterialShaderParameterManager](../../src/Framework/Engine/PublicHeader/MaterialShaderParameter.h) 在渲染线程管理跨图的数值参数。每个母材质或实例及其历次快照共享槽位身份，槽位 0 是默认材质。Renderer 按实际使用的代理取得 MaterialID 和当前图的缓冲视图。参数变化沿用已有版本机制，Shader、混合状态、剔除和 PSO 仍由原有分类决定。
 
-快照中的 shared_ptr 表达 CPU 所有权：只要批次、闭包等对象仍引用该快照，其参数资产和编译资源就有效。它不代表 GPU 已完成访问，也不取代原有资源释放与同步约定。UpdateLastAccessFence 和显式状态转换仍在原提交位置执行，没有新增 WaitIdle 或修改 RHI 后端。
-
-原有 RDG 使用 new 创建 Pass、析构时只清空裸指针列表的问题仍待独立处理，不能将其描述为已修复，也不能依靠该泄漏作为资源生命周期保证。本轮不把材质重构扩大为 RDG 回收方案。
+快照的共享引用保证 CPU 数据在使用期间有效。图内绑定由 RenderGraphBuilder 管理，持久缓冲、替换下来的纹理和退役槽位由材质表根据访问 Fence 保护。清空 MeshMaterialShaderMap 时释放表，必要时等待相关资源最后一次使用。具体时序见[全局材质参数表](../key_implemetion/performance/05-assets-materials-and-instance-data.md#全局材质参数表)。
 
 此版本的材质编辑及 GetRenderProxyShared 发布仍须与帧构建串行。渲染侧可继续持有旧快照，但不代表可从任意线程同时修改 Material、组件或全局 ShaderMap。
 
 ## 6. Shader 参数与支持范围
 
+静态网格前向、延迟、Masked 深度及阴影、透明、Surface Cache Capture 和虚拟几何 Resolve 使用 MaterialTableParameters。GI 硬件命中解析通过实例和 Section 的 ID 间接访问同一张表。现有 RHI 仍按绑定点传入纹理与采样器。传统 MaterialShaderParameters 重载保留给兼容调用及对照测试。
+
 参数构建覆盖现有 MaterialUniformData 全部字段和五种纹理。默认 Metallic=0.8、Roughness=0.2、Specular=0.5、AO=1，保留现有场景外观；UVTiling=(1,1)、Opacity=1、NormalIntensity=1。缺省纹理由 RenderCore 的 GlobalWhiteTexture / GlobalFlatNormalTexture 提供，在 InitGlobalRenderResource 创建并上传，在 ReleaseGlobalRenderResource 释放；不包装成 TextureAsset，也不写入材质参数或资产依赖。用户指定的纹理由 TextureAsset 提供查询 Key，实际对象由 AssetResourceMgr 持有。
 
 TextureMask 与 MaterialParametersHelper.sf 一致：BaseColor=bit0、Opacity=bit1、Normal=bit2、ORM=bit3、Emissive=bit4。Forward / Deferred 不再强制 Lit，Unlit 使用材质的 BaseColor 与 Emissive 输入。
 
-Opaque 支持 Unlit、Default Lit、Subsurface、Clear Coat、Anisotropic 和 Cloth。材质与工程保存保留原来的 `Lit` 名称。扩展模型通过独立 GBuffer 附件交给既有的延迟光照与 IBL Pass。Translucent 和 Additive 按材质混合状态进入独立 Forward Transparency Pass，材质实例继承模式并可覆盖透明参数。Masked 保留加载和保存支持，依赖 Opaque 的消费者继续通过 ValidateSurfacePass 验证输入。延迟渲染尚无独立 Emissive GBuffer 通道。 [GBuffer 编码与算法](../key_implemetion/algorithm/05-pbr-ibl-and-sampling.md#运行时取值与-gbuffer) · [透明材质设置](../specification/renderer_spec.md#半透明绘制)
+Opaque 支持 Unlit、Default Lit、Subsurface、Clear Coat、Anisotropic 和 Cloth。材质与工程保存保留原来的 `Lit` 名称。扩展模型通过独立 GBuffer 附件交给既有的延迟光照与 IBL Pass。Translucent 和 Additive 按材质混合状态进入独立 Forward Transparency Pass，材质实例继承模式并可覆盖透明参数。Masked 在静态网格着色和深度路径按 AlphaCutoff 测试覆盖率，其他路径按各自的材质校验限制执行。延迟渲染尚无独立 Emissive GBuffer 通道。 [GBuffer 编码与算法](../key_implemetion/algorithm/05-pbr-ibl-and-sampling.md#运行时取值与-gbuffer) · [透明材质设置](../specification/renderer_spec.md#半透明绘制)
 
 ## 7. 保存与后续编辑器
 

@@ -40,7 +40,7 @@ namespace Renderer
     BEGIN_SHADER_PARAMETER_STRUCT(StaticMeshMaterialShaderPSParameters)
         SHADER_PARAMETER_STRUCT_REFERENCE(Engine::LocalVertexFactoryParameters, vertexFactoryParameters)
         SHADER_PARAMETER_STRUCT_REFERENCE(SceneShaderParameters, Scene)
-        SHADER_PARAMETER_STRUCT_REFERENCE(Engine::MaterialShaderParameters, Material)
+        SHADER_PARAMETER_STRUCT_REFERENCE(Engine::MaterialTableParameters, Material)
         SHADER_PARAMETER_RENDER_TARGET_BINDING_SLOTS(renderTargetSlots)
     END_SHADER_PARAMETER_STRUCT(StaticMeshMaterialShaderPSParameters)
     /*
@@ -67,7 +67,7 @@ namespace Renderer
 
     BEGIN_SHADER_PARAMETER_STRUCT(StaticMeshMaterialGBufferShaderPSParameters)
         SHADER_PARAMETER_STRUCT_REFERENCE(Engine::LocalVertexFactoryParameters, vertexFactoryParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(Engine::MaterialShaderParameters, Material)
+        SHADER_PARAMETER_STRUCT_REFERENCE(Engine::MaterialTableParameters, Material)
         SHADER_PARAMETER_RENDER_TARGET_BINDING_SLOTS(renderTargetSlots)
     END_SHADER_PARAMETER_STRUCT(StaticMeshMaterialGBufferShaderPSParameters)
     /*
@@ -92,7 +92,7 @@ namespace Renderer
     };
 
     BEGIN_SHADER_PARAMETER_STRUCT(MaskedDepthShaderPSParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(Engine::MaterialShaderParameters, Material)
+        SHADER_PARAMETER_STRUCT_REFERENCE(Engine::MaterialTableParameters, Material)
         SHADER_PARAMETER(Core::Float3, ShadowCameraPosition)
         SHADER_PARAMETER(uint32_t, bStoreRadialDepth)
     END_SHADER_PARAMETER_STRUCT(MaskedDepthShaderPSParameters)

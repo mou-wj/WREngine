@@ -31,8 +31,9 @@ MaterialParameterKey ParameterKey(const std::string& name, EMaterialParameterTyp
 }
 
 MaterialRenderProxy::MaterialRenderProxy(std::shared_ptr<MaterialResource> resource, MaterialRenderState renderState,
-                                       MaterialRevisions revisions, MaterialParameterMap parameters)
-    : m_Resource(std::move(resource)), m_RenderState(renderState), m_Revisions(revisions), m_Parameters(std::move(parameters)) {}
+                                       MaterialRevisions revisions, MaterialParameterMap parameters,
+                                       std::shared_ptr<MaterialShaderSlot> slot)
+    : m_ShaderSlot(std::move(slot)), m_Resource(std::move(resource)), m_RenderState(renderState), m_Revisions(revisions), m_Parameters(std::move(parameters)) {}
 EBlendMode MaterialRenderProxy::GetBlendMode() const { return m_RenderState.BlendMode; }
 EShadingModel MaterialRenderProxy::GetShadingModel() const { return m_Resource->GetShadingModel(); }
 bool MaterialRenderProxy::IsTwoSided() const { return m_RenderState.bTwoSided; }
@@ -118,7 +119,7 @@ std::shared_ptr<MaterialResource> Material::GetResource() const
 }
 std::shared_ptr<const MaterialRenderProxy> Material::GetRenderProxyShared() const
 {
-    if (!m_CachedProxy) m_CachedProxy = std::make_shared<MaterialRenderProxy>(GetResource(),m_RenderState,m_Revisions,CloneParameters(m_DefaultParameters));
+    if (!m_CachedProxy) m_CachedProxy = std::make_shared<MaterialRenderProxy>(GetResource(),m_RenderState,m_Revisions,CloneParameters(m_DefaultParameters), _shaderSlot);
     return m_CachedProxy;
 }
 MaterialInstance::MaterialInstance(std::shared_ptr<MaterialAsset> parent) : m_ParentAsset(std::move(parent))
@@ -149,7 +150,7 @@ std::shared_ptr<const MaterialRenderProxy> MaterialInstance::GetRenderProxyShare
     {
         auto parameters = CloneParameters(GetMaterial()->GetDefaultParameters());
         for (const auto& [key,parameter] : m_OverriddenParameters) parameters[key] = parameter->Clone();
-        m_CachedProxy = std::make_shared<MaterialRenderProxy>(GetMaterial()->GetResource(),GetMaterial()->GetRenderState(),GetRevisions(),std::move(parameters));
+        m_CachedProxy = std::make_shared<MaterialRenderProxy>(GetMaterial()->GetResource(),GetMaterial()->GetRenderState(),GetRevisions(),std::move(parameters), _shaderSlot);
         m_CachedParentRevision = parentRevision;
     }
     return m_CachedProxy;

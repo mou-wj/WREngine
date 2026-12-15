@@ -5,7 +5,12 @@
 #define MATERIAL_TEXTURE_ORM        (1 << 3)
 #define MATERIAL_TEXTURE_EMISSIVE   (1 << 4)
 
-#include "/Generated/ShaderParameters/MaterialShaderParameters.sf"
+#include "/Generated/ShaderParameters/MaterialTableParameters.sf"
+
+MaterialGPUData GetMaterialData(uint id)
+{
+    return MaterialBuffer[id];
+}
 
 //=============================================================================
 // Material Result Data
@@ -21,16 +26,13 @@
 
 bool HasMaterialTexture(uint Flag)
 {
-    return
-        (TextureMask & Flag)
-        != 0;
+    return (GetMaterialData(MaterialID).TextureMask & Flag) != 0;
 }
 
 float2 GetMaterialUV(float2 UV)
 {
-    return
-        UV * UVTiling
-        + UVOffset;
+    float4 transform = GetMaterialData(MaterialID).UVTransform;
+    return UV * transform.xy + transform.zw;
 }
 
 
@@ -50,8 +52,7 @@ float4 SampleMaterialTexture(Texture2D texture, float2 uv, float2 uvGradientX, f
 
 float3 SampleBaseColor(float2 UV, float2 uvGradientX = 0, float2 uvGradientY = 0)
 {
-    float3 Result =
-        BaseColor.rgb;
+    float3 Result = GetMaterialData(MaterialID).BaseColor.rgb;
 
     if (HasMaterialTexture(
         MATERIAL_TEXTURE_BASECOLOR))
@@ -65,8 +66,7 @@ float3 SampleBaseColor(float2 UV, float2 uvGradientX = 0, float2 uvGradientY = 0
 
 float SampleOpacity(float2 UV, float2 uvGradientX = 0, float2 uvGradientY = 0)
 {
-    float Result =
-        Opacity;
+    float Result = GetMaterialData(MaterialID).EmissiveOpacity.w;
 
     if (HasMaterialTexture(
         MATERIAL_TEXTURE_OPACITY))
@@ -80,8 +80,7 @@ float SampleOpacity(float2 UV, float2 uvGradientX = 0, float2 uvGradientY = 0)
 
 float3 SampleEmissive(float2 UV, float2 uvGradientX = 0, float2 uvGradientY = 0)
 {
-    float3 Result =
-        EmissiveColor;
+    float3 Result = GetMaterialData(MaterialID).EmissiveOpacity.xyz;
 
     if (HasMaterialTexture(
         MATERIAL_TEXTURE_EMISSIVE))
@@ -99,14 +98,11 @@ void SampleORM(
     out float RoughnessValue,
     out float MetallicValue)
 {
-    AO =
-        AmbientOcclusion;
+    AO = GetMaterialData(MaterialID).PBRData.w;
 
-    RoughnessValue =
-        Roughness;
+    RoughnessValue = GetMaterialData(MaterialID).PBRData.y;
 
-    MetallicValue =
-        Metallic;
+    MetallicValue = GetMaterialData(MaterialID).PBRData.x;
 
     if (HasMaterialTexture(
         MATERIAL_TEXTURE_ORM))
@@ -135,8 +131,7 @@ float3 SampleNormalTS(
         Result =
             Result * 2.0 - 1.0;
 
-        Result.xy *=
-            NormalIntensity;
+        Result.xy *= GetMaterialData(MaterialID).SurfaceData.x;
 
         Result =
             normalize(Result);
@@ -153,10 +148,11 @@ float3 SampleNormalTS(
 #if PIXEL_SHADER
 void ApplyMaterialOpacityMask(float2 uv)
 {
-    if (AlphaCutoff > 0.0)
+    float3 surface = GetMaterialData(MaterialID).SurfaceData.xyz;
+    if (surface.z > 0.0)
     {
-        float coverage = saturate(OpacityMask) * saturate(SampleOpacity(GetMaterialUV(uv)));
-        clip(coverage - AlphaCutoff);
+        float coverage = saturate(surface.y) * saturate(SampleOpacity(GetMaterialUV(uv)));
+        clip(coverage - surface.z);
     }
 }
 #endif
@@ -165,9 +161,10 @@ MaterialData BuildMaterialData(
     float2 UV, float2 uvGradientX = 0, float2 uvGradientY = 0)
 {
     MaterialData M = (MaterialData)0;
+    MaterialGPUData parameters = GetMaterialData(MaterialID);
     M.ShadingModel = MATERIAL_SHADING_MODEL;
-    uvGradientX *= UVTiling;
-    uvGradientY *= UVTiling;
+    uvGradientX *= parameters.UVTransform.xy;
+    uvGradientY *= parameters.UVTransform.xy;
 
     UV =
         GetMaterialUV(UV);
@@ -181,11 +178,9 @@ MaterialData BuildMaterialData(
     M.Opacity =
         SampleOpacity(UV, uvGradientX, uvGradientY);
 
-    M.OpacityMask =
-        OpacityMask;
+    M.OpacityMask = parameters.SurfaceData.y;
 
-    M.Specular =
-        Specular;
+    M.Specular = parameters.PBRData.z;
 
     SampleORM(
         UV, uvGradientX, uvGradientY,
@@ -199,7 +194,7 @@ MaterialData BuildMaterialData(
 #if MATERIAL_SHADING_MODEL == SHADINGMODEL_CLOTH
     M.Metallic = 0.0;
 #endif
-    M.ShadingModelData = ShadingModelData;
+    M.ShadingModelData = parameters.ShadingModelData;
     return M;
 }
 

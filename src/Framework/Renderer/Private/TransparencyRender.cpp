@@ -43,10 +43,8 @@ namespace Renderer
         SHADER_PARAMETER_STRUCT_REFERENCE(SceneShaderParameters, Scene)
         SHADER_PARAMETER_STRUCT_REFERENCE(SceneEvnIBLLightParameters, Environment)
         SHADER_PARAMETER_STRUCT_REFERENCE(LocalVertexFactoryParameters, VertexFactory)
-        SHADER_PARAMETER_STRUCT_REFERENCE(MaterialShaderParameters, Material)
+        SHADER_PARAMETER_STRUCT_REFERENCE(MaterialTableParameters, Material)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D, TransparencyBackground)
-        SHADER_PARAMETER(Core::Float4, TransparencyOptics)
-        SHADER_PARAMETER(Core::Float3, TransparencyAbsorption)
         SHADER_PARAMETER(uint32_t, TransparencyDebugView)
         SHADER_PARAMETER(Core::Float4, TransparencyViewport)
         SHADER_PARAMETER(Core::Float2, TransparencyPixelSize)
@@ -417,12 +415,6 @@ namespace Renderer
             ps.Environment = environment;
             BuildShaderParameters(draw.Material.get(), builder, ps.Material);
 
-            const auto& material = *draw.Material;
-            ps.TransparencyOptics = {std::clamp(Scalar(material, "IndexOfRefraction"), 1.0f, 3.0f),
-                bAdditive ? 0.0f : std::clamp(Scalar(material, "Transmission"), 0.0f, 1.0f),
-                std::max(0.0f, Scalar(material, "Thickness")), std::clamp(Scalar(material, "RefractionStrength"), 0.0f, 1.0f)};
-            const auto absorption = std::get<std::array<float, 4>>(material.GetParameter("Absorption", EMaterialParameterType::Vector)->GetValueVariant());
-            ps.TransparencyAbsorption = {std::max(0.0f, absorption[0]), std::max(0.0f, absorption[1]), std::max(0.0f, absorption[2])};
             ps.TransparencyBackground = bLayered && UsesTransmission(draw) ?
                 SnapshotBackground(builder, sceneColor, refractionDepth, resourceName + ".Layer." + std::to_string(index)) : background;
             ps.TransparencyViewport = {float(view.Viewport.X), float(view.Viewport.Y), float(view.Viewport.Width), float(view.Viewport.Height)};

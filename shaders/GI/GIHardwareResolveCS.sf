@@ -21,7 +21,9 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
         SurfaceCacheQuery query = ResolveQueries[index];
         GIHardwareInstance instance = TraceInstances[hit.IDs.x];
         GIHardwareTriangle hitTriangle = TraceTriangles[instance.Info.y + hit.IDs.y];
-        GIHardwareMaterial material = TraceMaterials[instance.Info.z + hitTriangle.Info.x];
+        uint materialID = TraceMaterialIDs[instance.Info.z + hitTriangle.Info.x];
+        MaterialGPUData material = MaterialBuffer[materialID];
+        uint textureMask = material.TextureMask;
         float3 direction = normalize(query.Direction.xyz);
         float3 position = query.OriginDistance.xyz + hit.DistanceBarycentric.x * direction;
         float3 edge1 = mul((float3x3)instance.LocalToWorld, hitTriangle.Edge1.xyz);
@@ -47,17 +49,18 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
             result.Status.z |= 2u;
             result.SampleCoordinate.xy = pixel;
         }
-        if (material.Flags.x == 0u)
+        // Base color, normal and ORM require the sampled Surface Cache result.
+        if ((textureMask & 0xdu) == 0u)
         {
-            result.BaseColorMetallic = material.BaseMetal;
-            result.NormalRoughness = float4(normal, material.Surface.x);
+            result.BaseColorMetallic = float4(material.BaseColor.rgb, material.PBRData.x);
+            result.NormalRoughness = float4(normal, material.PBRData.y);
             result.Status.z |= 16u;
         }
-        if (material.Flags.y != 0u)
+        if (material.ShadingModelID == 0u)
         {
             result.Status.z |= 32u;
         }
-        if (material.Flags.z == 0u)
+        if ((textureMask & 4u) == 0u)
         {
             result.NormalRoughness.xyz = normal;
         }

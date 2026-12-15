@@ -490,9 +490,11 @@ namespace RHIOpenGL
     OpenGLSampler::OpenGLSampler(const RHI::RHISamplerDesc& desc)
         : RHI::RHISampler(desc)
     {
-        EnqueueTaskAndWait([this]()
+        EnqueueTaskAndWait([this, filter = desc.Filter]()
         {
             glGenSamplers(1, &m_SamplerHandle);
+            glSamplerParameteri(m_SamplerHandle, GL_TEXTURE_MIN_FILTER, ConvertRHISamplerFilterToGL(filter, true));
+            glSamplerParameteri(m_SamplerHandle, GL_TEXTURE_MAG_FILTER, ConvertRHISamplerFilterToGL(filter, false));
         });
     }
 

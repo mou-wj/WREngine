@@ -44,7 +44,7 @@
 | [RHI 队列与同步](performance/02-rhi-queues-and-sync.md) | 录制、提交、worker 执行和 GPU 完成有什么区别？ |
 | [RDG 执行与资源状态](performance/03-rdg-execution-and-state.md) | SceneView 扩展怎样添加 Pass，参数怎样变成依赖、屏障和提交，调试快照如何读取这些结果？[颜色附件 Resolve](performance/03-rdg-execution-and-state.md#颜色附件-resolve) 怎样接入同一条链路？ |
 | [内存、资源池与瞬态资源](performance/04-memory-and-transient-resources.md) | 对齐、切分、复用、回收分别由谁负责？ |
-| [资产、材质与实例数据](performance/05-assets-materials-and-instance-data.md) | 如何合并文件加载请求、通过 Key 管理运行时资源，以及导入工程依赖和更新 GPU 数据？ |
+| [资产、材质与实例数据](performance/05-assets-materials-and-instance-data.md) | 如何合并文件加载请求、通过 Key 管理运行时资源、导入工程依赖，以及按 [MaterialID 增量上传 GPU 参数](performance/05-assets-materials-and-instance-data.md#全局材质参数表)？ |
 | [Shader 编译与绑定](performance/06-shader-compilation-and-binding.md) | C++ 参数怎样进入 HLSL、反射和各后端绑定，布局缓存怎样保持 CPU 参数信息一致？ |
 | [光追 AS 与 SBT](performance/07-ray-tracing-as-and-sbt.md) | AS、scratch 与 SBT 怎样衔接？GIViewer 如何复用 BLAS、更新 TLAS 和安排追踪？ |
 | [UI 合成与窗口生命周期](performance/08-ui-rendering-and-window-lifetime.md) | 当前鼠标事件怎样分发，ImGui 怎样共用 RHI，纹理与窗口完成点怎样维护？ |

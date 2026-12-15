@@ -27,7 +27,7 @@ namespace Renderer
 
     BEGIN_SHADER_PARAMETER_STRUCT(VirtualGeometryMaterialResolveParameters)
     SHADER_PARAMETER_STRUCT_INCLUDE(VirtualGeometryResolveTargets, Targets)
-    SHADER_PARAMETER_STRUCT_REFERENCE(Engine::MaterialShaderParameters, Material)
+    SHADER_PARAMETER_STRUCT_REFERENCE(Engine::MaterialTableParameters, Material)
     SHADER_PARAMETER_RDG_TEXTURE(Texture2D<uint2>, Visibility)
     SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float>, VisibilityDepth)
     SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(VirtualGeometryDrawMetadata, DrawMetadata)
@@ -216,7 +216,7 @@ namespace Renderer
             params->ResolveDrawID = drawID;
             params->ClusterStrideWords = sizeof(Engine::VirtualGeometryCluster) / sizeof(uint32_t);
             params->TransformHandedness = determinant < 0 ? -1.0f : 1.0f;
-            Engine::BuildShaderParameters(material.get(), builder, params->Material);
+            Engine::MaterialShaderParameterManager::Get().Bind(material.get(), builder, params->Material, EQueueType::Compute);
             Engine::MaterialShaderKey key;
             key.ShaderType =
                 static_cast<Engine::MaterialShaderType*>(VirtualGeometryMaterialResolveCS::GetStaticType());

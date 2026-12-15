@@ -10,7 +10,7 @@ VirtualGeometryInstance 保存 RenderData、LocalToWorld、场景 InstanceID 和
 
 Compute 直接读取已经上传的位置、法线、切线、UV、索引及 Cluster Buffer。为避免 float3 数组在不同后端的结构步长差异，使用 stride=4 的 StructuredBuffer<float/uint> 视图。Cluster 按 sizeof(VirtualGeometryCluster)/4 跨越记录，只读取头部字段。C++ static_assert 验证 VertexOffset、IndexOffset、TriangleCount、MaterialIndex 的实际字节偏移，以及 Core 向量大小。这里读取现有 C++ 上传布局，修改该布局时必须同步这些断言和 Shader。
 
-Triangle 的三个全局顶点下标为 VertexOffset 加 Indices[IndexOffset + PrimitiveID×3 + corner]。每个 Draw 提交一次覆盖视口的 Compute Dispatch，先以 Visibility.DrawID 筛选像素，再读取本 Draw 对应的缓冲和材质。绑定通过现有 MaterialShaderMap 和 BuildShaderParameters 完成。第一版计算量随 Draw 数乘视口像素数增长。
+Triangle 的三个全局顶点下标为 VertexOffset 加 Indices[IndexOffset + PrimitiveID×3 + corner]。每个 Draw 提交一次覆盖视口的 Compute Dispatch，先以 Visibility.DrawID 筛选像素，再读取本 Draw 对应的缓冲和材质。MaterialShaderMap 仍按着色模型查找 Shader。根据实例的材质覆盖和 Cluster 的材质槽调用 [MaterialShaderParameterManager::Bind](../performance/05-assets-materials-and-instance-data.md#全局材质参数表)，通过 MaterialID 访问公共参数。第一版计算量随 Draw 数乘视口像素数增长。
 
 [CPU 动态 LOD](13-virtual-geometry-lod-selection.md) 已接入 Raster，Metadata 可以指向同一资源不同生成层的 Cluster。Resolve 不按 Mip 或叶身份过滤，继续用该 Cluster 自己的顶点/索引偏移和 MaterialIndex，因此无需更改 Shader 或 GBuffer 布局。
 

@@ -29,7 +29,7 @@ namespace Renderer
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheCaptureViewParameters)
 
     BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheCapturePSParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(MaterialShaderParameters, Material)
+        SHADER_PARAMETER_STRUCT_REFERENCE(MaterialTableParameters, Material)
         SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheCaptureViewParameters, View)
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheCapturePSParameters)
 

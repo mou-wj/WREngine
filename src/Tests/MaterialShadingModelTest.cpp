@@ -25,6 +25,7 @@
 #include "TextureAsset.h"
 #include "Viewport.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -157,6 +158,167 @@ namespace Test
     private:
         bool m_bReady = false;
     };
+
+    BEGIN_SHADER_PARAMETER_STRUCT(MaterialTableReadback)
+        RDG_BUFFER_ACCESS(Buffer, ERHIResourceAccess::TransferSrc)
+    END_SHADER_PARAMETER_STRUCT(MaterialTableReadback)
+
+    class MaterialTableTest final : public MaterialSceneTestBase
+    {
+        static MaterialGPUData ReadSlot(RenderGraphBuilder& graph, const MaterialTableParameters& binding)
+        {
+            auto* read = graph.AllocateParameter<MaterialTableReadback>();
+            read->Buffer = binding.MaterialBuffer->GetDesc().Buffer;
+            graph.AddPass("MaterialTableTest.Read", MaterialTableReadback::GetMetaData(), read, EPassFlag::Graphic, [](RHICommandListBase&) {});
+            graph.Execute();
+
+            auto* queue = GRHIApi->GetQueue(EQueueType::Graphics);
+            auto* context = queue->AcquireCommandContext();
+            RHICommandListBase cmd(context);
+            cmd.SetImmediate(true);
+            cmd.Begin();
+            auto* mapped = GRHIApi->MapReadBuffer(cmd, read->Buffer->GetRHIBuffer(), {});
+            cmd.End();
+            queue->WaitValue(queue->ExecuteContext(context));
+            Require(mapped != nullptr, "Material table readback failed");
+            auto data = static_cast<const MaterialGPUData*>(mapped)[binding.MaterialID];
+            GRHIApi->Unmap(mapped);
+            return data;
+        }
+
+    public:
+        void Run() override
+        {
+            auto& manager = MaterialShaderParameterManager::Get();
+            auto parent = MakeMaterial(EShadingModel::Lit);
+            auto* material = parent->GetMaterial();
+            auto first = std::make_unique<MaterialInstance>(parent);
+            MaterialInstance second(parent);
+            MaterialID id, other;
+            constexpr int draws = 1000;
+            {
+                RenderGraphBuilder graph;
+                auto* proxy = first->GetRenderProxy();
+                MaterialShaderParameters legacy{};
+                MaterialTableParameters parameters{};
+                using Clock = std::chrono::steady_clock;
+                const auto start = Clock::now();
+                for (int i = 0; i < draws; ++i)
+                {
+                    BuildShaderParameters(proxy, graph, legacy);
+                }
+                const auto middle = Clock::now();
+                for (int i = 0; i < draws; ++i)
+                {
+                    BuildShaderParameters(proxy, graph, parameters);
+                }
+                const auto end = Clock::now();
+                id = parameters.MaterialID;
+                Require(id && manager.GetStatistics().RegisteredMaterialCount == 1, "Shared material was registered repeatedly");
+                other = manager.RegisterMaterial(second.GetRenderProxy(), graph);
+                Require(other && other != id, "Instances alias the same material slot");
+                manager.UpdateGPUResources(graph);
+                const auto data = ReadSlot(graph, parameters);
+                Require(data.PBRData.Y == legacy.UniformData.Roughness && data.BaseColor.X == legacy.UniformData.BaseColor.X, "Wrong material layout");
+                const auto stats = manager.GetStatistics();
+                Require(stats.UploadedMaterialCount == 3 && stats.UploadRanges == 1, "Adjacent slots did not coalesce");
+                std::cout << "draws=" << draws << " legacyBuildUs=" << std::chrono::duration<double, std::micro>(middle - start).count()
+                          << " tableBuildUs=" << std::chrono::duration<double, std::micro>(end - middle).count()
+                          << " uniformSize=" << sizeof(MaterialUniformData) << " initialBytes=" << stats.UploadedBytes << std::endl;
+            }
+            {
+                RenderGraphBuilder graph;
+                MaterialTableParameters binding{};
+                manager.Bind(first->GetRenderProxy(), graph, binding);
+                Require(binding.MaterialID == id && ReadSlot(graph, binding).PBRData.Y == 0.36f, "Static data lost");
+                Require(manager.GetStatistics().UploadedBytes == 0, "Static material was uploaded again");
+            }
+            {
+                RenderGraphBuilder graph;
+                MaterialTableParameters binding{};
+                for (float roughness : {0.1f, 0.4f, 0.75f})
+                {
+                    first->SetParameter("Roughness", roughness);
+                    manager.Bind(first->GetRenderProxy(), graph, binding);
+                }
+                Require(binding.MaterialID == id && ReadSlot(graph, binding).PBRData.Y == 0.75f, "Edited slot not updated");
+                Require(manager.GetStatistics().UploadedBytes == sizeof(MaterialGPUData), "Single edit uploaded extra data");
+            }
+            {
+                RenderGraphBuilder graph;
+                material->SetParameter("Roughness", 0.6f);
+                manager.RegisterMaterial(first->GetRenderProxy(), graph);
+                MaterialTableParameters binding{};
+                manager.Bind(second.GetRenderProxy(), graph, binding);
+                Require(binding.MaterialID == other && ReadSlot(graph, binding).PBRData.Y == 0.6f, "Parent revision lost");
+                Require(manager.GetStatistics().UploadedMaterialCount == 1, "Parent edit dirtied overridden field");
+            }
+            {
+                RenderGraphBuilder graph;
+                std::vector<std::unique_ptr<MaterialInstance>> many;
+                const auto capacity = manager.GetStatistics().Capacity;
+                second.SetParameter("Roughness", 0.3f);
+                MaterialTableParameters previous{};
+                manager.Bind(second.GetRenderProxy(), graph, previous);
+                for (uint32_t i = 0; i < capacity; ++i)
+                {
+                    many.push_back(std::make_unique<MaterialInstance>(parent));
+                    manager.RegisterMaterial(many.back()->GetRenderProxy(), graph);
+                }
+                MaterialTableParameters binding{};
+                manager.Bind(first->GetRenderProxy(), graph, binding);
+                Require(binding.MaterialID == id && ReadSlot(graph, binding).PBRData.Y == 0.75f, "Resize lost slot");
+                const auto stats = manager.GetStatistics();
+                Require(stats.Capacity > capacity && binding.MaterialBuffer != previous.MaterialBuffer, "Table did not grow");
+                // Old generation writes the edited second instance and new slots up to its capacity.
+                Require(stats.UploadedMaterialCount == stats.ActiveMaterialCount + capacity - other && stats.UploadRanges == 2,
+                    "Unexpected upload ranges across table generations");
+            }
+            auto normal = TextureAsset::Create("normal", GlobalFlatNormalTexture);
+            auto replacement = TextureAsset::Create("normal", GlobalWhiteTexture);
+            auto unavailable = TextureAsset::Create("no-rhi", std::make_shared<RenderTexture>(RHITextureDesc{}));
+            for (const auto& texture : {normal, replacement, unavailable, std::shared_ptr<TextureAsset>{}})
+            {
+                first->SetParameter("Normal", texture);
+                RenderGraphBuilder graph;
+                MaterialTableParameters binding{};
+                manager.Bind(first->GetRenderProxy(), graph, binding);
+                const auto data = ReadSlot(graph, binding);
+                auto* expected = texture == replacement ? GlobalWhiteTexture.get() : GlobalFlatNormalTexture.get();
+                Require(binding.TextureData.NormalTexture->GetRHITexture() == expected->GetRHI(), "Texture replacement failed");
+                Require(data.TextureMask == (texture == normal || texture == replacement ? 4u : 0u), "Invalid texture mask");
+                Require(binding.SamplerData.LinearWrapSampler == GlobalSampler.get(), "Material sampler changed");
+                if (texture == replacement)
+                {
+                    Require(!manager.GetStatistics().UploadedBytes, "Descriptor-only change uploaded numeric data");
+                }
+            }
+            first.reset();
+            {
+                RenderGraphBuilder graph;
+                MaterialTableParameters binding{};
+                manager.Bind(nullptr, graph, binding);
+                Require(binding.MaterialID == 0 && ReadSlot(graph, binding).BaseColor.X == 1, "Default slot invalid");
+                Require(manager.GetStatistics().ActiveMaterialCount == 2, "Deleted material remained active");
+            }
+            MaterialInstance recycled(parent);
+            recycled.SetParameter("Roughness", 0.45f);
+            {
+                RenderGraphBuilder discarded;
+                MaterialTableParameters binding{};
+                manager.Bind(recycled.GetRenderProxy(), discarded, binding);
+                Require(binding.MaterialID == id, "Released slot was not reused");
+            }
+            {
+                RenderGraphBuilder graph;
+                MaterialTableParameters binding{};
+                manager.Bind(recycled.GetRenderProxy(), graph, binding);
+                Require(binding.MaterialID == id && ReadSlot(graph, binding).PBRData.Y == 0.45f, "Discarded graph lost its dirty slot");
+            }
+            std::cout << "MATERIAL_TABLE_TEST_OK" << std::endl;
+        }
+    };
+    REGISTER_RENDER_TEST("MaterialTableTest", MaterialTableTest);
 
     class MaterialShadingModelTest final : public MaterialSceneTestBase
     {
@@ -483,6 +645,7 @@ namespace Test
             const auto [stableGraph, flux] = render(true, Method::Flux);
             Require(!hasPass(stableGraph, "SurfaceCacheClear") && hasPass(stableGraph, "ScreenProbeSpatial"),
                 "Flux should reuse its capture and filter the result on the next frame");
+            Require(!hasPass(stableGraph, "UploadMaterialTable"), "Stable Flux scene repeated the material upload");
             const float bounce = CenterDifference(flux, disabled);
             Require(bounce > 0.001f, "Flux should contribute visible indirect lighting to the model");
 
@@ -497,7 +660,13 @@ namespace Test
             Require(hasPass(restartedGraph, "SurfaceCacheClear") && CenterDifference(restarted, disabledAgain) > 0.001f,
                 "Re-enabling Flux should rebuild its caches and contribute indirect lighting");
 
-            std::cout << "SCENE_GLOBAL_ILLUMINATION_TEST_OK fluxDifference=" << bounce << std::endl;
+            donor.SetMaterialParameter(0, "BaseColor", std::array<float, 4>{0.02f, 0.9f, 0.02f, 1.0f});
+            scene->FlushPendingUpdates();
+            const auto [editedGraph, edited] = render(true, Method::Flux);
+            const float editDifference = CenterDifference(restarted, edited);
+            Require(hasPass(editedGraph, "UploadMaterialTable") && hasPass(editedGraph, "SurfaceCacheClear") && editDifference > 0.001f,
+                "Material edit should update the table, recapture Flux and change indirect light");
+            std::cout << "SCENE_GLOBAL_ILLUMINATION_TEST_OK fluxDifference=" << bounce << " editDifference=" << editDifference << std::endl;
             scene->RemoveLight(&light);
             scene->RemovePrimitive(&donor);
             scene->RemovePrimitive(&receiver);

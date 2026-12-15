@@ -1,6 +1,7 @@
 #include "GIRayTracing.h"
 
 #include "GlobalShader.h"
+#include "MaterialShaderParameter.h"
 #include "Log.h"
 #include "RHIPipelineStateCache.h"
 #include "ShaderCompiler.h"
@@ -12,6 +13,7 @@ namespace Renderer
 {
     using namespace RenderCore;
     using namespace RHI;
+    using Engine::MaterialGPUData;
 
     BEGIN_SHADER_PARAMETER_STRUCT(GIHardwareHit)
         SHADER_PARAMETER(Core::Float4, DistanceBarycentric)
@@ -33,12 +35,6 @@ namespace Renderer
         SHADER_PARAMETER(Core::UInt4, Info)
     END_SHADER_PARAMETER_STRUCT(GIHardwareInstance)
 
-    BEGIN_SHADER_PARAMETER_STRUCT(GIHardwareMaterial)
-        SHADER_PARAMETER(Core::Float4, BaseMetal)
-        SHADER_PARAMETER(Core::Float4, Surface)
-        SHADER_PARAMETER(Core::UInt4, Flags)
-    END_SHADER_PARAMETER_STRUCT(GIHardwareMaterial)
-
     BEGIN_SHADER_PARAMETER_STRUCT(GIHardwareDispatchParameters)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQuery, HardwareQueries)
         SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(GIHardwareHit, HardwareHits)
@@ -57,7 +53,8 @@ namespace Renderer
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(GIHardwareHit, TraceHits)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(GIHardwareInstance, TraceInstances)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(GIHardwareTriangle, TraceTriangles)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(GIHardwareMaterial, TraceMaterials)
+        SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>, TraceMaterialIDs)
+        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(MaterialGPUData, MaterialBuffer)
         SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(SurfaceCacheQueryResult, TraceResults)
     END_SHADER_PARAMETER_STRUCT(GIHardwareResolveParameters)
 
@@ -199,31 +196,6 @@ namespace Renderer
             return mesh.Geometry && mesh.Geometry->GetSizeInfo().ResultSize != 0;
         }
 
-        GIHardwareMaterial PackMaterial(const Engine::MaterialRenderProxy* proxy)
-        {
-            using namespace Engine;
-            using Semantic = EMaterialParameterSemantic;
-            GIHardwareMaterial result{};
-            FVectorType::Type color{1, 1, 1, 1};
-            float metallic = 0.8f, roughness = 0.2f;
-            if (proxy)
-            {
-                proxy->GetValue<Semantic::BaseColor, FVectorType>("BaseColor", color);
-                proxy->GetValue<Semantic::Metallic, FScalarType>("Metallic", metallic);
-                proxy->GetValue<Semantic::Roughness, FScalarType>("Roughness", roughness);
-
-                FTextureType::Type base, orm, normal;
-                proxy->GetValue<Semantic::BaseColor, FTextureType>("BaseColor", base);
-                proxy->GetValue<Semantic::Custom, FTextureType>("ORM", orm);
-                proxy->GetValue<Semantic::Normal, FTextureType>("Normal", normal);
-                result.Flags = {base || orm || normal ? 1u : 0u,
-                    proxy->GetShadingModel() == EShadingModel::Unlit ? 1u : 0u, normal ? 1u : 0u, 0u};
-            }
-            result.BaseMetal = {color[0], color[1], color[2], metallic};
-            result.Surface.X = roughness;
-            return result;
-        }
-
         bool SameInstances(const std::vector<SurfaceCacheMeshInstance>& a, const std::vector<SurfaceCacheMeshInstance>& b)
         {
             return std::ranges::equal(a, b, [](const auto& lhs, const auto& rhs)
@@ -281,7 +253,7 @@ namespace Renderer
         std::vector<SurfaceCacheMeshInstance> Snapshot;
         std::vector<GIHardwareTriangle> Triangles;
         std::vector<GIHardwareInstance> Instances;
-        std::vector<GIHardwareMaterial> Materials;
+        std::vector<Engine::MaterialID> MaterialIDs;
         std::unique_ptr<RenderBuffer> TriangleBuffer, InstanceBuffer, MaterialBuffer;
         RHIRayTracingInstanceSP TLAS;
         RHIRayTracingPipelineStateSP Pipeline;
@@ -378,7 +350,7 @@ namespace Renderer
         state.bMetadataUploaded = false;
         state.TLAS.reset();
         state.Instances.clear();
-        state.Materials.clear();
+        state.MaterialIDs.clear();
         state.Triangles.clear();
         state.InstanceBuffer.reset();
         state.MaterialBuffer.reset();
@@ -434,17 +406,13 @@ namespace Renderer
             GIHardwareInstance instance{};
             instance.LocalToWorld = source.LocalToWorld;
             instance.NormalToWorld = Transpose(Inverse(source.LocalToWorld));
-            instance.Info = {source.InstanceID, offset->second, uint32_t(state.Materials.size()), 0u};
+            instance.Info = {source.InstanceID, offset->second, uint32_t(state.MaterialIDs.size()), 0u};
             const auto& sections = source.RenderData->LODResources.front().Sections;
-            if (state.Materials.size() + sections.size() > UINT32_MAX / sizeof(GIHardwareMaterial))
+            if (state.MaterialIDs.size() + sections.size() > UINT32_MAX / sizeof(Engine::MaterialID))
             {
                 return false;
             }
-            for (const auto& section : sections)
-            {
-                const uint32_t slot = section.MaterialIndex < 0 ? 0 : uint32_t(section.MaterialIndex);
-                state.Materials.push_back(PackMaterial(slot < source.Materials.size() ? source.Materials[slot].get() : nullptr));
-            }
+            state.MaterialIDs.resize(state.MaterialIDs.size() + sections.size());
             RHIRayTracingInstanceDesc nativeInstance;
             nativeInstance.Geometry = mesh.Geometry.get();
             nativeInstance.Transform = source.LocalToWorld;
@@ -461,7 +429,7 @@ namespace Renderer
         }
         state.TriangleBuffer = CreateMetadataBuffer(state.Triangles);
         state.InstanceBuffer = CreateMetadataBuffer(state.Instances);
-        state.MaterialBuffer = CreateMetadataBuffer(state.Materials);
+        state.MaterialBuffer = CreateMetadataBuffer(state.MaterialIDs);
         ++state.Revision;
         state.bReady = true;
         return true;
@@ -481,8 +449,20 @@ namespace Renderer
         auto triangles = builder.RegisterExternalBuffer("GIHardware.Triangles", state.TriangleBuffer.get());
         auto instances = builder.RegisterExternalBuffer("GIHardware.Instances", state.InstanceBuffer.get());
         auto materials = builder.RegisterExternalBuffer("GIHardware.Materials", state.MaterialBuffer.get());
+        auto& table = Engine::MaterialShaderParameterManager::Get();
         if (!state.bMetadataUploaded)
         {
+            // Keep the instance/section indirection, but share the parameter records with raster draws.
+            size_t index = 0;
+            for (const auto& source : state.Snapshot)
+            {
+                for (const auto& section : source.RenderData->LODResources.front().Sections)
+                {
+                    const uint32_t slot = section.MaterialIndex < 0 ? 0 : uint32_t(section.MaterialIndex);
+                    auto* proxy = slot < source.Materials.size() ? source.Materials[slot].get() : nullptr;
+                    state.MaterialIDs[index++] = table.RegisterMaterial(proxy, builder);
+                }
+            }
             auto* upload = builder.AllocateParameter<GIHardwareUploadParameters>();
             upload->Triangles = triangles;
             upload->Instances = instances;
@@ -493,7 +473,7 @@ namespace Renderer
             {
                 GRHIApi->UpdateBuffer(cmd, triangles->GetRHIBuffer(), state.Triangles.data(), {0, uint32_t(triangles->GetDesc().Size)});
                 GRHIApi->UpdateBuffer(cmd, instances->GetRHIBuffer(), state.Instances.data(), {0, uint32_t(instances->GetDesc().Size)});
-                GRHIApi->UpdateBuffer(cmd, materials->GetRHIBuffer(), state.Materials.data(), {0, uint32_t(materials->GetDesc().Size)});
+                GRHIApi->UpdateBuffer(cmd, materials->GetRHIBuffer(), state.MaterialIDs.data(), {0, uint32_t(materials->GetDesc().Size)});
             });
             state.bMetadataUploaded = true;
         }
@@ -573,7 +553,8 @@ namespace Renderer
         resolve->TraceHits = ReadBuffer(builder, name + ".HitsSRV", hits, count);
         resolve->TraceInstances = ReadBuffer(builder, name + ".InstancesSRV", instances, uint32_t(state.Instances.size()));
         resolve->TraceTriangles = ReadBuffer(builder, name + ".TrianglesSRV", triangles, uint32_t(state.Triangles.size()));
-        resolve->TraceMaterials = ReadBuffer(builder, name + ".MaterialsSRV", materials, uint32_t(state.Materials.size()));
+        resolve->MaterialBuffer = table.UpdateGPUResources(builder, EQueueType::Compute);
+        resolve->TraceMaterialIDs = ReadBuffer(builder, name + ".MaterialsSRV", materials, uint32_t(state.MaterialIDs.size()));
         resolve->TraceResults = WriteBuffer(builder, name + ".ResultsUAV", results);
         const auto shader = GShaderMap.GetShader<GIHardwareResolveCS>(0);
         RHIComputePipelineStateDesc pipelineDesc;

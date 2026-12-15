@@ -7,6 +7,12 @@ namespace Engine {
 class Material;
 class MaterialAsset;
 
+// A material and all its immutable proxy revisions share one render-thread slot.
+struct MaterialShaderSlot
+{
+    uint32_t ID = 0;
+};
+
 struct MaterialRevisions
 {
     uint64_t Parameters = 0;
@@ -27,7 +33,8 @@ class ENGINE_API MaterialRenderProxy
 {
 public:
     MaterialRenderProxy(std::shared_ptr<MaterialResource> resource, MaterialRenderState renderState,
-                        MaterialRevisions revisions, MaterialParameterMap parameters);
+                        MaterialRevisions revisions, MaterialParameterMap parameters,
+                        std::shared_ptr<MaterialShaderSlot> slot = std::make_shared<MaterialShaderSlot>());
     MaterialRenderProxy(const MaterialRenderProxy&) = delete;
     MaterialRenderProxy& operator=(const MaterialRenderProxy&) = delete;
     EBlendMode GetBlendMode() const;
@@ -50,6 +57,8 @@ public:
         return true;
     }
 private:
+    friend class MaterialShaderParameterManager;
+    std::shared_ptr<MaterialShaderSlot> m_ShaderSlot;
     std::shared_ptr<MaterialResource> m_Resource;
     MaterialRenderState m_RenderState;
     MaterialRevisions m_Revisions;
@@ -80,6 +89,7 @@ public:
         return SetParameterValueImpl(std::make_unique<TMaterialParameter<Semantic,T>>(CanonicalMaterialParameterName(name),value));
     }
 protected:
+    std::shared_ptr<MaterialShaderSlot> _shaderSlot = std::make_shared<MaterialShaderSlot>();
     virtual bool SetParameterValueImpl(std::unique_ptr<MaterialParameter> parameter) = 0;
 };
 

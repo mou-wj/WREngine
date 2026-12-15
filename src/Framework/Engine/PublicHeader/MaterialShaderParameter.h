@@ -119,12 +119,88 @@ namespace Engine
 
     END_SHADER_PARAMETER_STRUCT(MaterialShaderParameters)
 
-   class MaterialRenderProxy;
-    
-   ENGINE_API void BuildShaderParameters(
-            const MaterialRenderProxy*
-            proxy,
-            RenderCore::RenderGraphBuilder& builder,
-            MaterialShaderParameters&
-            outParams);
+    class MaterialRenderProxy;
+    using MaterialID = uint32_t;
+
+    BEGIN_SHADER_PARAMETER_STRUCT(MaterialGPUData)
+        SHADER_PARAMETER(Core::Float4, BaseColor)
+        SHADER_PARAMETER(Core::Float4, EmissiveOpacity)
+        SHADER_PARAMETER(Core::Float4, PBRData)
+        SHADER_PARAMETER(Core::Float4, UVTransform)
+        SHADER_PARAMETER(Core::Float4, SurfaceData)
+        SHADER_PARAMETER(Core::Float4, ShadingModelData)
+        SHADER_PARAMETER(uint32_t, TextureMask)
+        SHADER_PARAMETER(uint32_t, ShadingModelID)
+        SHADER_PARAMETER(float, Transmission)
+        SHADER_PARAMETER(float, RefractionStrength)
+        SHADER_PARAMETER(Core::Float4, AbsorptionThickness)
+    END_SHADER_PARAMETER_STRUCT(MaterialGPUData)
+
+    static_assert(sizeof(MaterialGPUData) == 128 && alignof(MaterialGPUData) == 16);
+    static_assert(offsetof(MaterialGPUData, BaseColor) == 0 && offsetof(MaterialGPUData, EmissiveOpacity) == 16);
+    static_assert(offsetof(MaterialGPUData, PBRData) == 32 && offsetof(MaterialGPUData, UVTransform) == 48);
+    static_assert(offsetof(MaterialGPUData, SurfaceData) == 64 && offsetof(MaterialGPUData, ShadingModelData) == 80);
+    static_assert(offsetof(MaterialGPUData, TextureMask) == 96 && offsetof(MaterialGPUData, ShadingModelID) == 100);
+    static_assert(offsetof(MaterialGPUData, Transmission) == 104 && offsetof(MaterialGPUData, RefractionStrength) == 108);
+    static_assert(offsetof(MaterialGPUData, AbsorptionThickness) == 112);
+
+    BEGIN_SHADER_PARAMETER_STRUCT(MaterialTableParameters)
+        SHADER_PARAMETER(uint32_t, MaterialID)
+        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(MaterialGPUData, MaterialBuffer)
+        SHADER_PARAMETER_STRUCT_INCLUDE(MaterialTextureParameters, TextureData)
+        SHADER_PARAMETER_STRUCT_INCLUDE(MaterialSamplerParameters, SamplerData)
+    END_SHADER_PARAMETER_STRUCT(MaterialTableParameters)
+
+    struct MaterialTableStats
+    {
+        uint32_t RegisteredMaterialCount = 0;
+        uint32_t ActiveMaterialCount = 0;
+        uint32_t DirtyMaterialCount = 0;
+        uint32_t Capacity = 0;
+        uint32_t ResizeCount = 0;
+        uint32_t PendingReleaseCount = 0;
+        uint32_t UploadedMaterialCount = 0;
+        uint32_t UploadRanges = 0;
+        uint32_t TextureResourceCount = 0;
+        uint32_t SamplerResourceCount = 0;
+        uint64_t UploadedBytes = 0;
+        uint64_t BufferBytes = 0;
+        uint64_t UsedBytes = 0;
+        uint64_t GraphNumber = 0;
+    };
+
+    struct MaterialSlotInfo
+    {
+        MaterialID ID = 0;
+        MaterialGPUData Data{};
+        uint64_t ParameterRevision = 0;
+        uint64_t LastUploadGraph = 0;
+        bool bDirty = false;
+    };
+
+    // Render thread only. The first reference in a graph schedules its pending uploads.
+    class ENGINE_API MaterialShaderParameterManager
+    {
+    public:
+        static MaterialShaderParameterManager& Get();
+        void Release();
+        MaterialID RegisterMaterial(const MaterialRenderProxy* proxy, RenderCore::RenderGraphBuilder& builder);
+        RenderCore::RenderGraphBufferSRVRef UpdateGPUResources(RenderCore::RenderGraphBuilder& builder,
+                                                              RHI::EQueueType reader = RHI::EQueueType::Graphics);
+        void Bind(const MaterialRenderProxy* proxy, RenderCore::RenderGraphBuilder& builder, MaterialTableParameters& out,
+                  RHI::EQueueType reader = RHI::EQueueType::Graphics);
+        MaterialTableStats GetStatistics() const;
+        MaterialSlotInfo Inspect(const MaterialRenderProxy* proxy) const;
+
+    private:
+        MaterialShaderParameterManager();
+        ~MaterialShaderParameterManager();
+        struct State;
+        std::unique_ptr<State> m_State;
+    };
+
+    ENGINE_API void BuildShaderParameters(const MaterialRenderProxy* proxy, RenderCore::RenderGraphBuilder& builder,
+                                          MaterialTableParameters& outParams);
+    ENGINE_API void BuildShaderParameters(const MaterialRenderProxy* proxy, RenderCore::RenderGraphBuilder& builder,
+                                          MaterialShaderParameters& outParams);
 }
