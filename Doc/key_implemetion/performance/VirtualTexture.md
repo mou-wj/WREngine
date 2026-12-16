@@ -9,3 +9,13 @@
 分配按地址从小到大取首个足够的连续区间，剩余部分重新入表。空闲总量足够时仍可能因碎片失败。回收按起点定位左右邻居并合并。若有 F 个空闲区间、M 级纹理，分配为 O(F + M)，回收查找为 O(log F)，页寻址为 O(1)。Validate 合并空闲段与已分配段，检查它们恰好覆盖地址空间。
 
 [VirtualTextureTest](../../../src/Tests/VirtualTextureTest.cpp) 用 257×129、128 像素页验证首级 3×2 页、其余 8 级各 1 页，另覆盖不同实例、代次、整段回收和 5000 次随机操作。运行 `Tests.exe -test=VirtualTextureTest`，此项不初始化 RHI。
+
+## 物理池与映射
+
+[VirtualTexture.cpp](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp) 在初始化时创建单级图集与两个持久结构缓冲。物理页边长 S = TileSize + 2 × BorderSize。列数为 floor(宽 / S)，行数同理，余边不用。槽 k 左上角像素为 (k % 列数, k / 列数) × S，空闲栈取还为 O(1)。预留常驻页和固定尾级所需容量，若不足则退还整个虚拟地址段。预留不等于已上传。
+
+[内部表](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h) 按 32 位无符号字访问。每个逻辑槽 8 字，依次为宽、高、级数、段起点、寻址模式、代次、有效标志、页数。每个页表项 2 字，存物理槽和实际级别，槽 0xffffffff 表示缺页。物理槽反向记录完整页标识，Validate 核对正反向与空闲、回收中三类槽互斥。ResolvePage 每升一级按该级实际尺寸重新算页坐标，未找到返回无效项。
+
+首次 Submit 写入已初始化的整表，之后按地址有序去重并合并相邻脏项。每张表通过独立图形队列 Pass 声明 TransferDest，调用 UpdateBuffer 局部更新。上传列表由图中回调持有。采样方须在同一张图中声明返回的三项资源为 SRV。执行后调用 EndFrame，才能释放或再分配。释放时查图集最近访问 Fence，未完成的槽暂存，后续提交检查完成值再复用。资源访问和图外状态沿用[渲染图协议](03-rdg-execution-and-state.md)。
+
+[VirtualTextureGPUTest](../../../src/Tests/VirtualTextureGPUTest.cpp) 在 41×20 图集上用 10×10 的物理页验证 8 个槽、两个独立实例、页表与描述缓冲读回、父级回退和释放后失效。
