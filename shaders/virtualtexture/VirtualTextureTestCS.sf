@@ -1,0 +1,33 @@
+#include "/Generated/ShaderParameters/VirtualTextureTestParameters.sf"
+#include "/virtualtexture/VirtualTextureSampling.sf"
+#include "/virtualtexture/VirtualTextureFeedback.sf"
+
+[numthreads(8, 1, 1)]
+void MainCS(uint3 thread : SV_DispatchThreadID)
+{
+    uint i = thread.x;
+    float2 uv = float2(8.0 / 17.0, 0.5);
+    float value = VirtualTextureSampleLevel(VTID, uv, 0u, true).r;
+    if (i == 1)
+    {
+        value = VirtualTextureSampleLevel(VTID, uv, 0u, false).r;
+    }
+    if (i == 2)
+    {
+        value = VirtualTextureSampleGrad(VTID, uv, float2(2.0 / 17.0, 0), 0).r;
+    }
+    if (i == 3)
+    {
+        value = VirtualTextureSampleLevel(VTID, uv, 0.5).r;
+    }
+    if (i == 4)
+    {
+        value = VirtualTextureSampleLevel(VTID + uint2(0, 1), uv, 0.0).r;
+    }
+    if (i == 5)
+    {
+        value = VirtualTextureSampleLevel(VTID, float2(1, 1), 0u, false).r;
+    }
+    VirtualTextureWriteFeedback(VTID, uv, 0, thread.xy);
+    VTOutput[i].Value = uint(round(saturate(value) * 255));
+}

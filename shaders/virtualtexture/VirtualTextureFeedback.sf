@@ -1,0 +1,70 @@
+#ifndef VT_FEEDBACK_SF
+#define VT_FEEDBACK_SF
+#include "/virtualtexture/VirtualTextureCommon.sf"
+#include "/Generated/ShaderParameters/VirtualTextureFeedbackParameters.sf"
+
+void VirtualTextureRecord(uint2 id, VirtualTexturePage page)
+{
+    if (page.Index >= VTPageCount)
+    {
+        return;
+    }
+    uint mask = 1u << (page.Index & 31u);
+    uint previous;
+    InterlockedOr(VTFeedback[2 + page.Index / 32].Value, mask, previous);
+    if ((previous & mask) != 0)
+    {
+        return;
+    }
+    uint index;
+    InterlockedAdd(VTFeedback[0].Value, 1u, index);
+    if (index >= VTCapacity)
+    {
+        InterlockedAdd(VTFeedback[1].Value, 1u, previous);
+        return;
+    }
+    uint offset = 2 + (VTPageCount + 31) / 32 + index * 6;
+    VTFeedback[offset].Value = id.x;
+    VTFeedback[offset + 1].Value = id.y;
+    VTFeedback[offset + 2].Value = page.Mip;
+    VTFeedback[offset + 3].Value = page.XY.x;
+    VTFeedback[offset + 4].Value = page.XY.y;
+    VTFeedback[offset + 5].Value = page.Slot;
+}
+
+void VirtualTextureWriteFeedback(uint2 id, float2 uv, uint mip, uint2 pixel)
+{
+    uint2 phase = uint2(VTPhase, VTPhase / VTDownsample) % VTDownsample;
+    if (any(pixel % VTDownsample != phase))
+    {
+        return;
+    }
+    VirtualTextureInfo info = VirtualTextureGetInfo(id);
+    if (info.Mips == 0)
+    {
+        return;
+    }
+    mip = min(mip, info.Mips - 1u);
+    VirtualTexturePage target = VirtualTextureGetPageID(info, uv, mip);
+    VirtualTextureRecord(id, target);
+    if (target.Slot == 0xffffffffu)
+    {
+        VirtualTexturePage actual = VirtualTextureResolvePage(info, uv, mip);
+        if (actual.Slot != 0xffffffffu)
+        {
+            VirtualTextureRecord(id, actual);
+        }
+    }
+}
+
+void VirtualTextureWriteFeedbackLevel(uint2 id, float2 uv, float lod, uint2 pixel)
+{
+    uint levels = VirtualTextureGetInfo(id).Mips;
+    lod = clamp(lod, 0.0, float(max(1u, levels) - 1u));
+    VirtualTextureWriteFeedback(id, uv, uint(lod), pixel);
+    if (frac(lod) > 0)
+    {
+        VirtualTextureWriteFeedback(id, uv, uint(lod) + 1u, pixel);
+    }
+}
+#endif

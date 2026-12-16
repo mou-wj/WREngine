@@ -1,0 +1,49 @@
+#ifndef VT_SAMPLING_SF
+#define VT_SAMPLING_SF
+#include "/virtualtexture/VirtualTextureCommon.sf"
+
+float4 VirtualTextureSampleLevel(uint2 id, float2 uv, uint mip, bool linearFilter)
+{
+    VirtualTextureInfo info = VirtualTextureGetInfo(id);
+    if (info.Mips == 0)
+    {
+        return 0;
+    }
+    VirtualTexturePage page = VirtualTextureResolvePage(info, uv, min(mip, info.Mips - 1));
+    if (page.Slot == 0xffffffffu)
+    {
+        return 0;
+    }
+    if (!linearFilter)
+    {
+        uint2 origin = uint2(page.Slot % VTColumns, page.Slot / VTColumns) * VTStride;
+        uint2 size = max(1u, info.Size >> page.Mip);
+        uint2 local = min(uint2(page.Local), size - 1u - page.XY * VTTile);
+        return VTPhysical.Load(int3(min(origin + VTBorder + local, VTSize - 1u), 0));
+    }
+    return VTPhysical.SampleLevel(VTLinear, VirtualTextureGetPhysicalUV(page), 0);
+}
+
+float4 VirtualTextureSampleLevel(uint2 id, float2 uv, float lod)
+{
+    uint levels = VirtualTextureGetInfo(id).Mips;
+    lod = clamp(lod, 0.0, float(max(1u, levels) - 1u));
+    uint mip = uint(floor(lod));
+    float4 color = VirtualTextureSampleLevel(id, uv, mip, true);
+    if (frac(lod) > 0)
+    {
+        color = lerp(color, VirtualTextureSampleLevel(id, uv, mip + 1u, true), frac(lod));
+    }
+    return color;
+}
+
+float4 VirtualTextureSampleGrad(uint2 id, float2 uv, float2 dx, float2 dy)
+{
+    return VirtualTextureSampleLevel(id, uv, VirtualTextureGetMipLevel(VirtualTextureGetInfo(id), dx, dy));
+}
+
+float4 VirtualTextureSample(uint2 id, float2 uv)
+{
+    return VirtualTextureSampleGrad(id, uv, ddx(uv), ddy(uv));
+}
+#endif

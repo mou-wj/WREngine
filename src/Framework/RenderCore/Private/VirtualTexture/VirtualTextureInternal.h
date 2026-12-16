@@ -36,6 +36,20 @@ namespace RenderCore
 
     struct VirtualTexture::State
     {
+        struct FeedbackSlot
+        {
+            std::unique_ptr<RenderBuffer> Buffer;
+            RHI::RHIFence Fence;
+            uint64_t Frame = 0;
+            void* Mapped = nullptr;
+        };
+        std::vector<FeedbackSlot> Feedback;
+        FeedbackSlot* Capture = nullptr;
+        uint32_t NextFeedback = 0;
+        RenderGraphBuffer* FeedbackTarget = nullptr;
+        RenderGraphBuilder* Graph = nullptr;
+        VirtualTextureBinding Binding;
+        RHI::RHISamplerSP Linear;
         std::unique_ptr<RenderTexture> Texture;
         VirtualTextureTable<VirtualTexturePageEntry> Pages;
         VirtualTextureTable<VirtualTextureInfo> Info;

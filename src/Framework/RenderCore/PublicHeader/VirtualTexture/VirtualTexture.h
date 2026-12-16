@@ -5,6 +5,8 @@
 
 namespace RenderCore
 {
+    struct VirtualTextureParameters;
+    struct VirtualTextureFeedbackParameters;
     class RenderGraphBuilder;
     class RenderTexture;
     class RenderBuffer;
@@ -52,6 +54,11 @@ namespace RenderCore
 
         // Render thread: submit once before sampling and call EndFrame after graph.Execute().
         VirtualTextureBinding Submit(RenderGraphBuilder& graph, std::span<const VirtualTexturePageCopy> copies = {});
+        VirtualTextureParameters GetBinding(RenderGraphBuilder& graph, const VirtualTextureBinding& binding) const;
+        bool BeginFeedback(RenderGraphBuilder& graph, VirtualTextureFeedbackParameters& binding);
+        bool EndFeedback(RenderGraphBuilder& graph);
+        void ProcessCompletedFeedback();
+        RenderBuffer* GetFeedbackResource() const;
         void EndFrame();
         VirtualTextureStats GetStats() const;
         bool Validate() const;

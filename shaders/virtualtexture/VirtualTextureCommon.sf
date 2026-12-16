@@ -1,0 +1,108 @@
+#ifndef VT_COMMON_SF
+#define VT_COMMON_SF
+#include "/Generated/ShaderParameters/VirtualTextureParameters.sf"
+
+struct VirtualTextureInfo
+{
+    uint2 Size;
+    uint Mips;
+    uint Base;
+    uint Mode;
+    uint Count;
+};
+
+struct VirtualTexturePage
+{
+    uint Mip;
+    uint2 XY;
+    uint Index;
+    uint Slot;
+    float2 Local;
+};
+
+VirtualTextureInfo VirtualTextureGetInfo(uint2 id)
+{
+    VirtualTextureInfo info = (VirtualTextureInfo)0;
+    if (id.x >= VTAllocationCount)
+    {
+        return info;
+    }
+    uint b = id.x * 8;
+    if (VTInfo[b + 6] == 0 || VTInfo[b + 5] != id.y)
+    {
+        return info;
+    }
+    info.Size = uint2(VTInfo[b], VTInfo[b + 1]);
+    info.Mips = VTInfo[b + 2];
+    info.Base = VTInfo[b + 3];
+    info.Mode = VTInfo[b + 4];
+    info.Count = VTInfo[b + 7];
+    return info;
+}
+
+float2 VirtualTextureAddress(float2 uv, uint mode)
+{
+    if (mode == 1)
+    {
+        return frac(uv);
+    }
+    return mode == 2 ? 1.0 - abs(2.0 * frac(0.5 * uv) - 1.0) : saturate(uv);
+}
+
+float VirtualTextureGetMipLevel(VirtualTextureInfo info, float2 dx, float2 dy)
+{
+    dx *= float2(info.Size);
+    dy *= float2(info.Size);
+    return clamp(0.5 * log2(max(1.0, max(dot(dx, dx), dot(dy, dy)))), 0.0, float(max(1u, info.Mips) - 1));
+}
+
+VirtualTexturePage VirtualTextureGetPageID(VirtualTextureInfo info, float2 uv, uint mip)
+{
+    VirtualTexturePage page = (VirtualTexturePage)0;
+    page.Index = page.Slot = 0xffffffffu;
+    if (mip >= info.Mips)
+    {
+        return page;
+    }
+    uint offset = 0;
+    uint2 size = info.Size;
+    for (uint i = 0; i < min(32u, mip); ++i)
+    {
+        uint2 tiles = 1u + (size - 1u) / VTTile;
+        offset += tiles.x * tiles.y;
+        size = max(1u, size >> 1);
+    }
+    float2 pixel = VirtualTextureAddress(uv, info.Mode) * float2(size);
+    page.Mip = mip;
+    page.XY = min(uint2(pixel), size - 1u) / VTTile;
+    page.Local = pixel - float2(page.XY * VTTile);
+    offset += page.XY.y * (1u + (size.x - 1u) / VTTile) + page.XY.x;
+    if (offset < info.Count && info.Base + offset < VTPageCount)
+    {
+        page.Index = info.Base + offset;
+        uint slot = VTPages[2 * page.Index];
+        if (slot < VTSlotCount && VTPages[2 * page.Index + 1] == mip)
+        {
+            page.Slot = slot;
+        }
+    }
+    return page;
+}
+
+VirtualTexturePage VirtualTextureResolvePage(VirtualTextureInfo info, float2 uv, uint mip)
+{
+    VirtualTexturePage page = VirtualTextureGetPageID(info, uv, mip);
+    while (page.Slot == 0xffffffffu && mip + 1u < min(32u, info.Mips))
+    {
+        page = VirtualTextureGetPageID(info, uv, ++mip);
+    }
+    return page;
+}
+
+float2 VirtualTextureGetPhysicalUV(VirtualTexturePage page)
+{
+    uint2 origin = uint2(page.Slot % VTColumns, page.Slot / VTColumns) * VTStride;
+    float2 local = VTBorder + page.Local;
+    return (float2(origin) + clamp(local, 0.5, float(VTStride) - 0.5)) * VTInvSize;
+}
+#endif

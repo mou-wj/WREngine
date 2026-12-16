@@ -3,6 +3,8 @@
 #include "RenderGraphBuilder.h"
 #include "ShaderParameter.h"
 #include "GlobalShader.h"
+#include "VirtualTexture/VirtualTextureShader.h"
+#include "RHIPipelineStateCache.h"
 #include <iostream>
 #include <stdexcept>
 
@@ -11,6 +13,29 @@ using namespace RHI;
 
 namespace Test
 {
+    BEGIN_SHADER_PARAMETER_STRUCT(VirtualTextureSampleResult)
+        SHADER_PARAMETER(uint32_t, Value)
+    END_SHADER_PARAMETER_STRUCT(VirtualTextureSampleResult)
+
+    BEGIN_SHADER_PARAMETER_STRUCT(VirtualTextureTestParameters)
+        SHADER_PARAMETER_STRUCT_REFERENCE(VirtualTextureParameters, VT)
+        SHADER_PARAMETER_STRUCT_REFERENCE(VirtualTextureFeedbackParameters, Feedback)
+        SHADER_PARAMETER(Core::UInt2, VTID)
+        SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(VirtualTextureSampleResult, VTOutput)
+    END_SHADER_PARAMETER_STRUCT(VirtualTextureTestParameters)
+
+    class VirtualTextureTestCS : public GlobalShader
+    {
+    public:
+        DECLARE_GLOBAL_SHADER_TYPE(VirtualTextureTestCS)
+        static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
+        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
+        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return VirtualTextureTestParameters::GetMetaData(); }
+    };
+
+    IMPLEMENT_GLOBAL_SHADER_TYPE(VirtualTextureTestCS, "VirtualTextureTestCS", "/virtualtexture/VirtualTextureTestCS.sf",
+        "MainCS", ERHIShaderFrequency::Compute);
+
     BEGIN_SHADER_PARAMETER_STRUCT(VTReadbackParameters)
         RDG_BUFFER_ACCESS(Source, ERHIResourceAccess::TransferSrc)
     END_SHADER_PARAMETER_STRUCT(VTReadbackParameters)
@@ -84,6 +109,11 @@ namespace Test
             GRHIApi = CreateTestRHIApi();
             GRHIApi->Init();
             GTransientResourceAllocator.InitRHI();
+            auto& globals = ShaderType::GetRegisterMap()[ShaderType::EShaderTypeFlag::Global];
+            auto registered = globals;
+            std::erase_if(globals, [](const auto& entry) { return entry.first != "VirtualTextureTestCS"; });
+            GShaderMap.Initialize();
+            globals = registered;
         }
 
         void Run() override
@@ -230,12 +260,96 @@ namespace Test
             read(false);
             CheckVT(a.GetPageState({replacement}) == VirtualTexturePageState::Failed &&
                 a.GetStats().FailedRequestCount == 1 && !a.IsPageResident({replacement}), "retry limit");
+            desc.PhysicalTextureWidth = 40;
+            desc.PhysicalTextureHeight = 20;
+            desc.bEnableFeedback = true;
+            desc.FeedbackCapacity = 8;
+            desc.FeedbackDownsampleFactor = 1;
+            desc.MaxRequestsPerFrame = desc.MaxUploadsPerFrame = 8;
+            CheckVT(a.Initialize(desc), "feedback init");
+            image.Data[8 * 4] = 96;
+            VirtualTexturePageData parent{8, 4, 32, desc.PixelFormat, std::vector<uint8_t>(128, 32)};
+            imageDesc.MipCount = 2;
+            imageDesc.bPinLowestMip = true;
+            imageDesc.ProducerHandle = a.RegisterProducer(std::make_shared<MemoryVirtualTextureProducer>(
+                8, 1, VirtualTextureAddressMode::Clamp, std::vector<VirtualTexturePageData>{image, parent}));
+            h = a.Allocate(imageDesc);
+            auto shader = GShaderMap.GetShader<VirtualTextureTestCS>(0);
+            CheckVT(shader && shader->GetRHIShader(), "sample shader");
+            RHIComputePipelineStateDesc pipelineDesc;
+            pipelineDesc.ComputeShader = static_cast<RHIComputeShader*>(shader->GetRHIShader());
+            auto pipeline = RHIPipelineStateCache::GetOrCreateComputePipelineState(pipelineDesc);
+            RHIBufferDesc outputDesc;
+            outputDesc.Size = 8 * 4;
+            outputDesc.Stride = 4;
+            outputDesc.Usage = ERHIBufferUsageFlag::Structured | ERHIBufferUsageFlag::UnorderedAccess | ERHIBufferUsageFlag::TransferSrc;
+            RenderBuffer output(outputDesc);
+            output.InitRHIResource();
+            auto sample = [&](bool process = true)
+            {
+                RenderGraphBuilder graph;
+                auto binding = a.Submit(graph);
+                auto* params = graph.AllocateParameter<VirtualTextureTestParameters>();
+                params->VT = a.GetBinding(graph, binding);
+                CheckVT(a.BeginFeedback(graph, params->Feedback), "feedback begin");
+                params->VTID = {h.Index, h.Generation};
+                RenderGraphBufferUAVDesc view;
+                view.Buffer = graph.RegisterExternalBuffer("VT.SampleResults", &output);
+                view.Stride = 4;
+                view.NumElements = 8;
+                params->VTOutput = graph.CreateBufferUAV("VT.ResultUAV", view);
+                graph.AddPass("VT.Sample", VirtualTextureTestParameters::GetMetaData(), params, EPassFlag::Compute,
+                    [=](RHICommandListBase& list)
+                    {
+                        auto& cmd = static_cast<RHIComputeCommandList&>(list);
+                        cmd.SetComputePipelineState(pipeline);
+                        SetShaderParameters(cmd, shader, params);
+                        cmd.Dispatch(1, 1, 1);
+                    });
+                CheckVT(a.EndFeedback(graph), "feedback end");
+                auto values = ReadVT(graph, view.Buffer, &output, 8);
+                a.EndFrame();
+                if (process)
+                {
+                    a.ProcessCompletedFeedback();
+                }
+                std::cout << "VT_SAMPLE";
+                for (auto value : values)
+                {
+                    std::cout << " " << value;
+                }
+                std::cout << " feedback " << a.GetStats().FeedbackCount << std::endl;
+                return values;
+            };
+            auto values = sample();
+            CheckVT(values[0] == 32 && values[4] == 0 && a.GetStats().FeedbackCount == 2 &&
+                a.GetStats().PendingRequestCount == 1, "parent and feedback");
+            values = sample();
+            CheckVT(values[0] == 90 && values[1] == 96 && values[2] == 32 && values[3] == 61 &&
+                values[4] == 0 && values[5] == 32 && a.IsPageResident({h, 0, 1}), "sample filters");
+            CheckVT(a.RequestMip(h, 0), "request entire mip");
+            values = sample();
+            CheckVT(values[5] == 192 && a.Validate(), "last NPOT texel");
+            desc.FeedbackCapacity = 1;
+            CheckVT(a.Initialize(desc), "one feedback record");
+            imageDesc.ProducerHandle = a.RegisterProducer(std::make_shared<MemoryVirtualTextureProducer>(
+                8, 1, VirtualTextureAddressMode::Clamp, std::vector<VirtualTexturePageData>{image, parent}));
+            h = a.Allocate(imageDesc);
+            sample(false);
+            auto old = h;
+            CheckVT(a.Free(h), "free before feedback");
+            h = a.Allocate(imageDesc);
+            a.ProcessCompletedFeedback();
+            CheckVT(old.Index == h.Index && old.Generation != h.Generation && !a.GetStats().PendingRequestCount &&
+                a.GetStats().FeedbackOverflowCount == 1 && a.GetStats().FeedbackCount == 1, "overflow and stale feedback");
             std::cout << "VT_STREAM_OK" << std::endl;
             std::cout << "VT_GPU_TABLE_OK" << std::endl;
         }
 
         void Teardown() override
         {
+            GShaderMap.Clear();
+            RHIPipelineStateCache::ClearAll();
             GTransientResourceAllocator.ReleaseRHI();
             GRHIApi->Shutdown();
             delete GRHIApi;

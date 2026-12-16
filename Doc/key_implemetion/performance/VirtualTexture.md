@@ -39,3 +39,17 @@
 [调度](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureRequests.cpp) 用完整页面 ID 合并请求。命中刷新访问帧，缺页从 Requested 经 Loading 或同步生产到 Ready。分数含固定级加分、层级、上限各 1024 的纹理和请求优先级以及每等待帧加 16 的老化项。同分按虚拟地址排序，N 项排序约 O(N log N)。每帧限制新请求数和同时等待数。满队列时区域请求可部分入队并返回 false，重复提交可补齐。指定 Mip 或区域的主动请求也用于预取。无可用槽时保留 Ready 内容。提交时状态为 Uploading，图执行后为 Resident，GPU 完成另看 Fence。
 
 空闲栈用尽时逐槽选择最久未访问的可淘汰页，跳过固定页、显式锁、上传中及保护期内的页。一个新槽至多扫描 P 个物理页。解除映射后若仍在使用则进入 Evicting，完成才回到 Unmapped。InvalidatePage 可强制撤销并重新请求，EvictPage 拒绝锁页和固定页。无生产者的失效页等待调用方补传。失败达到上限后保留 Failed，显式重新请求可重试。逻辑释放取消未完成任务、删除待传页、解除映射并清除来源，再交还地址。
+
+## 着色器绑定与过滤
+
+[采样参数](../../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureShader.h) 通过 SHADER_PARAMETER_STRUCT_REFERENCE 嵌入调用方的参数结构体。使用 GetBinding 创建两个按字寻址的 SRV、只读物理纹理、线性采样器和尺寸常量。调用方须在同一实例对应的绑定下传 `uint2(Index, Generation)`，跨实例校验由 CPU 完成。着色器仅校验槽、代次和范围。无需为每张逻辑图分配一套描述符。
+
+[公共寻址](../../../shaders/virtualtexture/VirtualTextureCommon.sf) 用原始 UV 导数乘逻辑宽高，取两条导数长度的较大值，取以 2 为底的对数并限制到逻辑级范围，再处理寻址模式。每个候选级使用真实宽高计算像素位置。缺页最多检查 32 级，找不到或句柄失效时[采样函数](../../../shaders/virtualtexture/VirtualTextureSampling.sf)返回零。点采样按整数坐标 Load，双线性用图集第 0 级 SampleLevel，三线性对相邻两个逻辑级分别寻址再插值。Compute 使用显式级别或 SampleGrad，隐式导数入口只用于像素阶段。零边框时夹紧至本页像素中心，可防串页但不能跨页连续过滤。双线性建议至少 1 像素边框，不提供高阶各向异性保证。
+
+例如 4096×4096、TileSize=128、BorderSize=4 时，S=136，前两级各 1024、256 页。UV=(0.3125, 0.15625) 在第 1 级对应 (640,320)，页 (5,2)，线性地址为 BaseOffset + 1024 + 2×16 + 5，局部坐标 (0,64)。假设 2048² 图集的槽号为 17，每行 15 槽，物理坐标为 (2×136+4, 136+4+64)=(276,204)，除以 2048 得图集 UV。若回退第 2 级，逻辑像素变为 (320,160)，页 (2,1)，局部坐标 (64,32)。
+
+## 反馈与异步读回
+
+[反馈函数](../../../shaders/virtualtexture/VirtualTextureFeedback.sf) 独立包含读写参数，按帧轮转采样格相位，降采样因子为 D 时每 D×D 像素最多选一个位置。用虚拟地址位图和原子或压制同页重复写，避免热点页耗尽列表。头两个字为唯一数和溢出数，后接 ceil(MaxVirtualPages/32) 个位图字。每条记录为 6 个字，依次记录槽索引、代次、级别、页 X、页 Y、物理槽号。缺页时末字为 0xffffffff，另记录实际采到的父级槽。超容量只计数，不越界。三线性调用 VirtualTextureWriteFeedbackLevel 记录两级。
+
+[反馈管理](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureFeedback.cpp) 使用三个持久缓冲轮转，每轮只清头部和位图。BeginFeedback 在采样前登记清理，写入端声明 UAV，EndFeedback 在采样之后登记 TransferSrc 和 RHI 暂存读回。EndFrame 取回提交 Fence。后续 Submit 自动处理已完成的记录，也可显式调用 ProcessCompletedFeedback。全部忙时 BeginFeedback 返回 false，调用方应选择无反馈采样。命中刷新 LRU 前核对当前物理槽和更新时间，缺页通过原请求接口合并。回收未读映射时只等待相关 Fence。

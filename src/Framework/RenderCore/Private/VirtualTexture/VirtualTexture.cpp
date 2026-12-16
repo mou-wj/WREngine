@@ -159,7 +159,30 @@ namespace RenderCore
         state.Info.Values.resize(desc.MaxAllocations);
         state.Pages.Buffer = State::CreateBuffer(desc.MaxVirtualPages * sizeof(VirtualTexturePageEntry), "VT.PageTable");
         state.Info.Buffer = State::CreateBuffer(desc.MaxAllocations * sizeof(VirtualTextureInfo), "VT.TextureInfo");
-        if (!state.Texture->GetRHI() || !state.Pages.Buffer->GetRHI() || !state.Info.Buffer->GetRHI())
+        RHISamplerDesc sampler;
+        sampler.AddressU = sampler.AddressV = ERHIAddressMode::ClampToEdge;
+        state.Linear = GRHIApi->CreateSampler(sampler);
+        if (desc.bEnableFeedback)
+        {
+            const uint64_t bytes = 4ull * (2 + (desc.MaxVirtualPages + 31) / 32 + 6ull * desc.FeedbackCapacity);
+            if (!desc.FeedbackCapacity || !desc.FeedbackDownsampleFactor || bytes > UINT32_MAX)
+            {
+                Release();
+                return false;
+            }
+            state.Feedback.resize(3);
+            for (auto& slot : state.Feedback)
+            {
+                slot.Buffer = State::CreateBuffer(uint32_t(bytes), "VT.Feedback", true);
+                if (!slot.Buffer->GetRHI())
+                {
+                    Release();
+                    return false;
+                }
+                state.Stats.FeedbackMemory += bytes;
+            }
+        }
+        if (!state.Linear || !state.Texture->GetRHI() || !state.Pages.Buffer->GetRHI() || !state.Info.Buffer->GetRHI())
         {
             Release();
             return false;
@@ -175,6 +198,17 @@ namespace RenderCore
             while (!m_State->Sources.empty())
             {
                 CancelAllocation(m_State->Sources.begin()->first);
+            }
+            for (auto& slot : m_State->Feedback)
+            {
+                if (slot.Mapped)
+                {
+                    if (!State::Completed(slot.Fence))
+                    {
+                        GRHIApi->GetQueue(slot.Fence.QueueType)->WaitValue(slot.Fence.Value);
+                    }
+                    GRHIApi->Unmap(slot.Mapped);
+                }
             }
             m_State.reset();
         }
@@ -635,6 +669,8 @@ namespace RenderCore
             return {};
         }
         auto& state = *m_State;
+        ProcessCompletedFeedback();
+        state.Graph = &graph;
         // Refill pinned levels incrementally even when the request queue is smaller than a full level.
         for (const auto& [handle, source] : state.Sources)
         {
@@ -670,6 +706,7 @@ namespace RenderCore
         SubmitUploads(graph, binding.PhysicalTexture);
         state.Pages.Update(graph, binding.PageTable);
         state.Info.Update(graph, binding.TextureInfo);
+        state.Binding = binding;
         return binding;
     }
 
@@ -684,6 +721,15 @@ namespace RenderCore
                     slot.State = VirtualTexturePageState::Resident;
                 }
             }
+            if (auto* slot = m_State->Capture)
+            {
+                slot->Fence = slot->Buffer->GetTracker().GetLastAccessFence();
+                slot->Frame = m_State->Frame;
+                m_State->Capture = nullptr;
+                m_State->FeedbackTarget = nullptr;
+            }
+            m_State->Graph = nullptr;
+            m_State->Binding = {};
             m_State->bSubmitted = false;
         }
     }
