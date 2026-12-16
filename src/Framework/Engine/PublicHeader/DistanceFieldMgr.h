@@ -84,6 +84,7 @@ namespace Engine
 
     private:
 
+        std::unique_ptr<Core::TaskPool> m_OwnedTaskPool;
         Core::TaskPool* m_TaskPool = nullptr;
         DistanceFieldAtlas m_Atlas;
         bool m_bInitialized = false;

@@ -12,7 +12,9 @@
 
 DistanceFieldManager::BuildMeshDistanceField 的 buildInCpu 固定为 true：每 LOD 从 Position/Indices 建三角形数组与 Core BVH，BuildCPUData 固定分辨率 64³。voxel size=(bounds.max-bounds.min)/64，GenerateDistanceSlice 当前采样位置是 `min+(x,y,z)*voxelSize`，并非体素中心。
 
-每个采样点先查询 BVH 最近距离，再向包围盒中心附近带随机扰动的方向发射单位射线，按命中图元做符号判断。若 m_TaskPool 非空按 z 切片投递并等待；全局默认 manager 未注入任务池，因此不能把切片并行代码写成默认已并行运行。
+每个采样点先查询 BVH 最近距离，再向包围盒中心附近带随机扰动的方向发射单位射线，按命中图元做符号判断。默认按 Z 切片并行计算，调度和引用生命周期见[距离场切片任务](../performance/01-task-and-render-threads.md#距离场切片任务)。
+
+每片以 `z + 1` 初始化独立的 `std::minstd_rand`，按 Y、X 顺序为每个样点生成三个分量。每个分量的偏移为 `(random() % 1000 / 1000.0 - 0.5) × 0.01 × R`，R 是 BVH 根节点包围球半径。这样工作线程数和切片执行顺序不会改变扰动序列。与旧版 `rand()` 相比，射线方向会变化，擦边等敏感样点的符号可能不同。
 
 64³=262144 个样点，R32_FLOAT 每份约 1 MiB，不含 BVH、三角形、上传和 Atlas。粗略成本是 O(R³×查询成本)，最坏接近 O(R³T)；固定分辨率改变空间精度，并不随模型尺寸自动保持单位体素大小。
 

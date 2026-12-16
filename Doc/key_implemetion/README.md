@@ -62,7 +62,7 @@
 | [射线求交与三角形距离](algorithm/01-ray-triangle-and-distance.md) | 屏幕射线怎样返回最近对象/材质槽，编辑器怎样优先拾取实体，t、重心坐标和最近点怎样求？ |
 | [BVH、八叉树与场景查询](algorithm/02-bvh-octree-and-scene-query.md) | 如何分割、剪枝，候选集和精确命中有什么区别？ |
 | [矩阵、视锥与深度](algorithm/03-transforms-frustum-and-depth.md) | 四元数如何转换、插值和积分？NO/ZO 深度如何区分？如何实现方向球、变换工具、地面网格及光源提示？ |
-| [距离场与 Jump Flood](algorithm/04-distance-fields-and-jump-flood.md) | 有符号距离怎样生成、存储、合并和步进？ |
+| [距离场与 Jump Flood](algorithm/04-distance-fields-and-jump-flood.md) | 有符号距离怎样生成、存储、合并和步进？[切片如何并行执行？](performance/01-task-and-render-threads.md#距离场切片任务) |
 | [PBR、IBL 与采样](algorithm/05-pbr-ibl-and-sampling.md) | BRDF 项、采样 PDF、环境预滤波怎样对应？ |
 | [阴影与级联](algorithm/06-shadow-mapping-and-cascades.md) | 光源投影、CSM 分割、Atlas 与 PCF 怎样衔接？ |
 | [屏幕空间与抗锯齿](algorithm/07-screen-space-and-antialiasing.md) | HZB、SSR、SSGI、FXAA、TAA 当前做到哪一步？ |

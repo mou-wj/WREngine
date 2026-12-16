@@ -4,6 +4,9 @@
 #include "DistanceFieldProcess.h"
 #include "RenderThread.h"
 #include <limits>
+#include <random>
+#include <algorithm>
+#include <thread>
 #include <cmath>
 #include <stdexcept>
 using namespace Core;
@@ -271,17 +274,28 @@ namespace Engine
 
     void DistanceFieldManager::Initialize()
     {
-        if (m_bInitialized) {
+        if (m_bInitialized)
+        {
             return;
         }
-        m_bInitialized = true;
-        m_Atlas.Initialize(128, 128, 128, 64);
+        if (!m_TaskPool)
+        {
+            const auto workers = std::clamp(std::thread::hardware_concurrency(), 1u, uint32_t(GLocalSDFResolution));
+            m_OwnedTaskPool = std::make_unique<Core::TaskPool>(workers);
+            m_TaskPool = m_OwnedTaskPool.get();
+        }
+        m_bInitialized = m_Atlas.Initialize(128, 128, 128, GLocalSDFResolution);
     }
 
     void DistanceFieldManager::Release()
     {
         m_bInitialized = false;
-		m_Atlas.Release();
+        if (m_OwnedTaskPool)
+        {
+            m_TaskPool = nullptr;
+            m_OwnedTaskPool.reset();
+        }
+        m_Atlas.Release();
     }
 
 
@@ -434,50 +448,43 @@ namespace Engine
 
     bool DistanceFieldManager::GenerateDistanceCPU(DistanceFieldData& data, const DistanceFieldBVH& bvh)
     {
-        std::vector<Core::TaskHandle> tasks;
-
-
-        for (uint32_t z = 0; z < data.Volume.ResolutionZ; z++)
+        if (!m_TaskPool)
         {
-            if (m_TaskPool)
-            {
-                tasks.emplace_back(m_TaskPool->AddTask(
-                    [&, z]()
-                    {
-                        GenerateDistanceSlice(data, z, bvh);
-                    }));
-            }
-            else
+            for (uint32_t z = 0; z < data.Volume.ResolutionZ; ++z)
             {
                 GenerateDistanceSlice(data, z, bvh);
             }
+            return true;
         }
 
-
-
-        if (m_TaskPool)
+        std::vector<Core::TaskHandle> tasks;
+        tasks.reserve(data.Volume.ResolutionZ);
+        for (uint32_t z = 0; z < data.Volume.ResolutionZ; ++z)
         {
-            m_TaskPool->WaitAll(tasks);
+            tasks.push_back(m_TaskPool->AddTask([this, &data, &bvh, z]
+            {
+                GenerateDistanceSlice(data, z, bvh);
+            }));
         }
 
-
-
+        // Finish every slice before propagating errors. Workers borrow the LOD data and BVH.
+        m_TaskPool->WaitAll(tasks);
+        for (const auto& task : tasks)
+        {
+            task.Future.get();
+        }
         return true;
-    }
-
-    Core::Float3 RandomSeed(Core::Float3 center, float radius) {
-        float randomx = center.X + radius * (rand() % 1000 / 1000.0f - 0.5f);
-        float randomy = center.Y + radius * (rand() % 1000 / 1000.0f - 0.5f);
-		float randomz = center.Z + radius * (rand() % 1000 / 1000.0f - 0.5f);
-        return Core::Float3(randomx, randomy, randomz);
     }
 
     void DistanceFieldManager::GenerateDistanceSlice(DistanceFieldData& data, uint32_t z, const DistanceFieldBVH& bvh)
     {
         const uint32_t sizeX = data.Volume.ResolutionX;
         const uint32_t sizeY = data.Volume.ResolutionY;
-
-
+        // Keep the ray jitter independent of worker scheduling.
+        std::minstd_rand random(z + 1);
+        const auto jitter = [&random] { return (random() % 1000) / 1000.0f - 0.5f; };
+        const auto& bounds = bvh.GetRootNode().Bounds;
+        const float randomRange = bounds.Sphere.Radius * 0.01f;
 
         for (uint32_t y = 0; y < sizeY; y++)
         {
@@ -495,12 +502,9 @@ namespace Engine
 
 
                 data.Distance[index] = bvh.ClosestDistance(position);
-                float radius = bvh.GetRootNode().Bounds.Sphere.Radius;
-				float randomRange = radius * 0.01f;
                 Core::Ray hit;
                 hit.Origin = position;
-                Core::Float3 center = bvh.GetRootNode().Bounds.Box.GetCenter();
-				center = RandomSeed(center, randomRange);
+                const auto center = bounds.Box.GetCenter() + Core::Float3{jitter(), jitter(), jitter()} * randomRange;
                 hit.Direction = center - hit.Origin;
                 hit.Direction = Core::Normalize(hit.Direction);
                 std::set<uint32_t> intersectIds;

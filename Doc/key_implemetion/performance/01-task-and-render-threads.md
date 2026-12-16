@@ -25,6 +25,15 @@ TaskHandle::IsCompleted 查询 future 是否就绪；Wait、WaitAll(handles) 使
 
 WaitAll() 等 pending=0，不只是队列为空：正在执行的任务也计入。它没有建立“此刻起禁止再添加”的提交屏障；并发提交与等待的边界仍由控制方决定。AddTask 也没有停止后的拒绝检查，不能在析构同时继续投递。
 
+### 距离场切片任务
+
+[EngineModule](../../../src/Framework/Engine/Private/EngineModule.cpp) 在渲染线程初始化 [GDistanceFieldMgr](../../../src/Framework/Engine/Private/DistanceFieldMgr.cpp)。构造时传入的池由外部持有，必须覆盖全部使用期。没有传入时，`Initialize` 创建自有池，工作线程数取硬件并发数，最少 1 个，最多为局部距离场的 Z 分辨率。各网格、各 LOD 复用该池。未配置池时保留串行计算分支，上传仍需有效的 Atlas。
+
+1. 加载方调用 `BuildMeshDistanceField → BuildCPUData`，逐个 LOD 分配输出，构建 BVH。每次 `GenerateDistanceCPU` 提交 64 个任务，按值捕获 Z，按引用共享只读 BVH 和已分配的距离数据。
+2. `GenerateDistanceSlice` 仅写当前片。[GetIndex](../../../src/Framework/Engine/PublicHeader/DistanceFieldData.h) 的线性下标为 `x + yX + zXY`，相邻片的写区间互不重叠。执行中不改变数组大小，射线扰动使用[切片独立的随机序列](../algorithm/04-distance-fields-and-jump-flood.md#当前默认-cpu-路径)。
+3. 加载方用 `WaitAll(tasks)` 等本批任务全部结束，再逐个 `Future.get()`。即使某个任务失败，传播异常时其他切片也已停止访问局部 BVH，不会继续上传本批结果。成功后由原有 `ExecuteSync` 在渲染线程分配并上传 Atlas。切片完成只代表 CPU 计算结束，GPU 完成点沿用原资源管理逻辑。
+4. 关闭时先由资产管理停止并等待加载，再在渲染线程调用 `Release`，回收自有线程池和 Atlas。外部池不会被销毁。再次初始化可重建自有池。
+
 ## RenderThread 的队列协议
 
 生命周期锁串行化启动和停止，队列锁保护 FIFO 和停止谓词。停止先拒收新命令，唤醒 worker，排空已入队工作后 join。命令在锁外执行，渲染线程直接运行自身的同步嵌套请求。异步命令异常会记录命令名和错误，后续命令可以继续。
@@ -52,7 +61,7 @@ sequenceDiagram
 | --- | --- |
 | 初始化 | EngineModule 在 RHI 后端之后启动工作线程并初始化距离场。RenderModule 在该线程初始化全局渲染资源、Shader Map、瞬态分配器、IBL LUT 和常用几何。 |
 | 场景和预览 | 控制线程编辑组件和准备视图。`Scene::FlushPendingUpdates` 在渲染线程重建场景代理查询和 GPU 表，`BeginRender` 在同一线程构图并提交。Editor 脏场景帧把两步合进一次派发。Mesh、Texture、Virtual Geometry、GI 预览同步派发自己的构图，材质和 Volume 预览走 BeginRender。GI 重建请求并入下一次预览绘制。 |
-| 资源 | 资产管理、工程读写、视口和 Viewer 在调用处派发。RenderTexture 与 RenderBuffer 的接口直接执行，粒度由各调用方决定。距离场 CPU 计算由加载方完成。GPU 状态、提交完成值和回收继续由原 RHI Tracker 和资源访问完成点处理。 |
+| 资源 | 资产管理、工程读写、视口和 Viewer 在调用处派发。RenderTexture 与 RenderBuffer 的接口直接执行，粒度由各调用方决定。加载方组织距离场构建并等待切片完成。GPU 状态、提交完成值和回收继续由原 RHI Tracker 和资源访问完成点处理。 |
 | 窗口 | 窗口线程处理消息、交换链获取和 Present。渲染线程借用最终 ImDrawData，录制、提交 UI 并在采样处登记 Fence。窗口呈现后的完成标记仍用于缩放和关闭。 |
 | 关闭 | 应用先释放窗口并等待对应提交完成，再把已脱离调用方的主视口和场景交给渲染队列销毁。Renderer 等待后台资产任务并在渲染线程释放瞬态资源管理器，沿用后端管理器自身的 GPU 完成点，随后清空共享目标池。Engine 停止后台加载，把运行时资源清理排入同一 FIFO，随后由 Stop 排空并 join。后端最后关闭。 |
 
@@ -71,10 +80,15 @@ sequenceDiagram
 - 同一轮专项检查确认 Engine 关闭返回前已释放距离场图集。OpenGL 在连续绘制两个独立场景的附加对照中，前一场景启用网格时，后续离屏清除的 Alpha 异常。关闭前一场景网格后读回和退出通过。 [故障与对照](../../dev/bugfix/故障与修复记录-2026-12-12.md#opengl-网格绘制后离屏背景-alpha-异常)
 - 独立测试可用 `Tests.exe -test=RenderGraphBuildTest -rhi=Vulkan` 检查原有 RDG 路径，OpenGL 和 DirectX12 的独立测试退出异常见 [故障记录](../../dev/bugfix/故障与修复记录-2026-12-12.md)。
 
+### 距离场并行验证
+
+2026-12-16，x64 Debug 构建 `Langcher`、`Tests` 成功。运行 [SurfaceCacheMaterialTest](../../../src/Tests/SurfaceCacheMaterialTest.cpp)（`Tests.exe -test=SurfaceCacheMaterialTest -rhi=Vulkan`，再换 OpenGL、DirectX12），三个后端各两帧、每帧 41 次查询均无错误并正常退出。DirectX12 有清除值不匹配的性能警告。Vulkan 的 SurfaceCacheDirectLightingTest、SurfaceCacheRadiosityTest 也通过。编辑器首帧提交并正常关闭，仍报告[已记录的 SSR 编译错误](../../dev/bugfix/故障与修复记录-2026-12-15.md)。
+
+专项对照复用上述测试的盒网格。保存首次构建的距离数组，释放 Atlas 槽位，分别以外部单线程池、默认池、释放后重新初始化的默认池重建。每次比较全部 262144 个值并检查槽位有效。Vulkan、OpenGL 均一致，外部池释放管理器后仍能提交任务，下一任务 ID 为 65。硬件并发数为 24 的测试机上，释放和重建默认池时进程线程数分别减少和增加 24。该对照验证调度一致性，未验证任意网格的距离符号。
+
 ## 当前限制与审查重点
 
 - TaskPool worker 减少 m_PendingTasks 并通知 m_PendingCv 时没有持 m_QueueMutex，而 WaitAll() 在该锁内检查谓词再等待。若最后一次完成恰好落在“谓词检查失败”和“进入等待”之间，存在丢失唤醒窗口；atomic 计数不等于条件变量协议已经完整。这是源码层面的时序风险，本轮没有运行复现。
 - RDG 每次 ExecutaPasses 构造线程池，每个拓扑组投递一个任务；并非组内每个 Pass 一个任务，也不是持久 worker 池。频繁线程创建与组内串行成本都真实存在。
-- 距离场的切片任务捕获 data、bvh 的引用，调用方必须等任务结束后才能离开其作用域；其随机数生成仍使用 rand，不能宣称并行结果可重复。
 
 MaterialContractTest 与 AssetOwnershipTest 覆盖部分资源契约。上述验证覆盖同步派发和关闭的基本流程，并发压力测试尚未执行。检查死锁时应核对谁持锁、谁等待哪个 worker，以及该 worker 能否继续执行。
