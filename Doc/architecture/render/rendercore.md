@@ -182,6 +182,10 @@ RenderTextureTracker m_Tracker;
 
 ---
 
+### 6.3 软件虚拟纹理
+
+`VirtualTexture` 是按实例创建的独立纹理容器。RenderCore 提供虚拟地址分配和逻辑纹理句柄，上层决定数据来源及使用时机，不依赖场景或资产系统。详见[软件虚拟纹理](../../key_implemetion/performance/VirtualTexture.md)。
+
 ## 7. 资源跟踪器：`RenderResourceTracker` 系列
 
 `RenderCore` 中有一组 `RenderTextureTracker`、`RenderBufferTracker` 等资源跟踪器：
