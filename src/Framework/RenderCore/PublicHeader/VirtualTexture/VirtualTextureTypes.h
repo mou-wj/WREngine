@@ -19,6 +19,9 @@ namespace RenderCore
         uint32_t MaxVirtualPages = 65536;
         uint32_t MaxAllocations = 1024;
         uint32_t MaxPendingRequests = 1024;
+        uint32_t MaxLoadingRequests = 32;
+        uint32_t RequestTimeoutFrames = 120;
+        uint32_t MaxRetries = 2;
         uint32_t MaxRequestsPerFrame = 64;
         uint32_t MaxUploadsPerFrame = 32;
         uint32_t MaxUploadBytesPerFrame = 8 << 20;

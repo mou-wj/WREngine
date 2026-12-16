@@ -29,3 +29,13 @@
 已有 RHI 纹理由持有跟踪状态的 RenderTexture 注册为图外资源，也可直接传入同图的 RDG 纹理。Submit 的 copies 参数指定带完整边框的同格式区域，要求二维、单采样且可作为拷贝源。VT.CopyPage 登记源与目标传输访问。图内引用不会留到下一帧，无效源或预算不足在 FrameRejectedCopies 中计数，调用方核对槽的 LastUpdateFrame 后按需重试。
 
 当前 RHI 没有 BC 格式，不能创建或采样 BC 图集。ValidateBlocks 只检查外部预制块布局，块为 4×4，BC1/BC4 每块 8 字节，BC3/BC5/BC7 每块 16 字节。要求页与边框按块对齐、行跨度为块字节数的倍数且至少容纳整行、数据容纳全部块行。不做压缩编码或按普通像素切分压缩数据。
+
+## 请求、生产者和驻留
+
+[生产接口](../../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureProducer.h) 使用共享所有权。调用者在渲染线程注册、注销和轮询。Ready 可携带一块 CPU 页或返回图内源纹理的函数，后者只在构图时执行。Pending 由唯一请求号轮询。Failed 和超时按 MaxRetries 重试，超时先通知取消。Cancelled 丢弃。注销时取消未完成请求，已提交的物理内容仍有效。调用方不可从生产回调重入修改容器。
+
+[内存生产者](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureProducer.cpp) 优先读取预切页，否则从已给定的各级图像提取。可借用调用方的 Core::TaskPool，池须活到最后一次派发完成。任务只持有不可变图像和自己的结果，Future 完成后才读结果。取消仅删除轮询记录，已经运行的计算可完成，无法写回虚拟纹理。Streaming 无外部来源时，UploadTexture 生成 Mip 后保留在内存生产者内，优先请求粗级，最多预取一个物理池的页数。之后显式 CPU 改页以覆盖页保存。外部生产者自行维护源的一致性。
+
+[调度](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureRequests.cpp) 用完整页面 ID 合并请求。命中刷新访问帧，缺页从 Requested 经 Loading 或同步生产到 Ready。分数含固定级加分、层级、上限各 1024 的纹理和请求优先级以及每等待帧加 16 的老化项。同分按虚拟地址排序，N 项排序约 O(N log N)。每帧限制新请求数和同时等待数。满队列时区域请求可部分入队并返回 false，重复提交可补齐。指定 Mip 或区域的主动请求也用于预取。无可用槽时保留 Ready 内容。提交时状态为 Uploading，图执行后为 Resident，GPU 完成另看 Fence。
+
+空闲栈用尽时逐槽选择最久未访问的可淘汰页，跳过固定页、显式锁、上传中及保护期内的页。一个新槽至多扫描 P 个物理页。解除映射后若仍在使用则进入 Evicting，完成才回到 Unmapped。InvalidatePage 可强制撤销并重新请求，EvictPage 拒绝锁页和固定页。无生产者的失效页等待调用方补传。失败达到上限后保留 Failed，显式重新请求可重试。逻辑释放取消未完成任务、删除待传页、解除映射并清除来源，再交还地址。

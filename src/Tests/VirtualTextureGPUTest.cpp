@@ -59,6 +59,23 @@ namespace Test
         return values;
     }
 
+    class VTDelayedProducer final : public IVirtualTextureProducer
+    {
+    public:
+        uint32_t Cancelled = 0;
+        uint32_t Started = 0;
+        bool bFail = false;
+
+        VirtualTextureRequestResult RequestPage(const VirtualTexturePageRequest&) override
+        {
+            ++Started;
+            return {bFail ? VirtualTextureRequestStatus::Failed : VirtualTextureRequestStatus::Pending};
+        }
+
+        VirtualTextureRequestResult PollRequest(uint64_t) override { return {VirtualTextureRequestStatus::Pending}; }
+        void CancelRequest(uint64_t) override { ++Cancelled; }
+    };
+
     class VirtualTextureGPUTest : public TestBase
     {
     public:
@@ -147,6 +164,73 @@ namespace Test
             read(false);
             a.GetPhysicalTexture()->ReadData(pixels.data(), 0, 0);
             CheckVT(red(table[0], 9) == 31 && red(table[2], 1) == 31, "both copies updated");
+            desc.PhysicalTextureWidth = 20;
+            desc.PhysicalTextureHeight = 10;
+            desc.MaxRequestsPerFrame = 1;
+            desc.MaxUploadsPerFrame = 1;
+            desc.EvictionProtectionFrames = 0;
+            desc.RequestTimeoutFrames = 2;
+            desc.MaxRetries = 1;
+            CheckVT(a.Initialize(desc), "stream pool");
+            imageDesc.ResidencyMode = VirtualTextureResidencyMode::Streaming;
+            h = a.Allocate(imageDesc);
+            CheckVT(a.UploadTexture(h, {image}), "memory producer");
+            read(false);
+            CheckVT(a.IsPageResident({h, 1}) && !a.EvictPage({h, 1}), "pin");
+            read(false);
+            CheckVT(a.LockPage({h}), "lock");
+            VirtualTexturePageID next{h, 0, 1, 0};
+            CheckVT(a.RequestPage(next) && a.RequestPage(next, 45) && a.GetStats().PendingRequestCount == 1, "merge");
+            read(false);
+            CheckVT(!a.IsPageResident(next) && a.UnlockPage({h}), "lock blocks replacement");
+            read(false);
+            CheckVT(a.IsPageResident(next) && !a.IsPageResident({h}) && a.GetStats().FrameEvictionCount == 1, "LRU");
+            CheckVT(a.RequestRegion(h, 0, {0, 0, 1, 1}), "reload");
+            read(false);
+            CheckVT(a.IsPageResident({h}) && a.InvalidateRegion(h, 0, {0, 0, 1, 1}), "invalidate");
+            read(false);
+            CheckVT(a.IsPageResident({h}) && a.UploadPage({h}, page), "rebuild");
+            read(false);
+            CheckVT(a.EvictPage({h}) && a.RequestPage({h}), "refresh edited page");
+            table = read(false);
+            a.GetPhysicalTexture()->ReadData(pixels.data(), 0, 0);
+            auto* refreshed = a.GetPhysicalPageInfo(table[0]);
+            CheckVT(refreshed && pixels[refreshed->PixelX * 4] == 77 && a.Free(h), "persist edits");
+
+            Core::TaskPool pool(1);
+            auto producer = std::make_shared<MemoryVirtualTextureProducer>(8, 1, VirtualTextureAddressMode::Clamp,
+                std::vector<VirtualTexturePageData>{image}, &pool);
+            imageDesc.MipCount = 1;
+            imageDesc.bPinLowestMip = false;
+            imageDesc.ProducerHandle = a.RegisterProducer(producer);
+            h = a.Allocate(imageDesc);
+            CheckVT(a.RequestPage({h}) && a.RequestPage({h, 0, 1}, 100), "priority");
+            read(false);
+            CheckVT(a.GetPageState({h, 0, 1}) == VirtualTexturePageState::Loading && a.GetStats().LoadingPageCount == 1, "async");
+            pool.AddTask([] {}).Future.get();
+            read(false);
+            CheckVT(a.IsPageResident({h, 0, 1}) && a.Free(h), "async complete");
+            pool.AddTask([] {}).Future.get();
+            CheckVT(a.UnregisterProducer(imageDesc.ProducerHandle), "unregister");
+
+            auto delayed = std::make_shared<VTDelayedProducer>();
+            imageDesc.ProducerHandle = a.RegisterProducer(delayed);
+            h = a.Allocate(imageDesc);
+            CheckVT(a.RequestPage({h}), "delayed");
+            read(false);
+            CheckVT(a.Free(h) && delayed->Cancelled == 1, "cancel");
+            auto replacement = a.Allocate(imageDesc);
+            CheckVT(replacement.Index == h.Index && !a.UploadPage({h}, page), "stale");
+            CheckVT(a.RequestPage({replacement}), "timeout");
+            read(false);
+            read(false);
+            read(false);
+            CheckVT(delayed->Cancelled == 2, "timeout cancellation");
+            delayed->bFail = true;
+            read(false);
+            CheckVT(a.GetPageState({replacement}) == VirtualTexturePageState::Failed &&
+                a.GetStats().FailedRequestCount == 1 && !a.IsPageResident({replacement}), "retry limit");
+            std::cout << "VT_STREAM_OK" << std::endl;
             std::cout << "VT_GPU_TABLE_OK" << std::endl;
         }
 

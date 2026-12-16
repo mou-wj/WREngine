@@ -1,7 +1,7 @@
 #pragma once
 #include "VirtualTextureAllocator.h"
 #include <memory>
-#include "VirtualTextureUpload.h"
+#include "VirtualTextureProducer.h"
 
 namespace RenderCore
 {
@@ -21,6 +21,21 @@ namespace RenderCore
         bool IsValid(VirtualTextureHandle handle) const { return m_Allocator.IsValid(handle); }
         const VirtualTextureAllocation* GetAllocationInfo(VirtualTextureHandle handle) const { return m_Allocator.GetAllocation(handle); }
         uint32_t GetPageIndex(const VirtualTexturePageID& page) const { return m_Allocator.GetPageIndex(page); }
+
+        VirtualTextureProducerHandle RegisterProducer(std::shared_ptr<IVirtualTextureProducer> producer);
+        bool UnregisterProducer(VirtualTextureProducerHandle handle);
+        bool RequestPage(VirtualTexturePageID page, uint32_t priority = 0);
+        bool RequestMip(VirtualTextureHandle handle, uint32_t mip, uint32_t priority = 0);
+        bool RequestRegion(VirtualTextureHandle handle, uint32_t mip, VirtualTextureRegion region, uint32_t priority = 0);
+        bool CancelRequest(VirtualTexturePageID page);
+        bool LockPage(VirtualTexturePageID page);
+        bool UnlockPage(VirtualTexturePageID page);
+        bool EvictPage(VirtualTexturePageID page);
+        bool InvalidatePage(VirtualTexturePageID page);
+        bool Invalidate(VirtualTextureHandle handle);
+        bool InvalidateRegion(VirtualTextureHandle handle, uint32_t mip, VirtualTextureRegion region);
+        void InvalidateProducer(VirtualTextureProducerHandle producer);
+        VirtualTexturePageState GetPageState(VirtualTexturePageID page) const;
 
         bool UploadTexture(VirtualTextureHandle handle, std::vector<VirtualTexturePageData> images);
         bool UploadMip(VirtualTextureHandle handle, uint32_t mip, const VirtualTexturePageData& image);
@@ -46,6 +61,10 @@ namespace RenderCore
         std::unique_ptr<State> m_State;
         VirtualTextureDesc m_Desc;
         VirtualTextureAllocator m_Allocator;
+        void ProcessRequests();
+        void CancelAllocation(VirtualTextureHandle handle);
+        bool EvictOldest();
+        bool ValidPageData(const VirtualTexturePageData& data) const;
         void Unmap(VirtualTexturePageID page);
         VirtualTexturePageDesc* AcquirePage(VirtualTexturePageID page);
         void SubmitCopies(RenderGraphBuilder& graph, RenderGraphTexture* texture, std::span<const VirtualTexturePageCopy> copies);

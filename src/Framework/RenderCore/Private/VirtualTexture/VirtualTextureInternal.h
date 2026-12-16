@@ -4,6 +4,7 @@
 #include "ShaderParameter.h"
 #include "RHIApi.h"
 #include <set>
+#include <unordered_set>
 
 namespace RenderCore
 {
@@ -43,6 +44,21 @@ namespace RenderCore
         std::vector<std::pair<uint32_t, RHI::RHIFence>> Retired;
         std::unordered_map<VirtualTexturePageID, VirtualTexturePageData> Uploads;
         uint32_t Side = 0, Columns = 0, Reserved = 0;
+        struct Request
+        {
+            VirtualTexturePageRequest Job;
+            uint64_t Queued = 0, Started = 0;
+            uint32_t Retries = 0;
+            uint64_t Score = 0;
+            VirtualTexturePageState Status = VirtualTexturePageState::Requested;
+            std::function<RenderGraphTexture*(RenderGraphBuilder&)> ProduceGPU;
+        };
+        std::unordered_map<uint64_t, std::shared_ptr<IVirtualTextureProducer>> Producers;
+        std::unordered_map<VirtualTextureHandle, std::shared_ptr<IVirtualTextureProducer>> Sources;
+        std::unordered_map<VirtualTexturePageID, Request> Requests;
+        std::unordered_set<VirtualTexturePageID> Failed;
+        uint64_t NextProducer = 1;
+        uint32_t RequestsReceived = 0, Unique = 0, Misses = 0;
         VirtualTextureStats Stats;
         uint64_t Frame = 0;
         bool bSubmitted = false;

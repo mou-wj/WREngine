@@ -123,6 +123,7 @@ namespace RenderCore
         const auto side = uint64_t(desc.TileSize) + 2ull * desc.BorderSize;
         auto format = GFormatInfoMap.find(desc.PixelFormat);
         if (!GRHIApi || format == GFormatInfoMap.end() || !format->second.BytesPerPixel || format->second.bIsDepth ||
+            !desc.MaxPendingRequests || !desc.MaxRequestsPerFrame || !desc.MaxLoadingRequests || !desc.RequestTimeoutFrames ||
             !desc.MaxUploadsPerFrame || side > desc.PhysicalTextureWidth || side > desc.PhysicalTextureHeight ||
             desc.PhysicalTextureWidth > 16384 || desc.PhysicalTextureHeight > 16384 ||
             side * side * format->second.BytesPerPixel > desc.MaxUploadBytesPerFrame || !m_Allocator.Initialize(desc))
@@ -168,7 +169,15 @@ namespace RenderCore
 
     void VirtualTexture::Release()
     {
-        m_State.reset();
+        if (m_State)
+        {
+            m_State->bSubmitted = false;
+            while (!m_State->Sources.empty())
+            {
+                CancelAllocation(m_State->Sources.begin()->first);
+            }
+            m_State.reset();
+        }
         m_Allocator.Reset();
     }
 
@@ -187,6 +196,11 @@ namespace RenderCore
         {
             return {};
         }
+        if (desc.ProducerHandle.IsValid() && (desc.ProducerHandle.Owner != m_Allocator.GetOwner() ||
+            !m_State->Producers.contains(desc.ProducerHandle.Id)))
+        {
+            return {};
+        }
         auto handle = m_Allocator.Allocate(desc);
         auto* allocation = GetAllocationInfo(handle);
         if (!allocation)
@@ -194,12 +208,18 @@ namespace RenderCore
             return {};
         }
         auto reserved = ReservedPages(*allocation);
-        if (reserved > m_State->Slots.size() - m_State->Reserved)
+        const auto unavailable = !m_Desc.bEnablePageEviction ? std::count_if(m_State->Slots.begin(), m_State->Slots.end(),
+            [](const auto& slot) { return !slot.bPinned && slot.State == VirtualTexturePageState::Resident; }) : 0;
+        if (reserved + unavailable > m_State->Slots.size() - m_State->Reserved)
         {
             m_Allocator.Free(handle);
             return {};
         }
         m_State->Reserved += reserved;
+        if (desc.ProducerHandle.IsValid())
+        {
+            m_State->Sources.emplace(handle, m_State->Producers.at(desc.ProducerHandle.Id));
+        }
         m_State->Info.Set(handle.Index, {desc.Width, desc.Height, allocation->Desc.MipCount, allocation->BaseOffset,
             uint32_t(desc.AddressMode), handle.Generation, 1, allocation->PageCount});
         return handle;
@@ -232,7 +252,7 @@ namespace RenderCore
                 Unmap(m_State->Slots[entry.PhysicalPageIndex].Page);
             }
         }
-        std::erase_if(m_State->Uploads, [&](const auto& item) { return item.first.Texture == handle; });
+        CancelAllocation(handle);
         m_State->Info.Set(handle.Index, {});
         m_State->Reserved -= ReservedPages(*allocation);
         return m_Allocator.Free(handle);
@@ -295,6 +315,36 @@ namespace RenderCore
             !VirtualTextureUpload::GenerateMips(images, allocation->Desc.MipCount))
         {
             return false;
+        }
+        if (allocation->Desc.ResidencyMode == VirtualTextureResidencyMode::Streaming && !allocation->Desc.ProducerHandle.IsValid())
+        {
+            CancelAllocation(handle);
+            m_State->Sources[handle] = std::make_shared<MemoryVirtualTextureProducer>(m_Desc.TileSize, m_Desc.BorderSize,
+                allocation->Desc.AddressMode, std::move(images));
+            // Start from the coarsest level. Retain the full image for future requests, not a second copy of every tile.
+            for (uint32_t i = 0; i < allocation->PageCount; ++i)
+            {
+                auto entry = m_State->Pages.Values[allocation->BaseOffset + i];
+                if (entry.IsResident())
+                {
+                    Unmap(m_State->Slots[entry.PhysicalPageIndex].Page);
+                }
+            }
+            uint32_t budget = uint32_t(m_State->Slots.size());
+            for (uint32_t i = allocation->Desc.MipCount; i > 0 && budget; --i)
+            {
+                const auto& level = allocation->Mips[i - 1];
+                for (uint32_t y = 0; y < level.PagesY && budget; ++y)
+                {
+                    for (uint32_t x = 0; x < level.PagesX && budget; ++x)
+                    {
+                        VirtualTexturePageID page{handle, i - 1, x, y};
+                        RequestPage(page);
+                        --budget;
+                    }
+                }
+            }
+            return true;
         }
         for (uint32_t i = 0; i < images.size(); ++i)
         {
@@ -366,17 +416,36 @@ namespace RenderCore
 
     bool VirtualTexture::CancelUpload(VirtualTexturePageID page)
     {
-        return m_State && !m_State->bSubmitted && m_State->Uploads.erase(page) != 0;
+        if (!m_State || m_State->bSubmitted || !m_State->Uploads.contains(page))
+        {
+            return false;
+        }
+        m_State->Uploads.erase(page);
+        m_State->Requests.erase(page);
+        return true;
+    }
+
+    bool VirtualTexture::ValidPageData(const VirtualTexturePageData& data) const
+    {
+        return data.PixelFormat == m_Desc.PixelFormat && data.Width == m_State->Side && data.Height == m_State->Side &&
+            data.RowPitch == data.Width * GFormatInfoMap.at(data.PixelFormat).BytesPerPixel &&
+            data.Data.size() == uint64_t(data.RowPitch) * data.Height;
     }
 
     bool VirtualTexture::UploadPage(VirtualTexturePageID page, VirtualTexturePageData data)
     {
-        if (GetPageIndex(page) == UINT32_MAX || m_State->bSubmitted || data.PixelFormat != m_Desc.PixelFormat ||
-            data.Width != m_State->Side || data.Height != m_State->Side ||
-            data.RowPitch != data.Width * GFormatInfoMap.at(data.PixelFormat).BytesPerPixel ||
-            data.Data.size() != uint64_t(data.RowPitch) * data.Height)
+        if (GetPageIndex(page) == UINT32_MAX || m_State->bSubmitted || !ValidPageData(data))
         {
             return false;
+        }
+        CancelRequest(page);
+        m_State->Failed.erase(page);
+        // Explicit updates to an internally backed image must survive eviction.
+        auto source = m_State->Sources.find(page.Texture);
+        if (source != m_State->Sources.end() && !GetAllocationInfo(page.Texture)->Desc.ProducerHandle.IsValid())
+        {
+            auto& memory = static_cast<MemoryVirtualTextureProducer&>(*source->second);
+            memory.SetPage(page.MipLevel, page.PageX, page.PageY, data);
         }
         m_State->Uploads.insert_or_assign(page, std::move(data));
         return true;
@@ -395,7 +464,15 @@ namespace RenderCore
         auto& allocation = m_Allocator.m_Slots[page.Texture.Index];
         if (!entry.IsResident())
         {
-            if (state.FreeSlots.empty())
+            if (!m_Desc.bEnablePageEviction && !allocation.IsPinned(page.MipLevel))
+            {
+                const auto pinned = std::count_if(state.Slots.begin(), state.Slots.end(), [](const auto& slot) { return slot.bPinned; });
+                if (state.FreeSlots.size() + pinned <= state.Reserved)
+                {
+                    return nullptr;
+                }
+            }
+            if (state.FreeSlots.empty() && !EvictOldest())
             {
                 return nullptr;
             }
@@ -427,7 +504,7 @@ namespace RenderCore
         std::span<const VirtualTexturePageCopy> copies)
     {
         const auto side = m_State->Side;
-        m_State->Stats.FrameRejectedCopies = uint32_t(copies.size());
+        m_State->Stats.FrameRejectedCopies += uint32_t(copies.size());
         for (const auto& copy : copies)
         {
             if (!copy.Source || copy.Source == texture || GetPageIndex(copy.Page) == UINT32_MAX)
@@ -448,6 +525,15 @@ namespace RenderCore
                 continue;
             }
             --m_State->Stats.FrameRejectedCopies;
+            if (auto it = m_State->Requests.find(copy.Page); it != m_State->Requests.end())
+            {
+                if (it->second.Status == VirtualTexturePageState::Loading)
+                {
+                    m_State->Sources.at(copy.Page.Texture)->CancelRequest(it->second.Job.RequestId);
+                }
+                m_State->Requests.erase(it);
+            }
+            m_State->Failed.erase(copy.Page);
             m_State->Uploads.erase(copy.Page);
             RHICopyTextureDesc desc;
             desc.SrcMipIndex = copy.Mip;
@@ -473,20 +559,58 @@ namespace RenderCore
             std::vector<uint8_t> Bytes;
         };
         std::vector<Upload> uploads;
-        for (auto it = state.Uploads.begin(); it != state.Uploads.end();)
+        std::vector<VirtualTexturePageID> ready;
+        for (const auto& [page, data] : state.Uploads)
         {
-            const auto page = it->first;
+            ready.push_back(page);
+        }
+        for (const auto& [page, item] : state.Requests)
+        {
+            if (item.ProduceGPU)
+            {
+                ready.push_back(page);
+            }
+        }
+        auto score = [&](auto page)
+        {
+            auto it = state.Requests.find(page);
+            return it == state.Requests.end() ? uint64_t(8192) : it->second.Score;
+        };
+        std::sort(ready.begin(), ready.end(), [&](auto a, auto b)
+        {
+            return score(a) == score(b) ? GetPageIndex(a) < GetPageIndex(b) : score(a) > score(b);
+        });
+        for (auto page : ready)
+        {
+            if (state.Stats.FrameUploadCount >= m_Desc.MaxUploadsPerFrame)
+            {
+                break;
+            }
+            auto it = state.Uploads.find(page);
+            if (it == state.Uploads.end())
+            {
+                auto& request = state.Requests.at(page);
+                VirtualTexturePageCopy copy{page, request.ProduceGPU(graph)};
+                SubmitCopies(graph, texture, {&copy, 1});
+                if (!copy.Source)
+                {
+                    state.Requests.erase(page);
+                    state.Failed.insert(page);
+                    ++state.Stats.FailedRequestCount;
+                }
+                continue;
+            }
             auto* slot = AcquirePage(page);
             if (!slot)
             {
-                ++it;
                 continue;
             }
             auto region = RHIUpdateTextureRegion::Create2DRegion(state.Side, state.Side);
             region.XOffset = slot->PixelX;
             region.YOffset = slot->PixelY;
             uploads.push_back({region, std::move(it->second.Data)});
-            it = state.Uploads.erase(it);
+            state.Uploads.erase(it);
+            state.Requests.erase(page);
         }
         if (uploads.empty())
         {
@@ -511,6 +635,26 @@ namespace RenderCore
             return {};
         }
         auto& state = *m_State;
+        // Refill pinned levels incrementally even when the request queue is smaller than a full level.
+        for (const auto& [handle, source] : state.Sources)
+        {
+            const auto& allocation = *GetAllocationInfo(handle);
+            for (uint32_t i = allocation.Desc.MipCount; i > 0 && allocation.IsPinned(i - 1); --i)
+            {
+                const auto& level = allocation.Mips[i - 1];
+                for (uint32_t y = 0; y < level.PagesY && state.Requests.size() < m_Desc.MaxPendingRequests; ++y)
+                {
+                    for (uint32_t x = 0; x < level.PagesX && state.Requests.size() < m_Desc.MaxPendingRequests; ++x)
+                    {
+                        VirtualTexturePageID page{handle, i - 1, x, y};
+                        if (GetPageState(page) == VirtualTexturePageState::Unmapped)
+                        {
+                            RequestPage(page);
+                        }
+                    }
+                }
+            }
+        }
         state.bSubmitted = true;
         ++state.Frame;
         state.Collect();
@@ -518,6 +662,8 @@ namespace RenderCore
         binding.PhysicalTexture = graph.RegisterExternalTexture("VT.Physical", state.Texture.get());
         binding.PageTable = graph.RegisterExternalBuffer("VT.PageTableUpdate", state.Pages.Buffer.get());
         binding.TextureInfo = graph.RegisterExternalBuffer("VT.TextureInfoUpdate", state.Info.Buffer.get());
+        ProcessRequests();
+        state.Stats.FrameRejectedCopies = 0;
         state.Stats.FrameUploadCount = 0;
         state.Stats.FrameUploadBytes = 0;
         SubmitCopies(graph, binding.PhysicalTexture, copies);
@@ -551,6 +697,11 @@ namespace RenderCore
         }
         const auto& state = *m_State;
         stats = state.Stats;
+        stats.PendingRequestCount = uint32_t(state.Requests.size());
+        for (const auto& [page, item] : state.Requests)
+        {
+            stats.LoadingPageCount += item.Status == VirtualTexturePageState::Loading;
+        }
         stats.PendingUploadCount = uint32_t(state.Uploads.size());
         for (const auto& [page, data] : state.Uploads)
         {
