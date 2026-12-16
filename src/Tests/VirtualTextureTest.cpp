@@ -77,6 +77,23 @@ namespace Test
                 }
                 VerifyVT(a.Validate(), "ranges cover address space");
             }
+            VirtualTexturePageData row{5, 1, 8, RHI::ERHIFormat::R8_UNorm, {1, 2, 3, 4, 5, 0, 0, 0}};
+            VirtualTexturePageData page;
+            for (auto mode : {VirtualTextureAddressMode::Clamp, VirtualTextureAddressMode::Repeat, VirtualTextureAddressMode::Mirror})
+            {
+                VerifyVT(VirtualTextureUpload::ExtractPage(row, 4, 1, mode, 0, 0, page), "split");
+                VerifyVT(page.Data[0] == (mode == VirtualTextureAddressMode::Repeat ? 5 : 1) && page.Data[5] == 5, "border");
+                VerifyVT(VirtualTextureUpload::ExtractPage(row, 4, 1, mode, 1, 0, page), "partial page");
+                auto last = mode == VirtualTextureAddressMode::Repeat ? 2 : (mode == VirtualTextureAddressMode::Mirror ? 4 : 5);
+                VerifyVT(page.Data[0] == 4 && page.Data[1] == 5 && page.Data[3] == last, "address mode");
+            }
+            std::vector<VirtualTexturePageData> images{{2, 1, 8, RHI::ERHIFormat::R8G8B8A8_SRGB, {0,0,0,0,255,255,255,255}}};
+            VerifyVT(VirtualTextureUpload::GenerateMips(images, 2) && images[1].Data[0] == 188 && images[1].Data[3] == 128, "linear filtering");
+            images = {row};
+            VerifyVT(VirtualTextureUpload::GenerateMips(images, 3) && images[2].Data[0] == 3, "odd width");
+            VerifyVT(VirtualTextureUpload::ValidateBlocks(VirtualTextureBlockFormat::BC1, 128, 4, 272, 9248) &&
+                !VirtualTextureUpload::ValidateBlocks(VirtualTextureBlockFormat::BC7, 128, 4, 272, 9248) &&
+                !VirtualTextureUpload::ValidateBlocks(VirtualTextureBlockFormat::BC5, 128, 1, 544, 18496), "blocks");
             std::cout << "VT_ALLOCATOR_OK" << std::endl;
         }
     };

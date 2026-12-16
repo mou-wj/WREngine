@@ -445,7 +445,7 @@
 | [src/Framework/ImGUISlate/PublicHeader/Widgets/ImCommonWidgets.h](../../src/Framework/ImGUISlate/PublicHeader/Widgets/ImCommonWidgets.h) | 95 | 接口/配置/基础辅助 | [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
 | [src/Framework/ImGUISlate/PublicHeader/Widgets/ImFileDialogWidget.h](../../src/Framework/ImGUISlate/PublicHeader/Widgets/ImFileDialogWidget.h) | 127 | 接口/配置/基础辅助 | [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
 
-## src/Framework/RenderCore（34 个文件）
+## src/Framework/RenderCore（36 个文件）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -480,12 +480,14 @@
 | [src/Framework/RenderCore/PublicHeader/ShaderParameter.h](../../src/Framework/RenderCore/PublicHeader/ShaderParameter.h) | 928 | 内存、渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) / [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
 | [src/Framework/RenderCore/PublicHeader/ToolShaders.h](../../src/Framework/RenderCore/PublicHeader/ToolShaders.h) | 58 | 渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/RenderCore/PublicHeader/VertexFactory.h](../../src/Framework/RenderCore/PublicHeader/VertexFactory.h) | 195 | 渲染 | [08-mesh-import-and-geometry](algorithm/08-mesh-import-and-geometry.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
-| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp) | 455 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp) | 616 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureAllocator.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureAllocator.cpp) | 181 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
-| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTexture.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTexture.h) | 47 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTexture.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTexture.h) | 54 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureAllocator.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureAllocator.h) | 35 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
-| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureTypes.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureTypes.h) | 169 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
-| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h) | 54 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureTypes.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureTypes.h) | 170 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h) | 55 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureUpload.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureUpload.cpp) | 143 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureUpload.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureUpload.h) | 30 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 
 ## src/Framework/Renderer（91 个文件）
 
@@ -785,8 +787,8 @@
 | [src/Tests/SuperResolutionTest.cpp](../../src/Tests/SuperResolutionTest.cpp) | 191 | GPU readback | [TAAU](algorithm/07-screen-space-and-antialiasing.md) |
 | [src/Tests/FrameInterpolationTest.cpp](../../src/Tests/FrameInterpolationTest.cpp) | 185 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
 | [src/Tests/InstanceCullingTest.cpp](../../src/Tests/InstanceCullingTest.cpp) | 251 | 测试、GPU 读回 | [HZB 与遮挡剔除](algorithm/07-screen-space-and-antialiasing.md) |
-| [src/Tests/VirtualTextureTest.cpp](../../src/Tests/VirtualTextureTest.cpp) | 84 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
-| [src/Tests/VirtualTextureGPUTest.cpp](../../src/Tests/VirtualTextureGPUTest.cpp) | 120 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Tests/VirtualTextureTest.cpp](../../src/Tests/VirtualTextureTest.cpp) | 101 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Tests/VirtualTextureGPUTest.cpp](../../src/Tests/VirtualTextureGPUTest.cpp) | 162 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 
 ## 后续维护
 

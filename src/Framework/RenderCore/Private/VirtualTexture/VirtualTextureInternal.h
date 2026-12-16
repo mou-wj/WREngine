@@ -43,6 +43,7 @@ namespace RenderCore
         std::vector<std::pair<uint32_t, RHI::RHIFence>> Retired;
         std::unordered_map<VirtualTexturePageID, VirtualTexturePageData> Uploads;
         uint32_t Side = 0, Columns = 0, Reserved = 0;
+        VirtualTextureStats Stats;
         uint64_t Frame = 0;
         bool bSubmitted = false;
 

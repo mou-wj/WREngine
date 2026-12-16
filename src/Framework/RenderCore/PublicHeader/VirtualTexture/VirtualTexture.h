@@ -1,6 +1,7 @@
 #pragma once
 #include "VirtualTextureAllocator.h"
 #include <memory>
+#include "VirtualTextureUpload.h"
 
 namespace RenderCore
 {
@@ -21,6 +22,10 @@ namespace RenderCore
         const VirtualTextureAllocation* GetAllocationInfo(VirtualTextureHandle handle) const { return m_Allocator.GetAllocation(handle); }
         uint32_t GetPageIndex(const VirtualTexturePageID& page) const { return m_Allocator.GetPageIndex(page); }
 
+        bool UploadTexture(VirtualTextureHandle handle, std::vector<VirtualTexturePageData> images);
+        bool UploadMip(VirtualTextureHandle handle, uint32_t mip, const VirtualTexturePageData& image);
+        bool UploadRegion(VirtualTextureHandle handle, uint32_t mip, VirtualTextureRegion region, const VirtualTexturePageData& image);
+        bool CancelUpload(VirtualTexturePageID page);
         bool UploadPage(VirtualTexturePageID page, VirtualTexturePageData data);
         VirtualTexturePageEntry GetVirtualPageInfo(const VirtualTexturePageID& page) const;
         VirtualTexturePageEntry ResolvePage(VirtualTextureHandle handle, uint32_t mip, float u, float v) const;
@@ -31,7 +36,7 @@ namespace RenderCore
         RenderBuffer* GetTextureInfoResource() const;
 
         // Render thread: submit once before sampling and call EndFrame after graph.Execute().
-        VirtualTextureBinding Submit(RenderGraphBuilder& graph);
+        VirtualTextureBinding Submit(RenderGraphBuilder& graph, std::span<const VirtualTexturePageCopy> copies = {});
         void EndFrame();
         VirtualTextureStats GetStats() const;
         bool Validate() const;
@@ -42,6 +47,8 @@ namespace RenderCore
         VirtualTextureDesc m_Desc;
         VirtualTextureAllocator m_Allocator;
         void Unmap(VirtualTexturePageID page);
+        VirtualTexturePageDesc* AcquirePage(VirtualTexturePageID page);
+        void SubmitCopies(RenderGraphBuilder& graph, RenderGraphTexture* texture, std::span<const VirtualTexturePageCopy> copies);
         void SubmitUploads(RenderGraphBuilder& graph, RenderGraphTexture* texture);
     };
 }

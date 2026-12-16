@@ -105,6 +105,48 @@ namespace Test
             CheckVT(a.Free(h) && !a.Free(h), "unmap");
             CheckVT(read(false)[12] == UINT32_MAX && read(true)[6] == 0, "GPU invalidate");
             CheckVT(a.GetStats().FreePhysicalPageCount == 8, "retired");
+            VirtualTextureAllocationDesc imageDesc{17, 9, 2};
+            imageDesc.ResidencyMode = VirtualTextureResidencyMode::Resident;
+            h = a.Allocate(imageDesc);
+            CheckVT(h.IsValid() && !a.Allocate(imageDesc).IsValid(), "reserve all or none");
+            VirtualTexturePageData image{17, 9, 68, desc.PixelFormat, std::vector<uint8_t>(612, 255)};
+            for (uint32_t y = 0; y < 9; ++y)
+            {
+                for (uint32_t x = 0; x < 17; ++x)
+                {
+                    image.Data[68 * y + 4 * x] = uint8_t(x * 12);
+                }
+            }
+            auto invalid = image;
+            invalid.RowPitch = 3;
+            CheckVT(!a.UploadTexture(h, {invalid}) && !a.GetStats().PendingUploadCount, "reject short pitch");
+            CheckVT(a.UploadTexture(h, {image}), "split and upload");
+            table = read(false);
+            CheckVT(a.GetStats().ResidentPageCount == 7 && a.GetStats().FrameUploadBytes == 2800, "all levels");
+            std::vector<uint8_t> pixels(41 * 20 * 4);
+            auto red = [&](uint32_t index, uint32_t x)
+            {
+                auto slot = a.GetPhysicalPageInfo(index);
+                return pixels[((slot->PixelY + 1) * 41 + slot->PixelX + x) * 4];
+            };
+            a.GetPhysicalTexture()->ReadData(pixels.data(), 0, 0);
+            CheckVT(red(table[0], 9) == 96 && red(table[2], 0) == 84 && red(table[4], 2) == 192, "GPU border");
+            CheckVT(red(table[12], 1) == 7, "GPU mip");
+            RenderGraphBuilder copyGraph;
+            auto other = b.Allocate({8, 8, 1});
+            VirtualTexturePageCopy copy{{other}, copyGraph.RegisterExternalTexture("VT.Source", a.GetPhysicalTexture())};
+            copy.X = a.GetPhysicalPageInfo(table[2])->PixelX;
+            copy.Y = a.GetPhysicalPageInfo(table[2])->PixelY;
+            auto copied = b.Submit(copyGraph, {&copy, 1});
+            ReadVT(copyGraph, copied.PageTable, b.GetPageTableResource(), 128);
+            b.EndFrame();
+            b.GetPhysicalTexture()->ReadData(pixels.data(), 0, 0);
+            CheckVT(b.IsPageResident({other}) && pixels[41 * 4] == 84, "GPU copy");
+            image.Data[8 * 4] = 31;
+            CheckVT(a.UploadRegion(h, 0, {8, 0, 1, 1}, image) && a.GetStats().PendingUploadCount == 2, "border invalidation");
+            read(false);
+            a.GetPhysicalTexture()->ReadData(pixels.data(), 0, 0);
+            CheckVT(red(table[0], 9) == 31 && red(table[2], 1) == 31, "both copies updated");
             std::cout << "VT_GPU_TABLE_OK" << std::endl;
         }
 

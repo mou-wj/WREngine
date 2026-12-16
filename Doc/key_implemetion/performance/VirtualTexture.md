@@ -19,3 +19,13 @@
 首次 Submit 写入已初始化的整表，之后按地址有序去重并合并相邻脏项。每张表通过独立图形队列 Pass 声明 TransferDest，调用 UpdateBuffer 局部更新。上传列表由图中回调持有。采样方须在同一张图中声明返回的三项资源为 SRV。执行后调用 EndFrame，才能释放或再分配。释放时查图集最近访问 Fence，未完成的槽暂存，后续提交检查完成值再复用。资源访问和图外状态沿用[渲染图协议](03-rdg-execution-and-state.md)。
 
 [VirtualTextureGPUTest](../../../src/Tests/VirtualTextureGPUTest.cpp) 在 41×20 图集上用 10×10 的物理页验证 8 个槽、两个独立实例、页表与描述缓冲读回、父级回退和释放后失效。
+
+## 纹理切分与上传
+
+[VirtualTextureUpload](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureUpload.cpp) 校验输入宽高、行跨度、格式和末行有效字节数。每份数据拥有自己的字节数组，仅有一个二维切片。UploadTexture 接受完整或部分连续 Mip 链，缺失尾级对普通 8 位归一化分量做面积平均。目标像素覆盖源区间 [xW/w, (x+1)W/w)，按与各源像素交叠面积加权，奇数尺寸末列也参与。sRGB 颜色先解码再滤波再编码，Alpha 按线性值处理。浮点等其他格式须提供所需级别，不推断法线或材质语义。
+
+每页独立取样。第 p 页物理像素 i 来自逻辑坐标 p × TileSize + i − BorderSize。Clamp 限定到首末像素，Repeat 对尺寸取正模，Mirror 在两倍尺寸的周期内折返。二维分别寻址自然覆盖四角和不足一页的尾部。UploadRegion 输入仍为完整的当前级图像，只重新切分内容或边框涉及变化区域的页。UploadPage 要求含边框且紧密排列。按页去重，提交时受页数与字节双预算限制，CPU 数据移交给图形队列的 VT.Upload 回调统一写入，映射与纹理均在采样前提交，采样须声明两者。
+
+已有 RHI 纹理由持有跟踪状态的 RenderTexture 注册为图外资源，也可直接传入同图的 RDG 纹理。Submit 的 copies 参数指定带完整边框的同格式区域，要求二维、单采样且可作为拷贝源。VT.CopyPage 登记源与目标传输访问。图内引用不会留到下一帧，无效源或预算不足在 FrameRejectedCopies 中计数，调用方核对槽的 LastUpdateFrame 后按需重试。
+
+当前 RHI 没有 BC 格式，不能创建或采样 BC 图集。ValidateBlocks 只检查外部预制块布局，块为 4×4，BC1/BC4 每块 8 字节，BC3/BC5/BC7 每块 16 字节。要求页与边框按块对齐、行跨度为块字节数的倍数且至少容纳整行、数据容纳全部块行。不做压缩编码或按普通像素切分压缩数据。
