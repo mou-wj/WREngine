@@ -1,5 +1,7 @@
 #include "MaterialShaderParameter.h"
 #include "Material.h"
+#include "VirtualTexture/VirtualTexture.h"
+#include "Log.h"
 #include "TextureAsset.h"
 #include "RenderGraphBuilder.h"
 #include "RenderResource.h"
@@ -98,6 +100,98 @@ namespace Engine
             return mask;
         }
 
+        constexpr uint32_t TileSize = 128;
+        constexpr uint32_t Border = 1;
+        constexpr uint32_t Columns = 32;
+        constexpr uint32_t AtlasSide = Columns * (TileSize + 2 * Border);
+        constexpr const char* AtlasNames[] = {"Material.BaseColor", "Material.Opacity", "Material.Normal", "Material.ORM", "Material.Emissive"};
+
+        struct MaterialAtlas
+        {
+            struct Entry
+            {
+                VirtualTextureHandle Handle;
+                RHITexture* Resource = nullptr;
+                bool bUsed = false;
+            };
+
+            VirtualTexture Texture;
+            std::unordered_map<RenderTexture*, Entry> Entries;
+
+            static bool Changed(RenderTexture* source, RHITexture* resource)
+            {
+                if (source->GetRHI() != resource)
+                {
+                    return true;
+                }
+                for (uint32_t mip = 0; mip < resource->GetDesc().MipLevels; ++mip)
+                {
+                    if (source->GetTracker().GetSubresourceAccess({mip, 0, 0}) == ERHIResourceAccess::TransferDest)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
+            void Collect()
+            {
+                std::erase_if(Entries, [&](const auto& pair)
+                {
+                    const auto& entry = pair.second;
+                    // Only active material slots still own their source. An unrecorded import belongs to a discarded graph.
+                    if (!entry.bUsed || Texture.GetPageState({entry.Handle}) == VirtualTexturePageState::Uploading ||
+                        Changed(pair.first, entry.Resource))
+                    {
+                        Texture.Free(entry.Handle);
+                        return true;
+                    }
+                    return false;
+                });
+            }
+
+            Core::UInt2 Resolve(RenderGraphBuilder& builder, RenderTexture* source, size_t channel)
+            {
+                const auto& desc = source->GetRHI()->GetDesc();
+                if (source == GlobalWhiteTexture.get() || source == GlobalFlatNormalTexture.get() ||
+                    desc.Usage.HasAny(ERHITextureCreateFlag::RenderTarget | ERHITextureCreateFlag::UAV | ERHITextureCreateFlag::Dynamic) ||
+                    (desc.Format != ERHIFormat::R8G8B8A8_UNorm && desc.Format != ERHIFormat::B8G8R8A8_UNorm &&
+                     desc.Format != ERHIFormat::R8G8B8A8_SRGB && desc.Format != ERHIFormat::B8G8R8A8_SRGB && desc.Format != ERHIFormat::R8_UNorm))
+                {
+                    return {};
+                }
+
+                auto it = Entries.find(source);
+                if (it == Entries.end())
+                {
+                    if (!Texture.GetPhysicalTexture())
+                    {
+                        VirtualTextureDesc config;
+                        config.TileSize = TileSize;
+                        config.BorderSize = Border;
+                        config.PhysicalTextureWidth = config.PhysicalTextureHeight = AtlasSide;
+                        config.MaxVirtualPages = config.MaxAllocations = Columns * Columns;
+                        config.bAllowResidentImport = true;
+                        config.DebugName = AtlasNames[channel];
+                        if (!Texture.Initialize(config))
+                        {
+                            LOG_WARN("%s atlas creation failed, using source texture", AtlasNames[channel]);
+                            return {};
+                        }
+                    }
+                    auto handle = Texture.ImportResidentTexture(builder, *source);
+                    if (!handle.IsValid())
+                    {
+                        LOG_WARN("%s cannot import %ux%u into resident pages, using source texture", AtlasNames[channel], desc.Width, desc.Height);
+                        return {};
+                    }
+                    it = Entries.emplace(source, Entry{handle, source->GetRHI(), true}).first;
+                }
+                const auto first = Texture.GetVirtualPageInfo({it->second.Handle}).PhysicalPageIndex;
+                return {desc.Width | (desc.Height << 16), first | (desc.MipLevels << 16)};
+            }
+        };
+
         MaterialTextureParameters BindTextures(RenderGraphBuilder& builder, const TextureSet& textures, uint32_t mask)
         {
             const auto bind = [&](const RenderTextureSP& texture)
@@ -127,6 +221,7 @@ namespace Engine
             data.SurfaceData = {u.NormalIntensity, u.OpacityMask, u.AlphaCutoff, 0};
             data.ShadingModelData = u.ShadingModelData;
             data.TextureMask = ResolveTextures(&proxy, textures);
+            data.TileLayout = {TileSize | (Border << 16), Columns};
             data.ShadingModelID = static_cast<uint32_t>(proxy.GetShadingModel());
             if (IsTransparentBlend(proxy.GetBlendMode()))
             {
@@ -223,6 +318,7 @@ namespace Engine
             bool bActive = false;
         };
 
+        std::array<MaterialAtlas, 5> Atlases;
         std::vector<Slot> Slots;
         std::vector<MaterialID> Free;
         std::vector<std::pair<MaterialID, MaterialAccess>> Pending;
@@ -251,6 +347,13 @@ namespace Engine
             std::erase_if(OldTextures, retired);
             std::erase_if(OldBuffers, retired);
 
+            for (auto& atlas : Atlases)
+            {
+                for (auto& [texture, entry] : atlas.Entries)
+                {
+                    entry.bUsed = false;
+                }
+            }
             for (MaterialID id = 1; id < Slots.size(); ++id)
             {
                 auto& slot = Slots[id];
@@ -267,6 +370,25 @@ namespace Engine
                         }
                     }
                 }
+                if (slot.bActive && slot.Data.TextureMask)
+                {
+                    for (size_t i = 0; i < Atlases.size(); ++i)
+                    {
+                        if (!(slot.Data.TextureMask & (1u << i)))
+                        {
+                            continue;
+                        }
+                        auto& entries = Atlases[i].Entries;
+                        if (auto it = entries.find(slot.Textures[i].get()); it != entries.end())
+                        {
+                            it->second.bUsed = true;
+                        }
+                    }
+                }
+            }
+            for (auto& atlas : Atlases)
+            {
+                atlas.Collect();
             }
             std::erase_if(Pending, [&](const auto& entry)
             {
@@ -343,6 +465,39 @@ namespace Engine
             Upload->Records.insert_or_assign(id, Slots[id].Data);
         }
 
+        MaterialTextureParameters BindSlot(MaterialID id, RenderGraphBuilder& builder, EQueueType reader)
+        {
+            auto& slot = Slots[id];
+            auto data = slot.Data;
+            Core::UInt2* addresses[] = {&data.BaseColorAddress, &data.OpacityAddress, &data.NormalAddress, &data.ORMAddress, &data.EmissiveAddress};
+            MaterialTextureParameters result{};
+            result.TextureMask = data.TextureMask;
+            RenderGraphTextureRef* bindings[] = {&result.BaseColorTexture, &result.OpacityTexture, &result.NormalTexture,
+                                                 &result.ORMTexture, &result.EmissiveTexture};
+            for (size_t i = 0; i < Atlases.size(); ++i)
+            {
+                auto* source = slot.Textures[i].get();
+                *addresses[i] = (data.TextureMask & (1u << i)) ? Atlases[i].Resolve(builder, source, i) : Core::UInt2{};
+                if (addresses[i]->Y)
+                {
+                    *bindings[i] = Atlases[i].Texture.BindResidentTexture(builder, reader);
+                }
+                else
+                {
+                    *bindings[i] = builder.RegisterExternalTexture("MaterialTexture#" + std::to_string(reinterpret_cast<uintptr_t>(source->GetRHI())), source);
+                }
+            }
+            if (std::memcmp(&slot.Data, &data, sizeof(data)) != 0)
+            {
+                slot.Data = data;
+                if (!Upload || !Upload->bScheduled || id < Stats.Capacity)
+                {
+                    Queue(id);
+                }
+            }
+            return result;
+        }
+
         void Grow(GraphBindings& graph)
         {
             uint32_t capacity = Stats.Capacity ? Stats.Capacity : 64;
@@ -409,6 +564,13 @@ namespace Engine
         for (const auto& [texture, access] : m_State->OldTextures)
         {
             WaitForAccess(texture->GetTracker().GetLastAccessFence());
+        }
+        for (const auto& atlas : m_State->Atlases)
+        {
+            if (auto* texture = atlas.Texture.GetPhysicalTexture())
+            {
+                WaitForAccess(texture->GetTracker().GetLastAccessFence());
+            }
         }
         m_State.reset();
     }
@@ -525,14 +687,13 @@ namespace Engine
                                               MaterialTableParameters& out, EQueueType reader)
     {
         out.MaterialID = RegisterMaterial(proxy, builder);
-        out.MaterialBuffer = UpdateGPUResources(builder, reader);
         auto graph = m_State->Current.lock();
         auto [it, inserted] = graph->Textures.try_emplace(out.MaterialID);
         if (inserted)
         {
-            const auto& slot = m_State->Slots[out.MaterialID];
-            it->second = BindTextures(builder, slot.Textures, slot.Data.TextureMask);
+            it->second = m_State->BindSlot(out.MaterialID, builder, reader);
         }
+        out.MaterialBuffer = UpdateGPUResources(builder, reader);
         out.TextureData = it->second;
         out.SamplerData.LinearWrapSampler = GlobalSampler.get();
     }
@@ -566,6 +727,15 @@ namespace Engine
                 {
                     textures.insert(texture.get());
                 }
+            }
+        }
+        for (const auto& atlas : m_State->Atlases)
+        {
+            if (atlas.Texture.GetPhysicalTexture())
+            {
+                ++stats.VirtualTextureCount;
+                stats.VirtualTextureEntries += static_cast<uint32_t>(atlas.Entries.size());
+                stats.VirtualTextureBytes += atlas.Texture.GetStats().PhysicalTextureMemory;
             }
         }
         stats.TextureResourceCount = static_cast<uint32_t>(textures.size());

@@ -73,14 +73,14 @@ MaterialResource 保存编译输入、请求过的 Shader 强引用与最后请�
 
 1. **发布与注册**。控制线程完成参数修改并发布快照，场景沿原有渲染命令交给渲染线程。母材质与各个实例独立分配身份，同一对象的旧、新快照共享身份。只有渲染线程操作 ID、镜像、缓存及退役队列。管理器不持有业务对象，槽位用弱引用校验身份。第一次绑定将默认记录写入槽 0，正常 ID 从 1 开始。
 2. **版本与脏数据**。`RegisterMaterial` 比较 Parameters、RenderState、Compilation。命中时直接返回 ID。版本变化才从快照解析最终值，父材质修改也改变实例有效版本。与 CPU 镜像逐字节比较后，仅变化的数值写入以 ID 排序的 map。同一槽位覆盖中间修改。纹理替换会更新引用并清除图内纹理绑定，即使 TextureMask 不变也会重新绑定。纹理缺失或尚无 RHI 对象时用平坦法线或白色，并清对应位。
-3. **图内绑定**。`Bind` 调用 `UpdateGPUResources`，图的参数分配器持有 GraphBindings，管理器只存弱引用。每代外部缓冲在同图共用一个 SRV，纹理按 ID 缓存图内引用。首次遇到脏数据才插入 Graphics 队列的 `UploadMaterialTable`。Pass 参数用 `RDG_BUFFER_ACCESS` 声明 TransferDest，消费 Pass 声明结构化缓冲 SRV。构图期间补齐记录，RDG 工作线程录制时按连续 ID 合并，起始字节为首 ID × 128，长度为记录数 × 128。每段调用一次 RHI UpdateBuffer，沿用后端 staging。无变化时不加上传 Pass。
+3. **图内绑定**。`Bind` 调用 `UpdateGPUResources`，图的参数分配器持有 GraphBindings，管理器只存弱引用。每代外部缓冲在同图共用一个 SRV，纹理按 ID 缓存图内引用。首次遇到脏数据才插入 Graphics 队列的 `UploadMaterialTable`。Pass 参数用 `RDG_BUFFER_ACCESS` 声明 TransferDest，消费 Pass 声明结构化缓冲 SRV。构图期间补齐记录，RDG 工作线程录制时按连续 ID 合并，起始字节为首 ID × 176，长度为记录数 × 176。每段调用一次 RHI UpdateBuffer，沿用后端 staging。无变化时不加上传 Pass。
 4. **容量与图边界**。缓冲从 64 个槽开始，容量不足时按 2 倍增长，按原 ID 重填全部活跃记录。若同图先有 Draw 绑定旧缓冲，旧 Pass 只能写入旧容量内的记录，后续绑定使用新 SRV。统计累计该图各代实际录制的区间。扩容图可有多个上传 Pass。未执行就销毁的图保留脏记录，下次重新调度。当前假设按顺序构建、执行各图，且提交前完成材质编辑。同图同一 ID 不能为不同 Draw 保留两个独立数值版本。
 5. **提交与回收**。[RenderGraphBuilder](../../../src/Framework/RenderCore/Private/RenderGraphBuilder.cpp) 等录制任务完成后提交并回填外部资源状态与 Fence。图内跨队列顺序由 RDG 维护。下次开始使用表时分别记下图形和计算队列最后访问。写入前检查此前计算读，跨图计算首次读检查图形上传，未完成才等对应时间线。身份过期后停止使用槽位，待相关 Fence 完成再放回空闲栈。旧缓冲和替换下来的纹理还需检查自身最后访问。未再使用表时残留记录可保留到关闭。[MeshMaterialShaderMap::Clear](../../../src/Framework/Engine/Private/MaterialCore.cpp) 在释放全局默认资源前释放表，不加每帧 WaitIdle。
 6. **诊断与成本**。[MaterialEditor](../../../src/Editor/MaterialEditor/Private/EditorMaterialPanel.cpp) 展开 GPU material table 才通过 ExecuteSync 读取统计与单槽镜像。GraphNumber 按使用表的图递增，和显示帧数不一定相等。LastUploadGraph 表示已录制的上传，不表示 GPU 已完成。Registered 是累计注册数，Active 含默认槽。每张使用表的图首次绑定扫描槽位，成本随历史槽位高水位增长。每次脏记录插入为 O(log D)，D 为待上传槽数，合并遍历 O(D)。图内普通复用不重新求值。
 
 #### 数值布局与消费者
 
-`MaterialGPUData` 由同一份 ShaderParameter 元数据生成结构化缓冲元素声明。CPU 用 sizeof、alignof 和 offsetof 断言，元素 16 字节对齐，步长 128 字节。下表偏移以字节计。结构中没有指针或图资源。
+`MaterialGPUData` 由同一份 ShaderParameter 元数据生成结构化缓冲元素声明。CPU 用 sizeof、alignof 和 offsetof 断言，元素 16 字节对齐，步长 176 字节。下表偏移以字节计。结构中没有指针或图资源。
 
 | 偏移 | 字段 | 分量 |
 | --- | --- | --- |
@@ -93,10 +93,20 @@ MaterialResource 保存编译输入、请求过的 Shader 强引用与最后请�
 | 96 / 100 | TextureMask / ShadingModelID | 两个 uint32，位定义见[材质架构](../../architecture/material.md#6-shader-参数与支持范围) |
 | 104 / 108 | Transmission / RefractionStrength | 两个 float，加色材质 Transmission 为零 |
 | 112 | AbsorptionThickness | 非负吸收 RGB、厚度 |
+| 128、136、144、152、160 | BaseColor、Opacity、Normal、ORM、Emissive 的 Address | 各一个 uint2。X 的低、高 16 位分别存宽和高，Y 的低、高 16 位分别存物理首槽和 Mip 数。Y 为零使用直绑 |
+| 168 | TileLayout | X 的低、高 16 位存有效页边长与边框，Y 存方形图集的列数 |
 
-[静态网格](../../../src/Framework/Renderer/Private/StaticMeshMaterialShader.h)、[透明](../../../src/Framework/Renderer/Private/TransparencyRender.cpp)和 [Card 捕获](../../../src/Framework/Renderer/Private/GI/SurfaceCacheMaterial.cpp) 从表取数，像素着色采用原有纹理采样。[VG Resolve](../../../src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryMaterialResolvePass.cpp) 按实例与 Cluster 的材质槽选择有效代理，使用同一张表和显式 SampleGrad。换 LOD 不改变身份。[GI 硬件命中](07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg) 在 Compute 中按 Section 读 ID，纹理属性沿用 Card 结果。材质变化通过原有 Surface Cache 快照判断触发重捕获，表上传本身不使 GI 几何失效。
+[静态网格](../../../src/Framework/Renderer/Private/StaticMeshMaterialShader.h)、[透明](../../../src/Framework/Renderer/Private/TransparencyRender.cpp)和 [Card 捕获](../../../src/Framework/Renderer/Private/GI/SurfaceCacheMaterial.cpp) 从表取数，像素着色使用 UV 导数。[VG Resolve](../../../src/Framework/Renderer/Private/VirtualGeometry/VirtualGeometryMaterialResolvePass.cpp) 按实例与 Cluster 的材质槽选择有效代理，使用同一张表和显式 UV 梯度。换 LOD 不改变身份。[GI 硬件命中](07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg) 在 Compute 中按 Section 读 ID，纹理属性沿用 Card 结果。材质变化通过原有 Surface Cache 快照判断触发重捕获，表上传本身不使 GI 几何失效。
 
 [MaterialTableTest、SceneGlobalIlluminationTest](../../../src/Tests/MaterialShadingModelTest.cpp) 与 [VirtualGeometryLODRenderTest](../../../src/Tests/VirtualGeometryLODRenderTest.cpp) 可检查读回、跨图复用和缓存响应。见[验证及成本对照](../../dev/bugfix/故障与修复记录-2026-12-15.md)和[后续限制](../../dev/optimize/优化点-2026-12-15.md)。
+
+#### 按用途共享材质纹理
+
+[BindSlot 与 MaterialAtlas](../../../src/Framework/Engine/Private/MaterialShaderParameter.cpp) 在当前图第一次绑定某个材质时解析纹理。五种用途分别持有一个按需初始化的 VirtualTexture。同一用途按 RenderTexture 身份共享，无关文件名。不同用途即使指向同一源图也独立分配。对静态 R8 UNorm、RGBA8/BGRA8 UNorm 或 sRGB 纹理，通过 [GPU 驻留导入](VirtualTexture.md#gpu-纹理直接导入驻留页) 注册已有 Mip。图集每行 32 页，有效页 128²，两侧各一像素，总共 4160² RGBA8，每种约 66 MiB。不改资产持有或工程序列化，仍保留源纹理。默认图、动态或可写图、其他格式沿用原绑定。导入失败会记录警告并对该源直绑。
+
+材质地址变化也加入材质表的脏记录，Bind 在 UpdateGPUResources 之前完成寻址。采样先用原始梯度选级，再对 UV 做 Repeat，按各级页数前缀和与页内 XY 计算物理槽。双线性在各级带边框页上完成，小数级在两次结果间插值。物理页固定，无需为五个通道再绑定五套页表。开销变化是同类纹理共用实际 SRV，Shader 仍有五个纹理参数，Draw 仍按现有 RHI 机制绑定。MaterialEditor 的 GPU material table 区分源纹理数、驻留条目、图集数和图集载荷。
+
+跨图 Collect 根据活跃材质引用标记条目。丢弃未执行导入、源 RHI 对象改变、源 Mip 保持 TransferDest 或不再引用时 Free，物理槽通过最后访问 Fence 退役。首次重新绑定将再次导入。原地修改后若其他操作已覆盖写入状态，Tracker 不等同于内容版本号。只更新外部纹理的单个 Mip 后，整图采样仍可能漏掉该级的状态转换。图集随管理器 Release 一并释放。验证用例和限制见[回归记录](../../dev/bugfix/故障与修复记录-2026-12-17.md)与[后续优化](../../dev/optimize/优化点-2026-12-15.md#材质纹理与采样器索引)。
 
 ## 环境光计算产物管理
 

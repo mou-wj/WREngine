@@ -87,7 +87,8 @@ namespace Test
             const auto registered = types;
             std::erase_if(types, [](const auto& entry)
             {
-                return entry.first != "VirtualGeometryClearVS" && entry.first != "VirtualGeometryClearPS" &&
+                return entry.first != "VirtualTextureImportCS" &&
+                       entry.first != "VirtualGeometryClearVS" && entry.first != "VirtualGeometryClearPS" &&
                        entry.first != "VirtualGeometryDebugPS" && entry.first != "VirtualGeometryResolveClearCS";
             });
             RenderCore::GShaderMap.Initialize();
@@ -131,8 +132,48 @@ namespace Test
                 leaves += cluster.GeneratingGroupIndex == Engine::INVALID_VIRTUAL_GEOMETRY_INDEX;
             }
             Verify(leaves > 1 && geometry.Clusters.size() > leaves, "fixture has multiple leaves and coarse clusters");
-            for (int scenario = m_FirstScenario; scenario < 5; ++scenario)
+            RenderCore::RenderTextureSP mipped;
+            for (int scenario = m_FirstScenario; scenario < 8; ++scenario)
             {
+                if (scenario == 5)
+                {
+                    // NPOT, three pages wide. Repeat across both sides of the logical image.
+                    textureDesc.Width = 257;
+                    auto wide = std::make_shared<RenderCore::RenderTexture>(textureDesc);
+                    wide->InitRHIResource();
+                    std::vector<uint8_t> pixels(textureDesc.Width * 64 * 4, 255);
+                    for (uint32_t i = 0; i < pixels.size() / 4; ++i)
+                    {
+                        pixels[4 * i] = uint8_t(i % textureDesc.Width);
+                        pixels[4 * i + 1] = 96;
+                        pixels[4 * i + 2] = 208;
+                    }
+                    wide->UploadData(pixels.data(), 0, 0);
+                    nearMaterial.SetParameter("BaseColor", Engine::TextureAsset::Create("ResolveUV", wide));
+                    nearMaterial.SetParameter("UVOffset", std::array<float, 4>{-0.5f, 0, 0, 0});
+                }
+                if (scenario == 6)
+                {
+                    // The projected footprint exceeds two texels. The last mip must win over the black base.
+                    textureDesc.MipLevels = 2;
+                    mipped = std::make_shared<RenderCore::RenderTexture>(textureDesc);
+                    mipped->InitRHIResource();
+                    std::vector<uint8_t> pixels(textureDesc.Width * 64 * 4, 0);
+                    mipped->UploadData(pixels.data(), 0, 0);
+                    std::fill(pixels.begin(), pixels.end(), 180);
+                    auto region = RHI::RHIUpdateTextureRegion::Create2DRegion(128, 32);
+                    region.MipLevel = 1;
+                    mipped->UploadData(pixels.data(), region);
+                    nearMaterial.SetParameter("BaseColor", Engine::TextureAsset::Create("ResolveUV", mipped));
+                }
+                if (scenario == 7)
+                {
+                    // Update the same source mip without changing the material identity or its revision.
+                    std::vector<uint8_t> pixels(128 * 32 * 4, 72);
+                    auto region = RHI::RHIUpdateTextureRegion::Create2DRegion(128, 32);
+                    region.MipLevel = 1;
+                    mipped->UploadData(pixels.data(), region);
+                }
                 auto separateMesh = scenario == 3 ? Grid() : nullptr;
                 auto separateData = separateMesh ? separateMesh->GetRenderData() : nullptr;
                 RenderCore::RenderGraphBuilder graph;
@@ -161,7 +202,7 @@ namespace Test
                 farInstance.Materials.push_back(farMaterial.GetRenderProxyShared());
                 nearInstance.Materials.push_back(nearMaterial.GetRenderProxyShared());
                 std::vector<Renderer::VirtualGeometryInstance> instances;
-                if (scenario == 0 || scenario == 3 || scenario == 4)
+                if (scenario == 0 || scenario >= 3)
                 {
                     instances = {farInstance, nearInstance};
                 }
@@ -324,6 +365,20 @@ namespace Test
                                    float(uint8_t((b + 0.5f) / 64 * 255)) * fraction;
                         };
                         int expected[4] = {int(sample(u) * tint), int(sample(v) * tint), int(128 * tint), 204};
+                        if (scenario == 5 && draw.InstanceID == 23)
+                        {
+                            const float coordinate = (u + 0.5f) * 257 - 0.5f;
+                            const int left = int(std::floor(coordinate));
+                            const float fraction = coordinate - left;
+                            const auto red = [](int x) { return float(uint8_t(x % 257)); };
+                            expected[0] = int((red(left) * (1 - fraction) + red(left + 1) * fraction) * tint);
+                            expected[1] = 48;
+                            expected[2] = 104;
+                        }
+                        if (scenario >= 6 && draw.InstanceID == 23)
+                        {
+                            expected[0] = expected[1] = expected[2] = scenario == 6 ? 90 : 36;
+                        }
                         for (uint32_t channel = 0; channel < 4; ++channel)
                         {
                             if (std::abs(int(colors[pixel * 4 + channel]) - expected[channel]) > 3)

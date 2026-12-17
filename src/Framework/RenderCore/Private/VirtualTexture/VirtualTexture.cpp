@@ -96,6 +96,24 @@ namespace RenderCore
         }
     }
 
+    void VirtualTexture::State::Order(EQueueType dst, EQueueType src, uint64_t value)
+    {
+        if (!value || Completed({src, value}))
+        {
+            return;
+        }
+        auto* queue = GRHIApi->GetQueue(dst);
+        auto* context = queue->AcquireCommandContext();
+        RHICommandListBase cmd(context);
+        cmd.SetImmediate(true);
+        cmd.Begin();
+        cmd.End();
+        RHIWaitInfo dependency;
+        dependency.QueueType = src;
+        dependency.Value = value;
+        queue->ExecuteContext({context}, {dependency});
+    }
+
     // RDG orders queues within one graph. Bridge outstanding accesses from the preceding graph on the GPU.
     void VirtualTexture::State::OrderPreviousAccess(bool writing) const
     {
@@ -106,32 +124,15 @@ namespace RenderCore
             auto& last = fence.QueueType == EQueueType::Graphics ? graphics : compute;
             last = std::max(last, fence.Value);
         }
-        auto order = [](EQueueType dst, EQueueType src, uint64_t value)
-        {
-            if (!value || Completed({src, value}))
-            {
-                return;
-            }
-            auto* queue = GRHIApi->GetQueue(dst);
-            auto* context = queue->AcquireCommandContext();
-            RHICommandListBase cmd(context);
-            cmd.SetImmediate(true);
-            cmd.Begin();
-            cmd.End();
-            RHIWaitInfo dependency;
-            dependency.QueueType = src;
-            dependency.Value = value;
-            queue->ExecuteContext({context}, {dependency});
-        };
         if (writing)
         {
-            order(EQueueType::Graphics, EQueueType::Compute, compute);
+            Order(EQueueType::Graphics, EQueueType::Compute, compute);
         }
         if (Pages.Buffer->GetTracker().GetLastAccess() == ERHIResourceAccess::TransferDest ||
             Info.Buffer->GetTracker().GetLastAccess() == ERHIResourceAccess::TransferDest ||
             Texture->GetTracker().GetSubresourceAccess({}) == ERHIResourceAccess::TransferDest)
         {
-            order(EQueueType::Compute, EQueueType::Graphics, graphics);
+            Order(EQueueType::Compute, EQueueType::Graphics, graphics);
         }
     }
 
@@ -192,6 +193,10 @@ namespace RenderCore
         texture.Format = desc.PixelFormat;
         texture.DebugName = m_Desc.DebugName.c_str();
         texture.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferDest | ERHITextureCreateFlag::TransferSrc;
+        if (desc.bAllowResidentImport)
+        {
+            texture.Usage |= ERHITextureCreateFlag::UAV;
+        }
         state.Texture = std::make_unique<RenderTexture>(texture);
         state.Texture->InitRHIResource();
         state.Pages.Values.resize(desc.MaxVirtualPages);
@@ -551,10 +556,26 @@ namespace RenderCore
             }
             entry = {state.FreeSlots.back(), page.MipLevel};
             state.FreeSlots.pop_back();
-            state.Pages.Set(GetPageIndex(page), entry);
+        }
+        auto* slot = MapPage(page, entry.PhysicalPageIndex);
+        if (slot)
+        {
+            ++stats.FrameUploadCount;
+            stats.FrameUploadBytes += bytes;
+        }
+        return slot;
+    }
+
+    VirtualTexturePageDesc* VirtualTexture::MapPage(VirtualTexturePageID page, uint32_t index)
+    {
+        auto& state = *m_State;
+        auto& allocation = m_Allocator.m_Slots[page.Texture.Index];
+        auto& slot = state.Slots[index];
+        if (slot.State == VirtualTexturePageState::Unmapped)
+        {
+            state.Pages.Set(GetPageIndex(page), {index, page.MipLevel});
             ++allocation.ResidentPageCount;
         }
-        auto& slot = state.Slots[entry.PhysicalPageIndex];
         if (slot.State == VirtualTexturePageState::Uploading)
         {
             return nullptr;
@@ -563,8 +584,6 @@ namespace RenderCore
         slot.bPinned = allocation.IsPinned(page.MipLevel);
         slot.State = VirtualTexturePageState::Uploading;
         slot.LastAccessFrame = slot.LastUpdateFrame = state.Frame;
-        ++stats.FrameUploadCount;
-        stats.FrameUploadBytes += bytes;
         return &slot;
     }
 

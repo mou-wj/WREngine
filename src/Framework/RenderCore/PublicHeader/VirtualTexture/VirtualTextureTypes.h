@@ -30,6 +30,7 @@ namespace RenderCore
         uint32_t EvictionProtectionFrames = 3;
         bool bEnableFeedback = false;
         bool bEnablePageEviction = true;
+        bool bAllowResidentImport = false;
         std::string DebugName = "VirtualTexture";
     };
 

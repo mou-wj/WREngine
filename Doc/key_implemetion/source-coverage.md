@@ -1,6 +1,6 @@
 # 源码检索与文档覆盖清单
 
-更新日期：2026-12-16。更新距离场管理器的切片任务与行数。补充[持久材质表与增量上传](performance/05-assets-materials-and-instance-data.md#全局材质参数表)涉及的实现、Shader、编辑器和测试条目，其他行数沿用原统计。本轮补充半透明混合、Alpha Mask、深度金字塔及 OpenGL 读回的相关源码。首次整理基线为 `04f910d`。本轮补充 GIViewer、Screen Probe、Surface Cache 光照、世界探针缓存、GI 时空滤波、混合反射、硬件光追、体素光照和相关测试。清单源于文件枚举、关键词检索与调用链核对，运行结果查相应开发记录。
+更新日期：2026-12-17。补充虚拟纹理与材质图集相关条目。更新距离场管理器的切片任务与行数。补充[持久材质表与增量上传](performance/05-assets-materials-and-instance-data.md#全局材质参数表)涉及的实现、Shader、编辑器和测试条目，其他行数沿用原统计。本轮补充半透明混合、Alpha Mask、深度金字塔及 OpenGL 读回的相关源码。首次整理基线为 `04f910d`。本轮补充 GIViewer、Screen Probe、Surface Cache 光照、世界探针缓存、GI 时空滤波、混合反射、硬件光追、体素光照和相关测试。清单源于文件枚举、关键词检索与调用链核对，运行结果查相应开发记录。
 
 范围：自有 src、全部 Shader、CMake/BuildDeps、依赖元信息和 VS Code 配置。extern/glad 是外部生成 loader；deps、构建目录、生成文件、二进制资源、validation 产物、temp 实验不逐项展开。外部库的使用边界见工程专题，驱动和第三方算法不冒充自有实现。
 
@@ -59,7 +59,7 @@
 | [config/3rds/tinygltf.json](../../config/3rds/tinygltf.json) | 41 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [config/3rds/vulkan.json](../../config/3rds/vulkan.json) | 39 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
-## shaders（128 个条目）
+## shaders（130 个条目）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -68,7 +68,7 @@
 | [shaders/core/GBufferParametersHelper.sf](../../shaders/core/GBufferParametersHelper.sf) | 65 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/core/GlobalDefine.sf](../../shaders/core/GlobalDefine.sf) | 10 | 接口/配置/基础辅助 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md)；[03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [shaders/core/GlobalDistanceFieldHelper.sf](../../shaders/core/GlobalDistanceFieldHelper.sf) | 170 | 内存、渲染 | [04-distance-fields-and-jump-flood](algorithm/04-distance-fields-and-jump-flood.md) |
-| [shaders/core/MaterialParametersHelper.sf](../../shaders/core/MaterialParametersHelper.sf) | 205 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) / [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) / [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) / [材质表](performance/05-assets-materials-and-instance-data.md#全局材质参数表) |
+| [shaders/core/MaterialParametersHelper.sf](../../shaders/core/MaterialParametersHelper.sf) | 239 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) / [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) / [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) / [材质表](performance/05-assets-materials-and-instance-data.md#全局材质参数表) |
 | [shaders/core/Sample.sf](../../shaders/core/Sample.sf) | 167 | 算法 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/core/SceneParametersHelper.sf](../../shaders/core/SceneParametersHelper.sf) | 191 | 渲染 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [shaders/core/ShadingCommon.sf](../../shaders/core/ShadingCommon.sf) | 542 | 算法 | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
@@ -189,10 +189,12 @@
 | [shaders/tools/FrameFlowCS.sf](../../shaders/tools/FrameFlowCS.sf) | 76 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
 | [shaders/tools/FrameInterpolateCS.sf](../../shaders/tools/FrameInterpolateCS.sf) | 135 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
 | [shaders/tools/FrameLuminanceCS.sf](../../shaders/tools/FrameLuminanceCS.sf) | 34 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
-| [shaders/virtualtexture/VirtualTextureCommon.sf](../../shaders/virtualtexture/VirtualTextureCommon.sf) | 108 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [shaders/virtualtexture/VirtualTextureCommon.sf](../../shaders/virtualtexture/VirtualTextureCommon.sf) | 55 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [shaders/virtualtexture/VirtualTextureFeedback.sf](../../shaders/virtualtexture/VirtualTextureFeedback.sf) | 70 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [shaders/virtualtexture/VirtualTextureSampling.sf](../../shaders/virtualtexture/VirtualTextureSampling.sf) | 49 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [shaders/virtualtexture/VirtualTextureTestCS.sf](../../shaders/virtualtexture/VirtualTextureTestCS.sf) | 33 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [shaders/virtualtexture/VirtualTextureAddress.sf](../../shaders/virtualtexture/VirtualTextureAddress.sf) | 71 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [shaders/virtualtexture/VirtualTextureImportCS.sf](../../shaders/virtualtexture/VirtualTextureImportCS.sf) | 22 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 
 ## src/Application（13 个文件）
 
@@ -244,7 +246,7 @@
 | [src/Editor/Editor/Private/EditorModule.cpp](../../src/Editor/Editor/Private/EditorModule.cpp) | 24 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Editor/Editor/PublicHeader/EditorApplication.h](../../src/Editor/Editor/PublicHeader/EditorApplication.h) | 91 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md) / [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) / [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) / [10-project-snapshots](performance/10-project-snapshots.md) |
 | [src/Editor/MaterialEditor/CMakeLists.txt](../../src/Editor/MaterialEditor/CMakeLists.txt) | 10 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
-| [src/Editor/MaterialEditor/Private/EditorMaterialPanel.cpp](../../src/Editor/MaterialEditor/Private/EditorMaterialPanel.cpp) | 709 | 内存、渲染 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
+| [src/Editor/MaterialEditor/Private/EditorMaterialPanel.cpp](../../src/Editor/MaterialEditor/Private/EditorMaterialPanel.cpp) | 711 | 内存、渲染 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Editor/MaterialEditor/Private/MaterialEditorModule.cpp](../../src/Editor/MaterialEditor/Private/MaterialEditorModule.cpp) | 15 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Editor/MaterialEditor/Private/MaterialLibrary.cpp](../../src/Editor/MaterialEditor/Private/MaterialLibrary.cpp) | 198 | 内存 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Editor/MaterialEditor/PublicHeader/EditorMaterialPanel.h](../../src/Editor/MaterialEditor/PublicHeader/EditorMaterialPanel.h) | 74 | 接口/配置/基础辅助 | [架构：editor](../architecture/app/editor.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
@@ -368,7 +370,7 @@
 | [src/Framework/Engine/Private/MaterialAsset.cpp](../../src/Framework/Engine/Private/MaterialAsset.cpp) | 157 | 接口/配置/基础辅助 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) / [10-project-snapshots](performance/10-project-snapshots.md) |
 | [src/Framework/Engine/Private/MaterialCore.cpp](../../src/Framework/Engine/Private/MaterialCore.cpp) | 343 | 渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) / [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) / [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) |
 | [src/Framework/Engine/Private/MaterialParameter.cpp](../../src/Framework/Engine/Private/MaterialParameter.cpp) | 100 | 接口/配置/基础辅助 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
-| [src/Framework/Engine/Private/MaterialShaderParameter.cpp](../../src/Framework/Engine/Private/MaterialShaderParameter.cpp) | 621 | 并发、内存、渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
+| [src/Framework/Engine/Private/MaterialShaderParameter.cpp](../../src/Framework/Engine/Private/MaterialShaderParameter.cpp) | 791 | 并发、内存、渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Engine/Private/PrimitiveComponent.cpp](../../src/Framework/Engine/Private/PrimitiveComponent.cpp) | 95 | 接口/配置/基础辅助 | [架构：engine](../architecture/engine.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Engine/Private/ProjectArchive.cpp](../../src/Framework/Engine/Private/ProjectArchive.cpp) | 653 | 并发、内存、算法、渲染 | [10-project-snapshots](performance/10-project-snapshots.md) / [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) |
 | [src/Framework/Engine/Private/PrimitiveSceneProxy.cpp](../../src/Framework/Engine/Private/PrimitiveSceneProxy.cpp) | 22 | 接口/配置/基础辅助 | [架构：engine](../architecture/engine.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
@@ -405,7 +407,7 @@
 | [src/Framework/Engine/PublicHeader/MaterialAsset.h](../../src/Framework/Engine/PublicHeader/MaterialAsset.h) | 34 | 接口/配置/基础辅助 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Engine/PublicHeader/MaterialCore.h](../../src/Framework/Engine/PublicHeader/MaterialCore.h) | 405 | 内存、渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Engine/PublicHeader/MaterialParameter.h](../../src/Framework/Engine/PublicHeader/MaterialParameter.h) | 102 | 渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
-| [src/Framework/Engine/PublicHeader/MaterialShaderParameter.h](../../src/Framework/Engine/PublicHeader/MaterialShaderParameter.h) | 206 | 并发、内存、渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
+| [src/Framework/Engine/PublicHeader/MaterialShaderParameter.h](../../src/Framework/Engine/PublicHeader/MaterialShaderParameter.h) | 218 | 并发、内存、渲染 | [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Engine/PublicHeader/PrimitiveComponent.h](../../src/Framework/Engine/PublicHeader/PrimitiveComponent.h) | 89 | 接口/配置/基础辅助 | [架构：engine](../architecture/engine.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Engine/PublicHeader/ProjectArchive.h](../../src/Framework/Engine/PublicHeader/ProjectArchive.h) | 38 | 内存 | [10-project-snapshots](performance/10-project-snapshots.md) |
 | [src/Framework/Engine/PublicHeader/PrimitiveSceneProxy.h](../../src/Framework/Engine/PublicHeader/PrimitiveSceneProxy.h) | 61 | 接口/配置/基础辅助 | [架构：engine](../architecture/engine.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
@@ -449,7 +451,7 @@
 | [src/Framework/ImGUISlate/PublicHeader/Widgets/ImCommonWidgets.h](../../src/Framework/ImGUISlate/PublicHeader/Widgets/ImCommonWidgets.h) | 95 | 接口/配置/基础辅助 | [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
 | [src/Framework/ImGUISlate/PublicHeader/Widgets/ImFileDialogWidget.h](../../src/Framework/ImGUISlate/PublicHeader/Widgets/ImFileDialogWidget.h) | 127 | 接口/配置/基础辅助 | [08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
 
-## src/Framework/RenderCore（41 个文件）
+## src/Framework/RenderCore（42 个文件）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -484,12 +486,12 @@
 | [src/Framework/RenderCore/PublicHeader/ShaderParameter.h](../../src/Framework/RenderCore/PublicHeader/ShaderParameter.h) | 928 | 内存、渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) / [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
 | [src/Framework/RenderCore/PublicHeader/ToolShaders.h](../../src/Framework/RenderCore/PublicHeader/ToolShaders.h) | 58 | 渲染 | [06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Framework/RenderCore/PublicHeader/VertexFactory.h](../../src/Framework/RenderCore/PublicHeader/VertexFactory.h) | 195 | 渲染 | [08-mesh-import-and-geometry](algorithm/08-mesh-import-and-geometry.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
-| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp) | 917 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTexture.cpp) | 936 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureAllocator.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureAllocator.cpp) | 181 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
-| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTexture.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTexture.h) | 80 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTexture.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTexture.h) | 84 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureAllocator.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureAllocator.h) | 35 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
-| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureTypes.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureTypes.h) | 176 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
-| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h) | 88 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureTypes.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureTypes.h) | 177 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureInternal.h) | 89 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureUpload.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureUpload.cpp) | 143 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureUpload.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureUpload.h) | 30 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureProducer.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureProducer.cpp) | 68 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
@@ -497,6 +499,7 @@
 | [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureProducer.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureProducer.h) | 51 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureFeedback.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureFeedback.cpp) | 146 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 | [src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureShader.h](../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureShader.h) | 34 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
+| [src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureImport.cpp](../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureImport.cpp) | 152 | 虚拟纹理 | [VirtualTexture](performance/VirtualTexture.md) |
 
 ## src/Framework/Renderer（91 个文件）
 
@@ -779,20 +782,20 @@
 | [src/Tests/TestBase.h](../../src/Tests/TestBase.h) | 83 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [src/Tests/VirtualGeometryBuildTest.cpp](../../src/Tests/VirtualGeometryBuildTest.cpp) | 719 | 并发、算法 | [10-virtual-geometry-cpu-build](algorithm/10-virtual-geometry-cpu-build.md) / [架构：engine](../architecture/engine.md) / [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Tests/VirtualGeometryRasterTest.cpp](../../src/Tests/VirtualGeometryRasterTest.cpp) | 306 | 并发、内存、渲染 | [11-virtual-geometry-visibility](algorithm/11-virtual-geometry-visibility.md) / [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
-| [src/Tests/VirtualGeometryMaterialResolveTest.cpp](../../src/Tests/VirtualGeometryMaterialResolveTest.cpp) | 413 | 并发、内存、渲染 | [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) / [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
+| [src/Tests/VirtualGeometryMaterialResolveTest.cpp](../../src/Tests/VirtualGeometryMaterialResolveTest.cpp) | 468 | 并发、内存、渲染 | [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) / [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
 | [src/Tests/VirtualGeometryRenderTest.cpp](../../src/Tests/VirtualGeometryRenderTest.cpp) | 169 | 并发、内存、渲染 | [renderer_spec](../specification/renderer_spec.md) / [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
 | [src/Tests/VirtualGeometryLODSelectionTest.cpp](../../src/Tests/VirtualGeometryLODSelectionTest.cpp) | 337 | 算法 | [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) |
-| [src/Tests/VirtualGeometryLODRenderTest.cpp](../../src/Tests/VirtualGeometryLODRenderTest.cpp) | 321 | 并发、内存、渲染 | [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) / [材质表](performance/05-assets-materials-and-instance-data.md#全局材质参数表) |
-| [src/Tests/VirtualGeometryGPULODRenderTest.cpp](../../src/Tests/VirtualGeometryGPULODRenderTest.cpp) | 329 | 并发/内存/渲染 | [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) |
+| [src/Tests/VirtualGeometryLODRenderTest.cpp](../../src/Tests/VirtualGeometryLODRenderTest.cpp) | 322 | 并发、内存、渲染 | [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) / [材质表](performance/05-assets-materials-and-instance-data.md#全局材质参数表) |
+| [src/Tests/VirtualGeometryGPULODRenderTest.cpp](../../src/Tests/VirtualGeometryGPULODRenderTest.cpp) | 330 | 并发/内存/渲染 | [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [12-virtual-geometry-material-resolve](algorithm/12-virtual-geometry-material-resolve.md) |
 | [src/Tests/VirtualGeometryGPUSelectionTest.cpp](../../src/Tests/VirtualGeometryGPUSelectionTest.cpp) | 355 | 并发/内存/算法/渲染 | [13-virtual-geometry-lod-selection](algorithm/13-virtual-geometry-lod-selection.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
-| [src/Tests/VirtualGeometrySoftwareRasterTest.cpp](../../src/Tests/VirtualGeometrySoftwareRasterTest.cpp) | 598 | 并发/内存/渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
+| [src/Tests/VirtualGeometrySoftwareRasterTest.cpp](../../src/Tests/VirtualGeometrySoftwareRasterTest.cpp) | 599 | 并发/内存/渲染 | [14-virtual-geometry-software-rasterization](algorithm/14-virtual-geometry-software-rasterization.md) / [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md) |
 | [src/Tests/VirtualGeometryStreamingTest.cpp](../../src/Tests/VirtualGeometryStreamingTest.cpp) | 550 | 并发/内存/算法/渲染 | [15-virtual-geometry-page-compression](algorithm/15-virtual-geometry-page-compression.md) / [11-virtual-geometry-streaming](performance/11-virtual-geometry-streaming.md) |
 | [src/Tests/SurfaceCacheMaterialTest.cpp](../../src/Tests/SurfaceCacheMaterialTest.cpp) | 408 | 并发/内存/算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [src/Tests/SurfaceCacheRadiosityTest.cpp](../../src/Tests/SurfaceCacheRadiosityTest.cpp) | 1259 | 测试、GPU 读回 | [Radiosity](algorithm/18-surface-cache-radiosity.md) / [混合反射](algorithm/21-hybrid-reflections.md) / [工程时序](performance/13-screen-probe-gather.md) / [硬件光追资源](performance/07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg) / [体素光照](algorithm/22-voxel-lighting.md) |
 | [src/Tests/ScreenProbeFilterTest.cpp](../../src/Tests/ScreenProbeFilterTest.cpp) | 281 | 测试、GPU 读回 | [GI 时空滤波](algorithm/20-gi-temporal-spatial-filter.md) |
 | [src/Tests/SurfaceCacheDirectLightingTest.cpp](../../src/Tests/SurfaceCacheDirectLightingTest.cpp) | 399 | 并发/内存/算法/渲染 | [16-surface-cache-material](algorithm/16-surface-cache-material.md) / [12-surface-cache-material](performance/12-surface-cache-material.md) |
 | [src/Tests/VolumeRenderTest.cpp](../../src/Tests/VolumeRenderTest.cpp) | 1195 | 测试、GPU 读回 | [Volume](algorithm/23-volume-rendering.md) / [天空大气与水面](algorithm/24-atmosphere-and-water.md) |
-| [src/Tests/MaterialShadingModelTest.cpp](../../src/Tests/MaterialShadingModelTest.cpp) | 1014 | Rendering | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) / [材质表](performance/05-assets-materials-and-instance-data.md#全局材质参数表) |
+| [src/Tests/MaterialShadingModelTest.cpp](../../src/Tests/MaterialShadingModelTest.cpp) | 1069 | Rendering | [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) / [材质表](performance/05-assets-materials-and-instance-data.md#全局材质参数表) |
 | [src/Tests/SuperResolutionTest.cpp](../../src/Tests/SuperResolutionTest.cpp) | 191 | GPU readback | [TAAU](algorithm/07-screen-space-and-antialiasing.md) |
 | [src/Tests/FrameInterpolationTest.cpp](../../src/Tests/FrameInterpolationTest.cpp) | 185 | Frame interpolation | [Flow](algorithm/26-frame-interpolation.md) |
 | [src/Tests/InstanceCullingTest.cpp](../../src/Tests/InstanceCullingTest.cpp) | 251 | 测试、GPU 读回 | [HZB 与遮挡剔除](algorithm/07-screen-space-and-antialiasing.md) |

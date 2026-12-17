@@ -82,6 +82,7 @@ namespace RenderCore
         static bool Completed(RHI::RHIFence fence);
         static std::unique_ptr<RenderBuffer> CreateBuffer(uint32_t bytes, const char* name, bool writable = false);
         void Collect();
+        static void Order(RHI::EQueueType dst, RHI::EQueueType src, uint64_t value);
         void OrderPreviousAccess(bool writing) const;
         void Retire(uint32_t slot);
     };

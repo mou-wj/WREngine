@@ -673,7 +673,9 @@ namespace Editor
             ImGui::Text("Used %llu / %llu bytes", stats.UsedBytes, stats.BufferBytes);
             ImGui::Text("Graph %llu | Dirty %u", stats.GraphNumber, stats.DirtyMaterialCount);
             ImGui::Text("Uploaded %u slots, %llu bytes, %u ranges", stats.UploadedMaterialCount, stats.UploadedBytes, stats.UploadRanges);
-            ImGui::Text("Bound textures %u | Samplers %u", stats.TextureResourceCount, stats.SamplerResourceCount);
+            ImGui::Text("Source textures %u | Samplers %u", stats.TextureResourceCount, stats.SamplerResourceCount);
+            ImGui::Text("VT entries %u | Atlases %u (%.1f MiB)", stats.VirtualTextureEntries, stats.VirtualTextureCount,
+                        stats.VirtualTextureBytes / (1024.0 * 1024.0));
             if (slot.ID)
             {
                 ImGui::Text("ID %u | Revision %llu | %s", slot.ID, slot.ParameterRevision, slot.bDirty ? "Dirty" : "Clean");

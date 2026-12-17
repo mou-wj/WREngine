@@ -61,7 +61,8 @@ namespace Test
             const auto registered = types;
             std::erase_if(types, [](const auto& entry)
             {
-                return entry.first != "VirtualGeometryClearVS" && entry.first != "VirtualGeometryClearPS" &&
+                return entry.first != "VirtualTextureImportCS" &&
+                       entry.first != "VirtualGeometryClearVS" && entry.first != "VirtualGeometryClearPS" &&
                        entry.first != "VirtualGeometryResolveClearCS" && entry.first != "VirtualGeometrySelectGroupsCS" &&
                        entry.first != "VirtualGeometrySelectClustersCS" && entry.first != "VirtualGeometryRoutingCS" &&
                        entry.first != "VirtualGeometrySoftwareClearCS" && entry.first != "VirtualGeometrySoftwareDepthCS" &&

@@ -78,7 +78,7 @@ Renderer 提供 Pass 所需 ShaderType、VertexFactory 和排列参数，Materia
 
 Renderer 通过快照读取 BlendMode、ShadingModel、剔除配置和参数，不再用 GetParent 回读可变业务对象。批次及 Pass 闭包保留 shared_ptr 快照，编辑导致缓存替换时旧快照仍有效。
 
-[MaterialShaderParameterManager](../../src/Framework/Engine/PublicHeader/MaterialShaderParameter.h) 在渲染线程管理跨图的数值参数。每个母材质或实例及其历次快照共享槽位身份，槽位 0 是默认材质。Renderer 按实际使用的代理取得 MaterialID 和当前图的缓冲视图。参数变化沿用已有版本机制，Shader、混合状态、剔除和 PSO 仍由原有分类决定。
+[MaterialShaderParameterManager](../../src/Framework/Engine/PublicHeader/MaterialShaderParameter.h) 在渲染线程管理跨图的数值参数和材质纹理地址。每个母材质或实例及其历次快照共享槽位身份，槽位 0 是默认材质。Renderer 按实际使用的代理取得 MaterialID 和当前图的缓冲视图。参数变化沿用已有版本机制，Shader、混合状态、剔除和 PSO 仍由原有分类决定。
 
 快照的共享引用保证 CPU 数据在使用期间有效。图内绑定由 RenderGraphBuilder 管理，持久缓冲、替换下来的纹理和退役槽位由材质表根据访问 Fence 保护。清空 MeshMaterialShaderMap 时释放表，必要时等待相关资源最后一次使用。具体时序见[全局材质参数表](../key_implemetion/performance/05-assets-materials-and-instance-data.md#全局材质参数表)。
 
@@ -86,7 +86,7 @@ Renderer 通过快照读取 BlendMode、ShadingModel、剔除配置和参数，�
 
 ## 6. Shader 参数与支持范围
 
-静态网格前向、延迟、Masked 深度及阴影、透明、Surface Cache Capture 和虚拟几何 Resolve 使用 MaterialTableParameters。GI 硬件命中解析通过实例和 Section 的 ID 间接访问同一张表。现有 RHI 仍按绑定点传入纹理与采样器。传统 MaterialShaderParameters 重载保留给兼容调用及对照测试。
+静态网格前向、延迟、Masked 深度及阴影、透明、Surface Cache Capture 和虚拟几何 Resolve 使用 MaterialTableParameters。GI 硬件命中解析通过实例和 Section 的 ID 间接访问同一张表。管理器按 BaseColor、Opacity、Normal、ORM 和 Emissive 分别创建共享的 [VirtualTexture](../key_implemetion/performance/05-assets-materials-and-instance-data.md#按用途共享材质纹理)，按 MaterialID 取逻辑图地址。五个纹理绑定点和共享采样器不变。传统 MaterialShaderParameters 重载保留给兼容调用及对照测试。
 
 参数构建覆盖现有 MaterialUniformData 全部字段和五种纹理。默认 Metallic=0.8、Roughness=0.2、Specular=0.5、AO=1，保留现有场景外观；UVTiling=(1,1)、Opacity=1、NormalIntensity=1。缺省纹理由 RenderCore 的 GlobalWhiteTexture / GlobalFlatNormalTexture 提供，在 InitGlobalRenderResource 创建并上传，在 ReleaseGlobalRenderResource 释放；不包装成 TextureAsset，也不写入材质参数或资产依赖。用户指定的纹理由 TextureAsset 提供查询 Key，实际对象由 AssetResourceMgr 持有。
 

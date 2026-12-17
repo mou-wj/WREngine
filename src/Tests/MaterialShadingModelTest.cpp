@@ -315,6 +315,61 @@ namespace Test
                 manager.Bind(recycled.GetRenderProxy(), graph, binding);
                 Require(binding.MaterialID == id && ReadSlot(graph, binding).PBRData.Y == 0.45f, "Discarded graph lost its dirty slot");
             }
+            // Distinct assets with identical display names must share bindings, never the logical page range.
+            const auto makeTexture = [](uint8_t red)
+            {
+                RHITextureDesc desc;
+                desc.Format = ERHIFormat::R8G8B8A8_UNorm;
+                desc.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferDest;
+                auto texture = std::make_shared<RenderTexture>(desc);
+                texture->InitRHIResource();
+                const uint8_t pixel[] = {red, 128, 255, 255};
+                texture->UploadData(pixel, 0, 0);
+                return TextureAsset::Create("shared-name", texture);
+            };
+            auto a = makeTexture(64);
+            auto b = makeTexture(192);
+            recycled.SetParameter("BaseColor", a);
+            second.SetParameter("BaseColor", b);
+            recycled.SetParameter("Normal", a);
+            second.SetParameter("Normal", a);
+            {
+                RenderGraphBuilder discarded;
+                MaterialTableParameters binding{};
+                manager.Bind(recycled.GetRenderProxy(), discarded, binding);
+            }
+            for (int frame = 0; frame < 3; ++frame)
+            {
+                if (frame == 2)
+                {
+                    second.SetParameter("BaseColor", a);
+                }
+                RenderGraphBuilder graph;
+                MaterialTableParameters left{}, right{};
+                manager.Bind(recycled.GetRenderProxy(), graph, left);
+                manager.Bind(second.GetRenderProxy(), graph, right);
+                Require(left.TextureData.BaseColorTexture == right.TextureData.BaseColorTexture &&
+                    left.TextureData.NormalTexture == right.TextureData.NormalTexture &&
+                    left.TextureData.NormalTexture != left.TextureData.BaseColorTexture, "Semantic atlas binding mismatch");
+                const auto value = ReadSlot(graph, right);
+                const auto otherValue = manager.Inspect(recycled.GetRenderProxy()).Data;
+                Require(value.BaseColorAddress.Y && value.NormalAddress.Y && value.NormalAddress.Y == otherValue.NormalAddress.Y,
+                    "Normal map was not shared");
+                Require((value.BaseColorAddress.Y == otherValue.BaseColorAddress.Y) == (frame == 2), "Stale or aliased base color");
+                const auto stats = manager.GetStatistics();
+                Require(stats.VirtualTextureCount == 2 && stats.VirtualTextureEntries == 3, "Unexpected physical/logical texture count");
+                if (frame == 1)
+                {
+                    Require(!stats.UploadedBytes, "Unchanged virtual texture parameters were uploaded again");
+                }
+            }
+            {
+                RenderGraphBuilder graph;
+                MaterialTableParameters binding{};
+                manager.Bind(second.GetRenderProxy(), graph, binding);
+                Require(manager.GetStatistics().VirtualTextureEntries == 2, "Unused texture pages were not released");
+                ReadSlot(graph, binding);
+            }
             std::cout << "MATERIAL_TABLE_TEST_OK" << std::endl;
         }
     };

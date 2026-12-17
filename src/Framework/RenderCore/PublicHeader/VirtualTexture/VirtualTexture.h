@@ -39,6 +39,9 @@ namespace RenderCore
         void InvalidateProducer(VirtualTextureProducerHandle producer);
         VirtualTexturePageState GetPageState(VirtualTexturePageID page) const;
 
+        // Graph-local GPU import. The pinned mip chain occupies consecutive physical pages in mip/Y/X order.
+        VirtualTextureHandle ImportResidentTexture(RenderGraphBuilder& graph, RenderTexture& source);
+        RenderGraphTexture* BindResidentTexture(RenderGraphBuilder& graph, RHI::EQueueType reader);
         bool UploadTexture(VirtualTextureHandle handle, std::vector<VirtualTexturePageData> images);
         bool UploadMip(VirtualTextureHandle handle, uint32_t mip, const VirtualTexturePageData& image);
         bool UploadRegion(VirtualTextureHandle handle, uint32_t mip, VirtualTextureRegion region, const VirtualTexturePageData& image);
@@ -73,6 +76,7 @@ namespace RenderCore
         bool EvictOldest();
         bool ValidPageData(const VirtualTexturePageData& data) const;
         void Unmap(VirtualTexturePageID page);
+        VirtualTexturePageDesc* MapPage(VirtualTexturePageID page, uint32_t index);
         VirtualTexturePageDesc* AcquirePage(VirtualTexturePageID page);
         void SubmitCopies(RenderGraphBuilder& graph, RenderGraphTexture* texture, std::span<const VirtualTexturePageCopy> copies);
         void SubmitUploads(RenderGraphBuilder& graph, RenderGraphTexture* texture);

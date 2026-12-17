@@ -134,15 +134,24 @@ namespace Engine
         SHADER_PARAMETER(float, Transmission)
         SHADER_PARAMETER(float, RefractionStrength)
         SHADER_PARAMETER(Core::Float4, AbsorptionThickness)
+        // Packed width/height and first resident page/mip count. Zero denotes a direct binding.
+        SHADER_PARAMETER(Core::UInt2, BaseColorAddress)
+        SHADER_PARAMETER(Core::UInt2, OpacityAddress)
+        SHADER_PARAMETER(Core::UInt2, NormalAddress)
+        SHADER_PARAMETER(Core::UInt2, ORMAddress)
+        SHADER_PARAMETER(Core::UInt2, EmissiveAddress)
+        SHADER_PARAMETER(Core::UInt2, TileLayout)
     END_SHADER_PARAMETER_STRUCT(MaterialGPUData)
 
-    static_assert(sizeof(MaterialGPUData) == 128 && alignof(MaterialGPUData) == 16);
+    static_assert(sizeof(MaterialGPUData) == 176 && alignof(MaterialGPUData) == 16);
     static_assert(offsetof(MaterialGPUData, BaseColor) == 0 && offsetof(MaterialGPUData, EmissiveOpacity) == 16);
     static_assert(offsetof(MaterialGPUData, PBRData) == 32 && offsetof(MaterialGPUData, UVTransform) == 48);
     static_assert(offsetof(MaterialGPUData, SurfaceData) == 64 && offsetof(MaterialGPUData, ShadingModelData) == 80);
     static_assert(offsetof(MaterialGPUData, TextureMask) == 96 && offsetof(MaterialGPUData, ShadingModelID) == 100);
     static_assert(offsetof(MaterialGPUData, Transmission) == 104 && offsetof(MaterialGPUData, RefractionStrength) == 108);
     static_assert(offsetof(MaterialGPUData, AbsorptionThickness) == 112);
+
+    static_assert(offsetof(MaterialGPUData, BaseColorAddress) == 128 && offsetof(MaterialGPUData, TileLayout) == 168);
 
     BEGIN_SHADER_PARAMETER_STRUCT(MaterialTableParameters)
         SHADER_PARAMETER(uint32_t, MaterialID)
@@ -163,6 +172,9 @@ namespace Engine
         uint32_t UploadRanges = 0;
         uint32_t TextureResourceCount = 0;
         uint32_t SamplerResourceCount = 0;
+        uint32_t VirtualTextureCount = 0;
+        uint32_t VirtualTextureEntries = 0;
+        uint64_t VirtualTextureBytes = 0;
         uint64_t UploadedBytes = 0;
         uint64_t BufferBytes = 0;
         uint64_t UsedBytes = 0;

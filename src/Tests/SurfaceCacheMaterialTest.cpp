@@ -114,7 +114,7 @@ namespace Test
             InitGlobalRenderResource();
             auto& globals = ShaderType::GetRegisterMap()[ShaderType::EShaderTypeFlag::Global];
             const auto registered = globals;
-            std::erase_if(globals, [](const auto& entry) { return !entry.first.starts_with("SurfaceCache"); });
+            std::erase_if(globals, [](const auto& entry) { return entry.first != "VirtualTextureImportCS" && !entry.first.starts_with("SurfaceCache"); });
             GShaderMap.Initialize();
             globals = registered;
             GDistanceFieldMgr.Initialize();

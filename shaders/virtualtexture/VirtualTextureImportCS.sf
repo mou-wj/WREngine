@@ -1,0 +1,22 @@
+#include "/Generated/ShaderParameters/VirtualTextureImportParameters.sf"
+
+[numthreads(8, 8, 1)]
+void MainCS(uint3 dispatchID : SV_DispatchThreadID)
+{
+    uint tile = ImportLayout.x;
+    uint border = ImportLayout.y;
+    uint stride = tile + 2 * border;
+    uint2 page = dispatchID.xy / stride;
+    uint2 size = ImportLevel.xy;
+    if (any(page * tile >= size))
+    {
+        return;
+    }
+
+    // Wrap against the logical mip, including partial tiles and the 1x1 mip tail.
+    uint2 local = dispatchID.xy % stride;
+    uint2 source = (page * tile + local + size - border % size) % size;
+    uint slot = ImportLevel.w + page.y * ImportLayout.w + page.x;
+    uint2 origin = uint2(slot % ImportLayout.z, slot / ImportLayout.z) * stride;
+    ImportAtlas[origin + local] = ImportSource.Load(int3(source, ImportLevel.z));
+}

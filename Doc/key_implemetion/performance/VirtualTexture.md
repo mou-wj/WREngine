@@ -44,9 +44,17 @@
 
 [采样参数](../../../src/Framework/RenderCore/PublicHeader/VirtualTexture/VirtualTextureShader.h) 通过 SHADER_PARAMETER_STRUCT_REFERENCE 嵌入调用方的参数结构体。使用 GetBinding 创建两个按字寻址的 SRV、只读物理纹理、线性采样器和尺寸常量。调用方须在同一实例对应的绑定下传 `uint2(Index, Generation)`，跨实例校验由 CPU 完成。着色器仅校验槽、代次和范围。无需为每张逻辑图分配一套描述符。
 
-[公共寻址](../../../shaders/virtualtexture/VirtualTextureCommon.sf) 用原始 UV 导数乘逻辑宽高，取两条导数长度的较大值，取以 2 为底的对数并限制到逻辑级范围，再处理寻址模式。每个候选级使用真实宽高计算像素位置。缺页最多检查 32 级，找不到或句柄失效时[采样函数](../../../shaders/virtualtexture/VirtualTextureSampling.sf)返回零。点采样按整数坐标 Load，双线性用图集第 0 级 SampleLevel，三线性对相邻两个逻辑级分别寻址再插值。Compute 使用显式级别或 SampleGrad，隐式导数入口只用于像素阶段。零边框时夹紧至本页像素中心，可防串页但不能跨页连续过滤。双线性建议至少 1 像素边框，不提供高阶各向异性保证。
+[公共寻址](../../../shaders/virtualtexture/VirtualTextureAddress.sf) 用原始 UV 导数乘逻辑宽高，取两条导数长度的较大值，取以 2 为底的对数并限制到逻辑级范围，再处理寻址模式。每个候选级使用真实宽高计算像素位置。缺页最多检查 32 级，找不到或句柄失效时[采样函数](../../../shaders/virtualtexture/VirtualTextureSampling.sf)返回零。点采样按整数坐标 Load，双线性用图集第 0 级 SampleLevel，三线性对相邻两个逻辑级分别寻址再插值。Compute 使用显式级别或 SampleGrad，隐式导数入口只用于像素阶段。零边框时夹紧至本页像素中心，可防串页但不能跨页连续过滤。双线性建议至少 1 像素边框，不提供高阶各向异性保证。
 
 例如 4096×4096、TileSize=128、BorderSize=4 时，S=136，前两级各 1024、256 页。UV=(0.3125, 0.15625) 在第 1 级对应 (640,320)，页 (5,2)，线性地址为 BaseOffset + 1024 + 2×16 + 5，局部坐标 (0,64)。假设 2048² 图集的槽号为 17，每行 15 槽，物理坐标为 (2×136+4, 136+4+64)=(276,204)，除以 2048 得图集 UV。若回退第 2 级，逻辑像素变为 (320,160)，页 (2,1)，局部坐标 (64,32)。
+
+### GPU 纹理直接导入驻留页
+
+[ImportResidentTexture](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureImport.cpp) 服务于[按用途共享的材质图集](05-assets-materials-and-instance-data.md#按用途共享材质纹理)。初始化时开启 bAllowResidentImport，为 RGBA8 UNorm 物理图集增加 UAV 用途，至少保留一像素边框。调用方保证输入是可通过 float4 读取的单采样 2D SRV，源和目标存活至执行结束。在构图线程申请 Resident 逻辑区间，收集已到期的物理页，再按槽号查找足够长的连续段。空间不足时归还句柄。MapPage 同步更新 CPU 页表、反向映射和固定标记。扫描为 O(物理页数)，各级写入为 O(导入页数 × 含边框页边长²)。
+
+每个已有 Mip 加一次 VT.ImportResident。源与目标按实际资源身份注册，目标还使用 VT 的 Owner，避免同名资源命中 RDG 名称缓存。[导入 Shader](../../../shaders/virtualtexture/VirtualTextureImportCS.sf) 每线程写一个物理像素。对页内坐标减去边框，加上页的逻辑起点，再按当前 Mip 宽高取正余数，处理首尾环绕、非整页和 1×1 尾级。纹理读取沿用源视图的颜色解码，写入线性 UNorm。sRGB 暗部可能受二次量化影响。
+
+该入口在当前图直接安排整个驻留区间，不消耗流送队列预算。CPU 状态在命令录制时从 Uploading 变成 Resident，完成点仍看 Fence。未录制就丢弃的图由材质表在下次构图前撤销分配。跨图访问沿用 Order 的队列依赖，图内读写由 SRV/UAV 声明排序。图集的首槽和各级偏移可直接算出采样地址，BindResidentTexture 路径无需 Submit 发布 GPU 页表，也不参与反馈。只在区间保持固定时使用该地址，释放后不能缓存复用。常规非连续流送仍须按下文 Submit、EndFrame 的顺序提交。
 
 ## 反馈与异步读回
 

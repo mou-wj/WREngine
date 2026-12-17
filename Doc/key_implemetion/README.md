@@ -50,7 +50,7 @@
 | [UI 合成与窗口生命周期](performance/08-ui-rendering-and-window-lifetime.md) | 当前鼠标事件怎样分发，ImGui 怎样共用 RHI，纹理与窗口完成点怎样维护？ |
 | [构建与模块启动](performance/09-module-build-and-startup.md) | 依赖准备、DLL 注册、拓扑启动和逆序关闭怎样串起来？ |
 | [工程快照与二进制数据](performance/10-project-snapshots.md) | 如何保存运行时节点、层级及资源，脱离源文件恢复，并保持多文件一致和 GPU 状态？ |
-| [软件虚拟纹理](performance/VirtualTexture.md) | 逻辑纹理如何在独立实例内寻址和管理页面？ |
+| [软件虚拟纹理](performance/VirtualTexture.md) | 逻辑纹理如何在独立实例内寻址、管理页面，并[按用途共享材质纹理](performance/05-assets-materials-and-instance-data.md#按用途共享材质纹理)？ |
 | [Virtual Geometry 流送](performance/11-virtual-geometry-streaming.md) | 如何管理有限 Page Cache、异步读取/上传、缺页合法 Cut、去重、预算、淘汰和完成点？ |
 | [Surface Cache 材质与光照资源](performance/12-surface-cache-material.md) | 材质/直接光照 Atlas 如何分离、持久更新、失效并维护 RDG 与来源资源的完成点？ |
 | [Screen Probe 与 Radiosity 工程实现](performance/13-screen-probe-gather.md) | 预览图如何持有缓存、管理图集和屏幕历史的 Ping-Pong 及 Pass 依赖？ |
