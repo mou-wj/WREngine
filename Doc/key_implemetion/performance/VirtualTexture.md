@@ -53,3 +53,65 @@
 [反馈函数](../../../shaders/virtualtexture/VirtualTextureFeedback.sf) 独立包含读写参数，按帧轮转采样格相位，降采样因子为 D 时每 D×D 像素最多选一个位置。用虚拟地址位图和原子或压制同页重复写，避免热点页耗尽列表。头两个字为唯一数和溢出数，后接 ceil(MaxVirtualPages/32) 个位图字。每条记录为 6 个字，依次记录槽索引、代次、级别、页 X、页 Y、物理槽号。缺页时末字为 0xffffffff，另记录实际采到的父级槽。超容量只计数，不越界。三线性调用 VirtualTextureWriteFeedbackLevel 记录两级。
 
 [反馈管理](../../../src/Framework/RenderCore/Private/VirtualTexture/VirtualTextureFeedback.cpp) 使用三个持久缓冲轮转，每轮只清头部和位图。BeginFeedback 在采样前登记清理，写入端声明 UAV，EndFeedback 在采样之后登记 TransferSrc 和 RHI 暂存读回。EndFrame 取回提交 Fence。后续 Submit 自动处理已完成的记录，也可显式调用 ProcessCompletedFeedback。全部忙时 BeginFeedback 返回 false，调用方应选择无反馈采样。命中刷新 LRU 前核对当前物理槽和更新时间，缺页通过原请求接口合并。回收未读映射时只等待相关 Fence。
+
+## 调用时序与资源所有权
+
+```mermaid
+flowchart LR
+  A[上层调用方] --> V[VirtualTexture]
+  V --> H[VirtualTextureAllocator 地址与代次]
+  V --> P[共享生产者]
+  P --> U[切页或图内生产]
+  V --> S[物理槽和回收队列]
+  U --> T[物理图集]
+  S --> B[页表与描述缓冲]
+  T --> R[调用方采样]
+  B --> R
+  R --> F[可选反馈环]
+  F --> Q[后续帧请求]
+  Q --> P
+```
+
+在渲染线程初始化、变更分配、构图和释放。其他线程沿用 [RenderThread](01-task-and-render-threads.md) 派发，不能并发修改实例。下面示例省略错误日志，image 是调用者持有的二维图像。纹理对象须跨帧保留。
+
+```cpp
+using namespace RenderCore;
+VirtualTexture texture;
+VirtualTextureDesc desc;
+desc.PixelFormat = image.PixelFormat;
+if (!texture.Initialize(desc))
+{
+    return;
+}
+VirtualTextureAllocationDesc logical{image.Width, image.Height};
+logical.ResidencyMode = VirtualTextureResidencyMode::Resident;
+logical.AddressMode = VirtualTextureAddressMode::Repeat;
+auto id = texture.Allocate(logical);
+if (!id.IsValid() || !texture.UploadTexture(id, {image}))
+{
+    texture.Release();
+    return;
+}
+RenderGraphBuilder graph;
+auto resources = texture.Submit(graph);
+auto sampling = texture.GetBinding(graph, resources);
+// 在这里登记采样 Pass，将 sampling 和 {id.Index, id.Generation} 传给着色器。
+graph.Execute();
+texture.EndFrame();
+```
+
+需要反馈时初始化前启用 bEnableFeedback，在 Submit 后调用 BeginFeedback，采样 Pass 之后调用 EndFeedback。提交的图必须执行，不能在构图与 Execute 之间释放纹理或丢弃图。EndFrame 释放本图绑定，允许后续变更。常驻上传可跨帧，按 ResidentPageCount 判断完整性。销毁前终止新请求，取消生产者任务并释放未消费读回，RHI 资源随实例退引用并沿用后端延迟删除。先销毁虚拟纹理再关闭 RHI。Release 可重复调用。
+
+图内上传与拷贝在图形队列更新物理图集，通过显式依赖令页表更新跟在内容之后，采样方的 SRV 声明连接两者。RDG 的跨队列时间线在每张图内维护。跨图出现尚未完成的计算读取与图形写入，或上张图的传输写入可能由计算队列读取时，OrderPreviousAccess 用 RHIWaitInfo 在目标队列建立执行顺序。无全设备等待。物理槽回收按整张图集的最近访问值保守判断，可能推迟重载。
+
+## 统计和成本
+
+以物理宽 W、高 H、每像素 B 字节、最大虚拟页数 V、逻辑槽数 L、反馈容量 C 计，图集为 W×H×B 字节，页表 8V，描述表 32L，启用反馈时三个缓冲共 12×(2+ceil(V/32)+6C) 字节。上述均为载荷大小，不含后端对齐、读回暂存和描述符。UploadMemory 为尚在 CPU 上传队列的页数据，不含生产者持有的原图。Frame 字段为本轮 Submit，反馈按 CPU 消费时刻统计。命中率为本轮已命中访问数除以有效请求和访问总数，重复缺页也计入分母。Total 字段、FeedbackCount、FeedbackOverflowCount、FailedRequestCount 自初始化起累计。DeferredUploads 累计每轮未提交的 CPU 页数，同一页可重复计数。
+
+## 验证与边界
+
+2026-12-16 至 17，Windows x64 Debug 编译 Tests。先运行上述 CPU 测试，再运行 `Tests.exe -test=VirtualTextureGPUTest -rhi=Vulkan`，另将后端替换为 OpenGL、DirectX12。三个后端均通过并正常退出。调试阶段发现生成头重复声明结构体，独立测试的输出元素改用单独类型后重新编译通过。GPU 验证通过读回判断，不依赖窗口。
+
+- 17×9 输入的相邻边框、变化区域、两个逻辑级、图内拷贝与生产者提供的图外源均核对像素。双线性、点采样、显式梯度和半级插值的红通道分别为 90、96、32、61，失效代次为零。
+- 两槽池测试固定尾级、锁、淘汰、恢复修改、请求优先级、超时重试、取消与异步返回。反馈测试包含重复写、容量溢出、旧代次和缺页驱动加载。最后 64 帧固定种子随机分配、释放、淘汰与重复上传，在每帧最多 2 页、800 字节预算下验证一致性和累计量。
+- 测试中的同步等待用于核对读回。尚未测量生产场景吞吐、连续相机移动或全部格式组合。没有离线分块、硬件稀疏纹理和查看器。压缩格式扩展条件见[优化记录](../../dev/optimize/优化点-2026-12-16.md)。

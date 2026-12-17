@@ -293,9 +293,12 @@ namespace RenderCore
         auto& state = *m_State;
         auto& stats = state.Stats;
         stats.FrameEvictionCount = 0;
+        stats.FrameFeedbackCount = std::exchange(state.Received, 0ull);
+        stats.FrameFeedbackOverflowCount = std::exchange(state.Overflowed, 0ull);
         stats.FrameRequestCount = std::exchange(state.RequestsReceived, 0u);
         stats.FrameUniqueRequestCount = std::exchange(state.Unique, 0u);
         stats.FramePageFaultCount = std::exchange(state.Misses, 0u);
+        stats.TotalRequests += stats.FrameRequestCount;
         stats.PageHitRate = stats.FrameRequestCount ? 1.0f - float(stats.FramePageFaultCount) / stats.FrameRequestCount : 0;
 
         uint32_t loading = 0, started = 0;

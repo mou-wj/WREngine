@@ -31,7 +31,7 @@ namespace RenderCore
             }
         }
 
-        void Update(RenderGraphBuilder& graph, RenderGraphBufferRef target);
+        RenderGraphPass* Update(RenderGraphBuilder& graph, RenderGraphBufferRef target);
     };
 
     struct VirtualTexture::State
@@ -46,6 +46,8 @@ namespace RenderCore
         std::vector<FeedbackSlot> Feedback;
         FeedbackSlot* Capture = nullptr;
         uint32_t NextFeedback = 0;
+        uint64_t Received = 0, Overflowed = 0;
+        RenderGraphPass* LastUpload = nullptr;
         RenderGraphBuffer* FeedbackTarget = nullptr;
         RenderGraphBuilder* Graph = nullptr;
         VirtualTextureBinding Binding;
@@ -80,6 +82,7 @@ namespace RenderCore
         static bool Completed(RHI::RHIFence fence);
         static std::unique_ptr<RenderBuffer> CreateBuffer(uint32_t bytes, const char* name, bool writable = false);
         void Collect();
+        void OrderPreviousAccess(bool writing) const;
         void Retire(uint32_t slot);
     };
 }

@@ -75,6 +75,7 @@ namespace RenderCore
             binding.VTPhase = uint32_t(state.Frame - 1);
             return true;
         }
+        ++state.Stats.BusyFeedbackFrames;
         return false;
     }
 
@@ -111,6 +112,8 @@ namespace RenderCore
             }
             const auto* data = static_cast<const uint32_t*>(slot.Mapped);
             const auto count = std::min(data[0], m_Desc.FeedbackCapacity);
+            state.Received += count;
+            state.Overflowed += data[1];
             state.Stats.FeedbackCount += count;
             state.Stats.FeedbackOverflowCount += data[1];
             const auto* records = data + 2 + (m_Desc.MaxVirtualPages + 31) / 32;
@@ -131,6 +134,7 @@ namespace RenderCore
                     auto& physical = state.Slots[record[5]];
                     if (physical.LastUpdateFrame <= slot.Frame)
                     {
+                        ++state.RequestsReceived;
                         physical.LastAccessFrame = state.Frame + 1;
                     }
                 }

@@ -6,6 +6,7 @@
 #include "VirtualTexture/VirtualTextureShader.h"
 #include "RHIPipelineStateCache.h"
 #include <iostream>
+#include <random>
 #include <stdexcept>
 
 using namespace RenderCore;
@@ -83,6 +84,22 @@ namespace Test
         GRHIApi->Unmap(mapped);
         return values;
     }
+
+    class VTGPUProducer final : public IVirtualTextureProducer
+    {
+    public:
+        std::shared_ptr<RenderTexture> Source;
+
+        VirtualTextureRequestResult RequestPage(const VirtualTexturePageRequest&) override
+        {
+            return {VirtualTextureRequestStatus::Ready, {}, [source = Source](RenderGraphBuilder& graph)
+            {
+                return graph.RegisterExternalTexture("VT.Generated", source.get());
+            }};
+        }
+        VirtualTextureRequestResult PollRequest(uint64_t) override { return {}; }
+        void CancelRequest(uint64_t) override {}
+    };
 
     class VTDelayedProducer final : public IVirtualTextureProducer
     {
@@ -342,6 +359,62 @@ namespace Test
             a.ProcessCompletedFeedback();
             CheckVT(old.Index == h.Index && old.Generation != h.Generation && !a.GetStats().PendingRequestCount &&
                 a.GetStats().FeedbackOverflowCount == 1 && a.GetStats().FeedbackCount == 1, "overflow and stale feedback");
+            auto gpu = std::make_shared<VTGPUProducer>();
+            RHITextureDesc tex;
+            tex.Width = tex.Height = 10;
+            tex.Format = desc.PixelFormat;
+            tex.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferSrc | ERHITextureCreateFlag::TransferDest;
+            gpu->Source = std::make_shared<RenderTexture>(tex);
+            gpu->Source->InitRHIResource();
+            gpu->Source->UploadData(page.Data.data(), 0, 0);
+            CheckVT(a.Free(h), "free before producer change");
+            imageDesc.ProducerHandle = a.RegisterProducer(gpu);
+            h = a.Allocate(imageDesc);
+            read(false);
+            a.GetPhysicalTexture()->ReadData(pixels.data(), 0, 0);
+            CheckVT(a.IsPageResident({h, 1}) && pixels[0] == 77, "GPU producer");
+            CheckVT(a.UnregisterProducer(imageDesc.ProducerHandle) && a.Free(h), "detach GPU source");
+            desc.PhysicalTextureWidth = 30;
+            desc.PhysicalTextureHeight = 10;
+            desc.MaxUploadsPerFrame = 2;
+            desc.MaxUploadBytesPerFrame = 800;
+            desc.bEnableFeedback = false;
+            CheckVT(a.Initialize(desc), "stress setup");
+            std::mt19937 random(201);
+            std::vector<VirtualTextureHandle> handles;
+            imageDesc.ProducerHandle = {};
+            imageDesc.bPinLowestMip = false;
+            for (uint32_t frame = 0; frame < 64; ++frame)
+            {
+                if (!handles.empty() && random() % 3 == 0)
+                {
+                    auto it = handles.begin() + random() % handles.size();
+                    CheckVT(a.Free(*it), "stress free");
+                    handles.erase(it);
+                }
+                if (handles.empty() || (handles.size() < 5 && random() % 2))
+                {
+                    handles.push_back(a.Allocate(imageDesc));
+                }
+                for (auto handle : handles)
+                {
+                    CheckVT(a.UploadPage({handle, 0, uint32_t(random() % 3), uint32_t(random() % 2)}, page), "stress upload");
+                }
+                RenderGraphBuilder graph;
+                auto binding = a.Submit(graph);
+                CheckVT(binding.PageTable && !a.Free(handles.front()) && a.Validate(), "graph in flight");
+                graph.Execute();
+                a.EndFrame();
+                CheckVT(a.Validate() && a.GetStats().FrameUploadBytes <= 800, "stress budget");
+            }
+            read(false);
+            auto stats = a.GetStats();
+            CheckVT(stats.TotalEvictions > 0 && stats.TotalUploadBytes == stats.TotalUploads * 400, "stress stats");
+            a.Release();
+            a.Release();
+            desc.TileSize = 0;
+            CheckVT(!a.Initialize(desc) && a.Validate(), "invalid setup");
+            std::cout << "VT_STRESS_OK " << stats.TotalUploads << " " << stats.TotalEvictions << std::endl;
             std::cout << "VT_STREAM_OK" << std::endl;
             std::cout << "VT_GPU_TABLE_OK" << std::endl;
         }

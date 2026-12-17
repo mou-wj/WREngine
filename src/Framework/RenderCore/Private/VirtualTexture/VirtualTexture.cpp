@@ -11,11 +11,11 @@ namespace RenderCore
     END_SHADER_PARAMETER_STRUCT(VirtualTextureUpdateParameters)
 
     template<class T>
-    void VirtualTextureTable<T>::Update(RenderGraphBuilder& graph, RenderGraphBufferRef target)
+    RenderGraphPass* VirtualTextureTable<T>::Update(RenderGraphBuilder& graph, RenderGraphBufferRef target)
     {
         if (!bInitial && Dirty.empty())
         {
-            return;
+            return nullptr;
         }
 
         struct Range
@@ -44,7 +44,7 @@ namespace RenderCore
 
         auto* parameters = graph.AllocateParameter<VirtualTextureUpdateParameters>();
         parameters->Target = target;
-        graph.AddPass(target->GetName(), VirtualTextureUpdateParameters::GetMetaData(), parameters, EPassFlag::Graphic,
+        return graph.AddPass(target->GetName(), VirtualTextureUpdateParameters::GetMetaData(), parameters, EPassFlag::Graphic,
             [target, ranges = std::move(ranges)](RHICommandListBase& cmd)
             {
                 for (const auto& range : ranges)
@@ -93,6 +93,45 @@ namespace RenderCore
         {
             page.State = VirtualTexturePageState::Evicting;
             Retired.emplace_back(slot, fence);
+        }
+    }
+
+    // RDG orders queues within one graph. Bridge outstanding accesses from the preceding graph on the GPU.
+    void VirtualTexture::State::OrderPreviousAccess(bool writing) const
+    {
+        uint64_t graphics = 0, compute = 0;
+        for (auto fence : {Texture->GetTracker().GetLastAccessFence(), Pages.Buffer->GetTracker().GetLastAccessFence(),
+                           Info.Buffer->GetTracker().GetLastAccessFence()})
+        {
+            auto& last = fence.QueueType == EQueueType::Graphics ? graphics : compute;
+            last = std::max(last, fence.Value);
+        }
+        auto order = [](EQueueType dst, EQueueType src, uint64_t value)
+        {
+            if (!value || Completed({src, value}))
+            {
+                return;
+            }
+            auto* queue = GRHIApi->GetQueue(dst);
+            auto* context = queue->AcquireCommandContext();
+            RHICommandListBase cmd(context);
+            cmd.SetImmediate(true);
+            cmd.Begin();
+            cmd.End();
+            RHIWaitInfo dependency;
+            dependency.QueueType = src;
+            dependency.Value = value;
+            queue->ExecuteContext({context}, {dependency});
+        };
+        if (writing)
+        {
+            order(EQueueType::Graphics, EQueueType::Compute, compute);
+        }
+        if (Pages.Buffer->GetTracker().GetLastAccess() == ERHIResourceAccess::TransferDest ||
+            Info.Buffer->GetTracker().GetLastAccess() == ERHIResourceAccess::TransferDest ||
+            Texture->GetTracker().GetSubresourceAccess({}) == ERHIResourceAccess::TransferDest)
+        {
+            order(EQueueType::Compute, EQueueType::Graphics, graphics);
         }
     }
 
@@ -576,7 +615,7 @@ namespace RenderCore
             auto* parameters = graph.AllocateParameter<VirtualTextureCopyParameters>();
             parameters->Source = copy.Source;
             parameters->Target = texture;
-            graph.AddPass("VT.CopyPage", VirtualTextureCopyParameters::GetMetaData(), parameters, EPassFlag::Graphic,
+            m_State->LastUpload = graph.AddPass("VT.CopyPage", VirtualTextureCopyParameters::GetMetaData(), parameters, EPassFlag::Graphic,
                 [parameters, desc](RHICommandListBase& cmd)
                 {
                     cmd.CopyTexture(parameters->Source->GetRHITexture(), parameters->Target->GetRHITexture(), desc);
@@ -652,7 +691,7 @@ namespace RenderCore
         }
         auto* parameters = graph.AllocateParameter<VirtualTextureUploadParameters>();
         parameters->Target = texture;
-        graph.AddPass("VT.Upload", VirtualTextureUploadParameters::GetMetaData(), parameters, EPassFlag::Graphic,
+        state.LastUpload = graph.AddPass("VT.Upload", VirtualTextureUploadParameters::GetMetaData(), parameters, EPassFlag::Graphic,
             [texture, uploads = std::move(uploads)](RHICommandListBase& cmd)
             {
                 for (const auto& upload : uploads)
@@ -704,7 +743,18 @@ namespace RenderCore
         state.Stats.FrameUploadBytes = 0;
         SubmitCopies(graph, binding.PhysicalTexture, copies);
         SubmitUploads(graph, binding.PhysicalTexture);
-        state.Pages.Update(graph, binding.PageTable);
+        const bool writing = state.LastUpload || state.Pages.bInitial || !state.Pages.Dirty.empty() || !state.Info.Dirty.empty();
+        state.OrderPreviousAccess(writing);
+        auto* update = state.Pages.Update(graph, binding.PageTable);
+        if (update && state.LastUpload)
+        {
+            graph.AddPassDependency(state.LastUpload, update);
+        }
+        state.LastUpload = nullptr;
+        state.Stats.TotalUploads += state.Stats.FrameUploadCount;
+        state.Stats.TotalUploadBytes += state.Stats.FrameUploadBytes;
+        state.Stats.TotalEvictions += state.Stats.FrameEvictionCount;
+        state.Stats.DeferredUploads += state.Uploads.size();
         state.Info.Update(graph, binding.TextureInfo);
         state.Binding = binding;
         return binding;
@@ -776,7 +826,32 @@ namespace RenderCore
         {
             return !m_State && !m_Allocator.GetPageCount();
         }
-        auto& state = *m_State;
+        const auto& state = *m_State;
+        std::vector<uint32_t> resident(m_Desc.MaxAllocations);
+        uint32_t reserved = 0;
+        for (const auto& [page, request] : state.Requests)
+        {
+            if (page != request.Job.Page || GetPageIndex(page) == UINT32_MAX || IsPageResident(page) ||
+                !state.Sources.contains(page.Texture) || (request.Status == VirtualTexturePageState::Loading && !request.Job.RequestId) ||
+                (request.Status == VirtualTexturePageState::Ready && !request.ProduceGPU && !state.Uploads.contains(page)))
+            {
+                return false;
+            }
+        }
+        for (const auto& [page, data] : state.Uploads)
+        {
+            if (GetPageIndex(page) == UINT32_MAX || !ValidPageData(data))
+            {
+                return false;
+            }
+        }
+        for (const auto& [handle, producer] : state.Sources)
+        {
+            if (!IsValid(handle) || !producer)
+            {
+                return false;
+            }
+        }
         std::vector<bool> seen(state.Slots.size());
         for (auto i : state.FreeSlots)
         {
@@ -806,8 +881,37 @@ namespace RenderCore
             {
                 return false;
             }
+            auto* allocation = GetAllocationInfo(slot->Page.Texture);
+            if (!allocation || slot->bPinned != allocation->IsPinned(entry.MipLevel) ||
+                (slot->State != VirtualTexturePageState::Resident && slot->State != VirtualTexturePageState::Uploading))
+            {
+                return false;
+            }
+            ++resident[slot->Page.Texture.Index];
             seen[entry.PhysicalPageIndex] = true;
         }
-        return std::find(seen.begin(), seen.end(), false) == seen.end();
+        uint32_t total = 0;
+        for (uint32_t i = 0; i < state.Info.Values.size(); ++i)
+        {
+            const auto& info = state.Info.Values[i];
+            const auto& slot = m_Allocator.m_Slots[i];
+            if (slot.Handle.IsValid() != bool(info.Valid) || slot.ResidentPageCount != resident[i])
+            {
+                return false;
+            }
+            if (info.Valid)
+            {
+                if (slot.Handle.Generation != info.Generation || slot.BaseOffset != info.BaseOffset || slot.PageCount != info.PageCount)
+                {
+                    return false;
+                }
+                reserved += ReservedPages(slot);
+                total += resident[i];
+            }
+        }
+        const auto stats = GetStats();
+        return reserved == state.Reserved && reserved <= state.Slots.size() && total == stats.ResidentPageCount &&
+            stats.LoadingPageCount <= m_Desc.MaxLoadingRequests && stats.PendingRequestCount <= m_Desc.MaxPendingRequests &&
+            std::find(seen.begin(), seen.end(), false) == seen.end();
     }
 }

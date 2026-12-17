@@ -142,6 +142,9 @@ namespace RenderCore
         uint32_t PendingRequestCount = 0, LoadingPageCount = 0, PendingUploadCount = 0;
         uint32_t FrameRequestCount = 0, FrameUniqueRequestCount = 0, FrameUploadCount = 0;
         uint32_t FrameRejectedCopies = 0;
+        uint64_t FrameFeedbackCount = 0, FrameFeedbackOverflowCount = 0;
+        uint64_t TotalRequests = 0, TotalUploads = 0, TotalUploadBytes = 0, TotalEvictions = 0;
+        uint64_t DeferredUploads = 0, BusyFeedbackFrames = 0;
         uint32_t FrameEvictionCount = 0, FramePageFaultCount = 0;
         uint64_t FrameUploadBytes = 0, FeedbackCount = 0, FeedbackOverflowCount = 0, FailedRequestCount = 0;
         uint64_t PhysicalTextureMemory = 0, PageTableMemory = 0, TextureInfoMemory = 0, FeedbackMemory = 0, UploadMemory = 0;
