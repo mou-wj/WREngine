@@ -1,6 +1,6 @@
 # 源码检索与文档覆盖清单
 
-更新日期：2026-12-17。更新 RDG 子资源访问、虚拟纹理与材质图集相关条目。更新距离场管理器的切片任务与行数。补充[持久材质表与增量上传](performance/05-assets-materials-and-instance-data.md#全局材质参数表)涉及的实现、Shader、编辑器和测试条目，其他行数沿用原统计。本轮补充半透明混合、Alpha Mask、深度金字塔及 OpenGL 读回的相关源码。首次整理基线为 `04f910d`。本轮补充 GIViewer、Screen Probe、Surface Cache 光照、世界探针缓存、GI 时空滤波、混合反射、硬件光追、体素光照和相关测试。清单源于文件枚举、关键词检索与调用链核对，运行结果查相应开发记录。
+更新日期：2026-12-18。本次仅补充 Script 模块和 pybind11 配置，更新 Framework 构建注册行数。更新 RDG 子资源访问、虚拟纹理与材质图集相关条目。更新距离场管理器的切片任务与行数。补充[持久材质表与增量上传](performance/05-assets-materials-and-instance-data.md#全局材质参数表)涉及的实现、Shader、编辑器和测试条目，其他行数沿用原统计。本轮补充半透明混合、Alpha Mask、深度金字塔及 OpenGL 读回的相关源码。首次整理基线为 `04f910d`。本轮补充 GIViewer、Screen Probe、Surface Cache 光照、世界探针缓存、GI 时空滤波、混合反射、硬件光追、体素光照和相关测试。清单源于文件枚举、关键词检索与调用链核对，运行结果查相应开发记录。
 
 范围：自有 src、全部 Shader、CMake/BuildDeps、依赖元信息和 VS Code 配置。extern/glad 是外部生成 loader；deps、构建目录、生成文件、二进制资源、validation 产物、temp 实验不逐项展开。外部库的使用边界见工程专题，驱动和第三方算法不冒充自有实现。
 
@@ -13,6 +13,7 @@
 | 既有说明 | 本轮补充细节 |
 | --- | --- |
 | overall / Core | 模块 DFS、任务异常、线程等待与构建依赖 |
+| [Script](../architecture/script.md) | 解释器、GIL、上下文及宿主对象句柄 |
 | Engine / Material | 在途加载合并、驻留 generation、不可变参数快照、实例索引、导入与距离场 |
 | RenderCore / Renderer | RDG 分组与屏障、真实释放边界、缓存/反射、GI/阴影/屏幕算法 |
 | RHI 与三个后端 | CPU/GPU 完成语义、瞬态 first-fit、backend 回收差异、AS scratch/SBT |
@@ -43,7 +44,7 @@
 | [cmake/Functions.cmake](../../cmake/Functions.cmake) | 56 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [cmake/private/_3rds_copy_dll_set.cmake](../../cmake/private/_3rds_copy_dll_set.cmake) | 11 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
-## config（11 个文件）
+## config（12 个文件）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -53,6 +54,7 @@
 | [config/3rds/glslang.json](../../config/3rds/glslang.json) | 44 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [config/3rds/imgui.json](../../config/3rds/imgui.json) | 35 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [config/3rds/nlohmann_json.json](../../config/3rds/nlohmann_json.json) | 42 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [config/3rds/pybind11.json](../../config/3rds/pybind11.json) | 38 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [config/3rds/renderdoc.json](../../config/3rds/renderdoc.json) | 40 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [config/3rds/spirv-cross.json](../../config/3rds/spirv-cross.json) | 43 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [config/3rds/spirv-tools.json](../../config/3rds/spirv-tools.json) | 47 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
@@ -311,7 +313,7 @@
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
-| [src/Framework/CMakeLists.txt](../../src/Framework/CMakeLists.txt) | 11 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/CMakeLists.txt](../../src/Framework/CMakeLists.txt) | 12 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
 ## src/Framework/Core（26 个文件）
 
@@ -717,6 +719,30 @@
 | [src/Framework/RHIVulkan/PublicHeader/VulkanSwapchain.h](../../src/Framework/RHIVulkan/PublicHeader/VulkanSwapchain.h) | 57 | 接口/配置/基础辅助 | [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) |
 | [src/Framework/RHIVulkan/PublicHeader/VulkanSync.h](../../src/Framework/RHIVulkan/PublicHeader/VulkanSync.h) | 158 | 并发、内存 | [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md)；[03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
 | [src/Framework/RHIVulkan/PublicHeader/VulkanTransientResource.h](../../src/Framework/RHIVulkan/PublicHeader/VulkanTransientResource.h) | 37 | 内存 | [04-memory-and-transient-resources](performance/04-memory-and-transient-resources.md)；[07-ray-tracing-as-and-sbt](performance/07-ray-tracing-as-and-sbt.md) |
+
+## src/Framework/Script（19 个文件）
+
+| 源码/配置 | 行数 | 检索标记 | 阅读入口 |
+| --- | ---: | --- | --- |
+| [src/Framework/Script/CMakeLists.txt](../../src/Framework/Script/CMakeLists.txt) | 25 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/AssetBinding.cpp](../../src/Framework/Script/Private/Bindings/AssetBinding.cpp) | 158 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/Bindings.h](../../src/Framework/Script/Private/Bindings/Bindings.h) | 100 | 并发、内存 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/CameraBinding.cpp](../../src/Framework/Script/Private/Bindings/CameraBinding.cpp) | 83 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/LightBinding.cpp](../../src/Framework/Script/Private/Bindings/LightBinding.cpp) | 92 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/MaterialBinding.cpp](../../src/Framework/Script/Private/Bindings/MaterialBinding.cpp) | 136 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/MathBinding.cpp](../../src/Framework/Script/Private/Bindings/MathBinding.cpp) | 129 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/ObjectBinding.cpp](../../src/Framework/Script/Private/Bindings/ObjectBinding.cpp) | 79 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/RenderSettingBinding.cpp](../../src/Framework/Script/Private/Bindings/RenderSettingBinding.cpp) | 44 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Bindings/SceneBinding.cpp](../../src/Framework/Script/Private/Bindings/SceneBinding.cpp) | 299 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/EngineScript.cpp](../../src/Framework/Script/Private/EngineScript.cpp) | 148 | 并发、内存 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Python/PythonRuntime.cpp](../../src/Framework/Script/Private/Python/PythonRuntime.cpp) | 206 | 并发、内存 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Python/PythonRuntime.h](../../src/Framework/Script/Private/Python/PythonRuntime.h) | 48 | 并发、内存 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/Python/Runtime.py](../../src/Framework/Script/Private/Python/Runtime.py) | 60 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Private/ScriptModule.cpp](../../src/Framework/Script/Private/ScriptModule.cpp) | 41 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/PublicHeader/EngineScript.h](../../src/Framework/Script/PublicHeader/EngineScript.h) | 45 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/PublicHeader/ScriptModule.h](../../src/Framework/Script/PublicHeader/ScriptModule.h) | 26 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/PublicHeader/ScriptRuntime.h](../../src/Framework/Script/PublicHeader/ScriptRuntime.h) | 58 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
+| [src/Framework/Script/Tests/ScriptTests.cpp](../../src/Framework/Script/Tests/ScriptTests.cpp) | 273 | 并发、内存 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
 ## src/Framework/SlateCore（18 个文件）
 

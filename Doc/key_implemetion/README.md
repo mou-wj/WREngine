@@ -48,7 +48,7 @@
 | [Shader 编译与绑定](performance/06-shader-compilation-and-binding.md) | C++ 参数怎样进入 HLSL、反射和各后端绑定，布局缓存怎样保持 CPU 参数信息一致？ |
 | [光追 AS 与 SBT](performance/07-ray-tracing-as-and-sbt.md) | AS、scratch 与 SBT 怎样衔接？GIViewer 如何复用 BLAS、更新 TLAS 和安排追踪？ |
 | [UI 合成与窗口生命周期](performance/08-ui-rendering-and-window-lifetime.md) | 当前鼠标事件怎样分发，ImGui 怎样共用 RHI，纹理与窗口完成点怎样维护？ |
-| [构建与模块启动](performance/09-module-build-and-startup.md) | 依赖准备、DLL 注册、拓扑启动和逆序关闭怎样串起来？ |
+| [构建与模块启动](performance/09-module-build-and-startup.md) | 依赖准备、DLL 注册、拓扑启动和逆序关闭怎样串起来？[Script 怎样管理解释器、GIL 和场景句柄？](performance/09-module-build-and-startup.md#script-的解释器和场景寿命) |
 | [工程快照与二进制数据](performance/10-project-snapshots.md) | 如何保存运行时节点、层级及资源，脱离源文件恢复，并保持多文件一致和 GPU 状态？ |
 | [软件虚拟纹理](performance/VirtualTexture.md) | 逻辑纹理如何在独立实例内寻址、管理页面，并[按用途共享材质纹理](performance/05-assets-materials-and-instance-data.md#按用途共享材质纹理)？ |
 | [Virtual Geometry 流送](performance/11-virtual-geometry-streaming.md) | 如何管理有限 Page Cache、异步读取/上传、缺页合法 Cut、去重、预算、淘汰和完成点？ |

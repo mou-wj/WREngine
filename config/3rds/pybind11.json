@@ -1,0 +1,38 @@
+{
+  "name": "pybind11",
+  "ignore": false,
+  "type": "remote_source_prebuild",
+  "source": {
+    "git": "https://github.com/pybind/pybind11.git",
+    "tag": "v3.1.0"
+  },
+  "compiler": {
+    "windows": {
+      "preferred": "msvc",
+      "cmake_generator": "Visual Studio 17 2022",
+      "cmake_toolset": ""
+    },
+    "linux": {
+      "preferred": "gcc",
+      "cmake_generator": "Unix Makefiles",
+      "cmake_toolset": ""
+    },
+    "macos": {
+      "preferred": "clang",
+      "cmake_generator": "Unix Makefiles",
+      "cmake_toolset": ""
+    }
+  },
+  "build_config": {
+    "configure_args": [
+      "-DPYBIND11_INSTALL=ON",
+      "-DPYBIND11_TEST=OFF",
+      "-DPYBIND11_NOPYTHON=ON"
+    ]
+  },
+  "install_layout": {
+    "root": "${INSTALL_DIR}/pybind11/${CONFIG}",
+    "include": "include"
+  },
+  "dependencies": []
+}

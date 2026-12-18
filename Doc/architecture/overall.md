@@ -104,6 +104,10 @@ while (!ApplicationBase::GetApplication()->RequestExit()) {
 
 这样做的好处是，`Lancher` 不需要直接持有具体应用对象，而是通过统一的 `ApplicationBase` 接口访问当前应用实例，增强了程序的扩展性和抽象层次。
 
+### 5.3 可选的 Script 模块
+
+[Script](script.md) 单向依赖 Engine，提供受宿主控制的 Python 解释器和业务接口绑定。宿主选择加载、提供场景和相机并安排脚本执行。默认应用清单和主循环不执行脚本。
+
 ---
 
 ## 6. 模块之间的依赖关系
