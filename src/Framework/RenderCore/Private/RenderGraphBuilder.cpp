@@ -338,6 +338,71 @@ namespace RenderCore {
         m_TransientAllocator->GarbageCollect();
     }
 
+    namespace
+    {
+        // 分别按转换条件和前驱条件遍历。RHI 每个维度只能表示单项或全部。
+        template<typename State, typename Equal, typename Visitor>
+        void ForEachTextureRange(const TextureSubresourceStateContainer<State>& states, const RenderGraphTextureDesc& desc,
+            const RHISubresourceRange& range, Equal equal, Visitor visit)
+        {
+            auto uniform = [&](const RHISubresourceRange& part, State& first)
+            {
+                bool found = false;
+                bool same = true;
+                states.ForEach(part, [&](const auto&, const State& state)
+                {
+                    if (!found)
+                    {
+                        first = state;
+                        found = true;
+                    }
+                    else
+                    {
+                        same = same && equal(first, state);
+                    }
+                });
+                return found && same;
+            };
+
+            State first{};
+            if (uniform(range, first))
+            {
+                visit(range, first);
+                return;
+            }
+            if (!range.IsAllMips() || !range.IsAllArraySlices())
+            {
+                states.ForEach(range, visit);
+                return;
+            }
+
+            // 各层具有相同的 Mip 分布时按列合并，否则优先合并完整的层。
+            bool byMip = true;
+            for (uint32_t mip = 0; mip < desc.MipLevels; ++mip)
+            {
+                if (!uniform({mip, range.ArraySlice, range.PlaneSlice}, first))
+                {
+                    byMip = false;
+                    break;
+                }
+            }
+            const uint32_t count = byMip ? desc.MipLevels : desc.ArraySize;
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                auto part = range;
+                (byMip ? part.MipIndex : part.ArraySlice) = i;
+                if (uniform(part, first))
+                {
+                    visit(part, first);
+                }
+                else
+                {
+                    states.ForEach(part, visit);
+                }
+            }
+        }
+    }
+
     void RenderGraphBuilder::AnalyzePasses(DebugCapture* capture)
     {
         // =========================================
@@ -381,26 +446,6 @@ namespace RenderCore {
             };
 
         // =========================================
-        // Runtime tracking
-        // =========================================
-        struct TextureState
-        {
-            RenderGraphPass* LastVisitor = nullptr;
-            ERHIResourceAccess LastAccess = ERHIResourceAccess::Unknown;
-            bool bInitialized = false;
-        };
-
-        struct BufferState
-        {
-            RenderGraphPass* LastVisitor = nullptr;
-            ERHIResourceAccess LastAccess = ERHIResourceAccess::Unknown;
-            bool bInitialized = false;
-        };
-
-        std::unordered_map<TextureKey, TextureState, TextureKeyHasher> textureStates;
-        std::unordered_map<BufferKey, BufferState, BufferKeyHasher>  bufferStates;
-
-        // =========================================
         // Pass index（用于 lifetime）
         // =========================================
         std::unordered_map<RenderGraphPass*, uint32_t> passIndex;
@@ -412,26 +457,6 @@ namespace RenderCore {
         }
 
         // =========================================
-        // 初始状态获取
-        // =========================================
-        auto getInitialTextureAccess = [&](RHI::RHITexture* texture,const RHI::RHISubresourceRange& range)
-            {
-                auto it = m_ExternalTextures.find(texture);
-                if (it != m_ExternalTextures.end())
-                    return it->second.Tracker->GetSubresourceAccess(range);
-
-                return ERHIResourceAccess::Unknown;
-            };
-
-        auto getInitialBufferAccess = [&](RHI::RHIBuffer* buffer)
-            {
-                auto it = m_ExternalBuffers.find(buffer);
-                if (it != m_ExternalBuffers.end())
-                    return it->second.Tracker->GetLastAccess();
-                return ERHIResourceAccess::Unknown;
-            };
-
-        // =========================================
         // Phase 1: Barrier + DAG + Lifetime
         // =========================================
         for (auto* pass : m_Passes)
@@ -441,62 +466,117 @@ namespace RenderCore {
             // =========================
             for (const auto& intent : pass->_textureIntents)
             {
-                TextureKey key{ intent.Texture, intent.SubresourceRange };
-                auto& state = textureStates[key];
-
-                if (!state.bInitialized)
+                auto* texture = intent.Texture;
+                auto& lifetime = m_ResourceLifetimes[texture];
+                if (!lifetime.FirstPass)
                 {
-                    state.LastAccess = getInitialTextureAccess(intent.Texture->GetRHITexture(),intent.SubresourceRange);
-                    state.bInitialized = true;
+                    lifetime.FirstPass = pass;
+                    lifetime.BeginPassIndex = passIndex[pass];
+                }
+                lifetime.LastPass = pass;
+                lifetime.EndPassIndex = passIndex[pass];
+
+                // 图内只改工作副本，提交后再回写外部 Tracker。
+                auto [it, inserted] = m_FinalTextureStates.try_emplace(texture);
+                auto& states = it->second;
+                if (inserted)
+                {
+                    const auto& desc = texture->GetDesc();
+                    states.Initialize(desc.ArraySize, desc.MipLevels, 1, {});
+                    if (texture->m_bIsExternal)
+                    {
+                        const auto* tracker = m_ExternalTextures.at(texture->GetRHITexture()).Tracker;
+                        tracker->ForEachSubresourceAccess({}, [&](const auto& range, auto access)
+                        {
+                            states.SetSubresource(range, {nullptr, access});
+                        });
+                    }
                 }
 
-                // ===== Lifetime =====
+                // 屏障只取决于前态和本次访问。不同前驱可共享转换，但不能丢失依赖。
+                auto skip = [&](const TextureState& state)
                 {
-                    auto* res = intent.Texture;
-                    auto& lt = m_ResourceLifetimes[res];
-
-                    if (!lt.FirstPass)
-                        lt.FirstPass = pass;
-
-                    lt.LastPass = pass;
-
-                    uint32_t idx = passIndex[pass];
-                    lt.BeginPassIndex = std::min(lt.BeginPassIndex, idx);
-                    lt.EndPassIndex = std::max(lt.EndPassIndex, idx);
-                }
-
-                // ===== Barrier =====
-                if (needBarrier(state.LastAccess, intent.RequiredAccess))
+                    return state.LastVisitor == pass && state.LastAccess == intent.RequiredAccess;
+                };
+                auto sameBarrier = [&](const TextureState& a, const TextureState& b)
                 {
-                    RHI::RHITransitionInfo transition{};
-                    transition.Type = RHI::RHITransitionInfo::EType::Texture;
+                    return a.LastAccess == b.LastAccess && skip(a) == skip(b);
+                };
+                auto addBarrier = [&](const RHISubresourceRange& range, const TextureState& state)
+                {
+                    if (skip(state) || !needBarrier(state.LastAccess, intent.RequiredAccess))
+                    {
+                        return;
+                    }
+
+                    RHITransitionInfo transition{};
+                    transition.Type = RHITransitionInfo::EType::Texture;
                     transition.AccessBefore = state.LastAccess;
                     transition.AccessAfter = intent.RequiredAccess;
-
-                    // ✅ RDG层信息
-                    static_cast<RHI::RHISubresourceRange>(transition) = intent.SubresourceRange;
-
-                    pass->_beginBarrier.AddTransition(intent.Texture, transition);
+                    static_cast<RHISubresourceRange&>(transition) = range;
+                    pass->_beginBarrier.AddTransition(texture, transition);
                     if (capture)
                     {
-                        capture->AddBarrier(pass, intent.Texture, transition, intent.SubresourceRange);
+                        capture->AddBarrier(pass, texture, transition, intent.SubresourceRange);
                     }
-                }
-                if (state.LastVisitor && state.LastVisitor != pass)
+                };
+
+                auto sameDependency = [](const TextureState& a, const TextureState& b)
                 {
-                    state.LastVisitor->_passConsumers.push_back(pass);
-                    pass->_passProducers.push_back(state.LastVisitor);
+                    return a.LastVisitor == b.LastVisitor && a.LastAccess == b.LastAccess;
+                };
+                auto addDependency = [&](const RHISubresourceRange& range, const TextureState& state)
+                {
+                    if (!state.LastVisitor || state.LastVisitor == pass)
+                    {
+                        return;
+                    }
+                    const auto& consumers = state.LastVisitor->_passConsumers;
+                    if (consumers.empty() || consumers.back() != pass)
+                    {
+                        AddPassDependency(state.LastVisitor, pass);
+                    }
                     if (capture)
                     {
-                        capture->AddDependency(state.LastVisitor, pass, intent.Texture, intent.SubresourceRange,
-                            state.LastAccess, intent.RequiredAccess);
+                        capture->AddDependency(state.LastVisitor, pass, texture, range, state.LastAccess, intent.RequiredAccess);
+                    }
+                };
+
+                const auto& desc = texture->GetDesc();
+                auto range = intent.SubresourceRange;
+                // 除整图快路径外，保持和 Tracker 一致的单项索引及逻辑 Plane。
+                if (!states.IsWholeStateOnly() || !range.IsWholeResource())
+                {
+                    if (desc.MipLevels == 1 && range.IsAllMips())
+                    {
+                        range.MipIndex = 0;
+                    }
+                    if (desc.ArraySize == 1 && range.IsAllArraySlices())
+                    {
+                        range.ArraySlice = 0;
+                    }
+                    if (range.IsAllPlaneSlices())
+                    {
+                        range.PlaneSlice = 0;
                     }
                 }
 
-                state.LastVisitor = pass;
-                state.LastAccess = intent.RequiredAccess;
-
-                m_FinalTextureStates[key] = intent.RequiredAccess;
+                if (states.IsWholeStateOnly() || (!range.IsAllMips() && !range.IsAllArraySlices()))
+                {
+                    // 整图前态统一或只访问一项时，一次读取即可生成两类记录。
+                    const auto source = states.IsWholeStateOnly() ? RHISubresourceRange{} : range;
+                    states.ForEach(source, [&](const auto&, const TextureState& state)
+                    {
+                        addBarrier(range, state);
+                        addDependency(range, state);
+                    });
+                }
+                else
+                {
+                    ForEachTextureRange(states, desc, range, sameBarrier, addBarrier);
+                    ForEachTextureRange(states, desc, range, sameDependency, addDependency);
+                }
+                states.SetSubresource(intent.SubresourceRange, {pass, intent.RequiredAccess});
             }
 
             // =========================
@@ -504,13 +584,12 @@ namespace RenderCore {
             // =========================
             for (const auto& intent : pass->_bufferStates)
             {
-                BufferKey key{ intent.Buffer };
-                auto& state = bufferStates[key];
-
-                if (!state.bInitialized)
+                auto [it, inserted] = m_FinalBufferStates.try_emplace(intent.Buffer);
+                auto& state = it->second;
+                if (inserted && intent.Buffer->m_bIsExternal)
                 {
-                    state.LastAccess = getInitialBufferAccess(intent.Buffer->GetRHIBuffer());
-                    state.bInitialized = true;
+                    const auto* tracker = m_ExternalBuffers.at(intent.Buffer->GetRHIBuffer()).Tracker;
+                    state.LastAccess = tracker->GetLastAccess();
                 }
 
                 // ===== Lifetime =====
@@ -554,8 +633,6 @@ namespace RenderCore {
 
                 state.LastVisitor = pass;
                 state.LastAccess = intent.RequiredAccess;
-
-                m_FinalBufferStates[key] = intent.RequiredAccess;
             }
         }
 
@@ -636,13 +713,24 @@ namespace RenderCore {
             }
         }
 
-        //last use resource
-        for (auto& [res, lifetime] : m_ResourceLifetimes)
+        // 不相交子资源可能被调度到不同组，按实际提交顺序记录最后一次访问。
+        for (const auto& [texture, states] : m_FinalTextureStates)
         {
-            if (lifetime.LastPass)
+            states.ForEach({}, [&](const auto&, const TextureState& state)
             {
-                m_PassLastUseResources[lifetime.LastPass].push_back(res);
-            }
+                if (state.LastVisitor)
+                {
+                    auto& resources = m_PassLastUseResources[state.LastVisitor];
+                    if (resources.empty() || resources.back() != texture)
+                    {
+                        resources.push_back(texture);
+                    }
+                }
+            });
+        }
+        for (const auto& [buffer, state] : m_FinalBufferStates)
+        {
+            m_PassLastUseResources[state.LastVisitor].push_back(buffer);
         }
     }
 
@@ -806,6 +894,24 @@ namespace RenderCore {
         const ShaderParametersMetadata* metadata,
         const void* parameters)
     {
+        // RHI 每个维度只能表示单项或全部，部分连续区间需要逐项声明。
+        auto addTextureView = [pass](const auto& view, ERHIResourceAccess access)
+        {
+            const auto& desc = view.Texture->GetDesc();
+            const bool allMips = view.FirstMipSlice == 0 && view.MipCount == desc.MipLevels;
+            const bool allLayers = view.FirstArraySlice == 0 && view.ArraySize == desc.ArraySize;
+            const uint32_t all = RHISubresourceRange::KAllSubresources;
+            for (uint32_t layer = 0; layer < (allLayers ? 1u : view.ArraySize); ++layer)
+            {
+                for (uint32_t mip = 0; mip < (allMips ? 1u : view.MipCount); ++mip)
+                {
+                    const uint32_t mipIndex = allMips ? all : view.FirstMipSlice + mip;
+                    const uint32_t arraySlice = allLayers ? all : view.FirstArraySlice + layer;
+                    pass->AddTextureIntent({view.Texture, access, {mipIndex, arraySlice, all}});
+                }
+            }
+        };
+
         const uint8_t* baseDataPtr = reinterpret_cast<const uint8_t*>(parameters);
 
         for (const auto& member : metadata->GetMembers())
@@ -853,66 +959,15 @@ namespace RenderCore {
 
                         if (srv)
                         {
-                            auto* tex = static_cast<RenderGraphTexture*>(srv->m_Desc.Texture);
-                            const auto& texDesc = srv->m_Desc.Texture->GetDesc();
-                            const auto& desc = srv->m_Desc;
-
-                            RenderGraphPass::RenderGraphTextureIntent intent;
-                            intent.Texture = tex;
-                            uint32_t mipSlice = desc.FirstMipSlice;
-                            if (desc.MipCount == texDesc.MipLevels && desc.FirstMipSlice == 0) {
-                                mipSlice = RHISubresourceRange::KAllSubresources;
-                            }
-                            uint32_t arraySlice = desc.FirstArraySlice;
-                            if (desc.ArraySize ==  texDesc.ArraySize && desc.FirstArraySlice == 0) {
-                                arraySlice = RHISubresourceRange::KAllSubresources;
-                            }
-
-                            intent.SubresourceRange = RHISubresourceRange(
-                                mipSlice,
-                                arraySlice,
-                                RHISubresourceRange::KAllSubresources
-                            );
-
-                            // SRV → ReadOnly
-                            intent.RequiredAccess = ERHIResourceAccess::SRV;
-
-                            pass->AddTextureIntent(intent);
+                            addTextureView(srv->m_Desc, ERHIResourceAccess::SRV);
                         }
                     }
-                    // ============================
-                    // Texture UAV
-                    // ============================
                     else if (member.BaseType == EShaderParameterBaseType::RDGTexture_UAV)
                     {
                         auto uav = *reinterpret_cast<RenderGraphTextureUAV* const*>(memberAddr);
-
                         if (uav)
                         {
-                            auto* tex = static_cast<RenderGraphTexture*>(uav->m_Desc.Texture);
-                            const auto& texDesc = uav->m_Desc.Texture->GetDesc();
-                            const auto& desc = uav->m_Desc;
-
-                            RenderGraphPass::RenderGraphTextureIntent intent;
-                            intent.Texture = tex;
-                            uint32_t mipSlice = desc.FirstMipSlice;
-                            if (desc.MipCount == texDesc.MipLevels && desc.FirstMipSlice == 0) {
-                                mipSlice = RHISubresourceRange::KAllSubresources;
-                            }
-                            uint32_t arraySlice = desc.FirstArraySlice;
-                            if (desc.ArraySize == texDesc.ArraySize && desc.FirstArraySlice == 0) {
-                                arraySlice = RHISubresourceRange::KAllSubresources;
-                            }
-                            intent.SubresourceRange = RHISubresourceRange(
-                                mipSlice,
-                                arraySlice,
-                                RHISubresourceRange::KAllSubresources
-                            );
-
-                            // UAV → ReadWrite
-                            intent.RequiredAccess = ERHIResourceAccess::UAV;
-
-                            pass->AddTextureIntent(intent);
+                            addTextureView(uav->m_Desc, ERHIResourceAccess::UAV);
                         }
                     }
                     // ============================
@@ -1002,62 +1057,33 @@ namespace RenderCore {
             else if (member.IsRenderTargetSlots()) {
                 const RenderTargetBindingSlots* src = reinterpret_cast<const RenderTargetBindingSlots*>(memberAddr);
                 auto& rtSlots = *src;
-                auto checkColorBinding = [this, pass](const RenderTargetBinding& binding) {
-                    if (binding.IsValid()) {
-                        RenderGraphPass::RenderGraphTextureIntent intent;
-                        intent.Texture = binding.Texture;
-                        auto desc = binding.Texture->GetDesc();
-                        uint32_t mipSlice = binding.MipIndex;
-                        if (desc.MipLevels == 1 && mipSlice == 0) {
-                            mipSlice = RHISubresourceRange::KAllSubresources;
-                        }
-                        uint32_t arraySlice = binding.ArraySlice;
-                        if (desc.ArraySize == 1 && arraySlice == 0) {
-                            arraySlice = RHISubresourceRange::KAllSubresources;
-                        }
-                        intent.SubresourceRange = RHISubresourceRange(
-                            mipSlice,
-                            arraySlice,
-                            RHISubresourceRange::KAllSubresources
-                        );
+                auto addAttachment = [pass](RenderGraphTexture* texture, uint32_t mip, uint32_t layer, ERHIResourceAccess access)
+                {
+                    const auto& desc = texture->GetDesc();
+                    const uint32_t all = RHISubresourceRange::KAllSubresources;
+                    const uint32_t mipIndex = desc.MipLevels == 1 && mip == 0 ? all : mip;
+                    const uint32_t arraySlice = desc.ArraySize == 1 && layer == 0 ? all : layer;
+                    pass->AddTextureIntent({texture, access, {mipIndex, arraySlice, all}});
+                };
 
-                        intent.SubresourceRange = RHISubresourceRange(); // whole
-
-                        intent.RequiredAccess = ERHIResourceAccess::RenderTargetView;
-
-                        pass->AddTextureIntent(intent);
-                        if (binding.ResolveTexture) {
-                            pass->AddTextureIntent({binding.ResolveTexture, ERHIResourceAccess::RenderTargetView, RHISubresourceRange{}});
-                        }
+                for (const auto& color : rtSlots.ColorRenderTargets)
+                {
+                    if (!color.IsValid())
+                    {
+                        continue;
                     }
-                    
-                    };
-                for (int i = 0; i < rtSlots.MaxRenderTargets; ++i) {
-                    checkColorBinding(rtSlots.ColorRenderTargets[i]);
+                    addAttachment(color.Texture, color.MipIndex, color.ArraySlice, ERHIResourceAccess::RenderTargetView);
+                    if (color.ResolveTexture)
+                    {
+                        addAttachment(color.ResolveTexture, color.MipIndex, color.ArraySlice, ERHIResourceAccess::RenderTargetView);
+                    }
                 }
-                if (rtSlots.DepthStencil.IsValid()) {
-                    RenderGraphPass::RenderGraphTextureIntent intent;
-                    intent.Texture = rtSlots.DepthStencil.Texture;
-                    auto desc = rtSlots.DepthStencil.Texture->GetDesc();
-                    uint32_t mipSlice = rtSlots.DepthStencil.MipIndex;
-                    if (desc.MipLevels == 1 && mipSlice == 0) {
-                        mipSlice = RHISubresourceRange::KAllSubresources;
-                    }
-                    uint32_t arraySlice = rtSlots.DepthStencil.ArraySlice;
-                    if (desc.ArraySize == 1 && arraySlice == 0) {
-                        arraySlice = RHISubresourceRange::KAllSubresources;
-                    }
-                    intent.SubresourceRange = RHISubresourceRange(
-                        mipSlice,
-                        arraySlice,
-                        RHISubresourceRange::KAllSubresources
-                    );
 
-                    intent.SubresourceRange = RHISubresourceRange(); // whole
-
-                    intent.RequiredAccess = rtSlots.DepthStencil.bWriteDepth ? ERHIResourceAccess::DSVWrite : ERHIResourceAccess::DSVRead;
-
-                    pass->AddTextureIntent(intent);
+                const auto& depth = rtSlots.DepthStencil;
+                if (depth.IsValid())
+                {
+                    const auto access = depth.bWriteDepth || depth.bWriteStencil ? ERHIResourceAccess::DSVWrite : ERHIResourceAccess::DSVRead;
+                    addAttachment(depth.Texture, depth.MipIndex, depth.ArraySlice < 0 ? 0 : depth.ArraySlice, access);
                 }
 
             }
@@ -1070,58 +1096,37 @@ namespace RenderCore {
         // =========================
     // Texture
     // =========================
-        for (auto& [Key, Access] : m_FinalTextureStates)
+        for (const auto& [texture, states] : m_FinalTextureStates)
         {
-            auto* tex = Key.Texture;
-            if (!tex || !tex->m_bIsExternal)
+            if (!texture->m_bIsExternal)
+            {
                 continue;
+            }
 
-            RHI::RHITexture* rhiTex = tex->GetRHITexture();
-            if (!rhiTex)
-                continue;
-
-            auto it = m_ExternalTextures.find(rhiTex);
-            if (it == m_ExternalTextures.end())
-                continue;
-
-            ExternalTextureEntry& entry = it->second;
-            if (!entry.Tracker)
-                continue;
-
-            // ✅ 写回 subresource
-            entry.Tracker->UpdateSubresourceAccess(Key.Range, Access);
-            //写回fence
-            entry.Tracker->UpdateLastAccessFence(tex->GetTracker().GetLastAccessFence());
+            auto* tracker = m_ExternalTextures.at(texture->GetRHITexture()).Tracker;
+            states.ForEach({}, [&](const auto& range, const TextureState& state)
+            {
+                if (state.LastVisitor)
+                {
+                    tracker->UpdateSubresourceAccess(range, state.LastAccess);
+                }
+            });
+            tracker->UpdateLastAccessFence(texture->GetTracker().GetLastAccessFence());
         }
 
         // =========================
         // Buffer
         // =========================
-        for (auto& [Key, Access] : m_FinalBufferStates)
+        for (const auto& [buffer, state] : m_FinalBufferStates)
         {
-            auto* buf = Key.Buffer;
-            if (!buf || !buf->m_bIsExternal)
+            if (!buffer->m_bIsExternal)
+            {
                 continue;
+            }
 
-            RHI::RHIBuffer* rhiBuf = buf->GetRHIBuffer();
-            if (!rhiBuf)
-                continue;
-
-            auto it = m_ExternalBuffers.find(rhiBuf);
-            if (it == m_ExternalBuffers.end())
-                continue;
-
-            ExternalBufferEntry& entry = it->second;
-            if (!entry.Tracker)
-                continue;
-
-            // =========================
-            // 👉 如果你支持 range（推荐）
-            // =========================
-
-            // ❗ fallback：整 buffer
-            entry.Tracker->UpdateAccess(Access);
-            entry.Tracker->UpdateLastAccessFence(buf->GetTracker().GetLastAccessFence());
+            auto* tracker = m_ExternalBuffers.at(buffer->GetRHIBuffer()).Tracker;
+            tracker->UpdateAccess(state.LastAccess);
+            tracker->UpdateLastAccessFence(buffer->GetTracker().GetLastAccessFence());
         }
     }
 
@@ -1260,6 +1265,10 @@ namespace RenderCore {
                 // 👉 关键：更新 fence
                 for (auto* pass : *passGroupIter)
                 {
+                    if (static_cast<RHI::EQueueType>(pass->GetPassFlag()) != q)
+                    {
+                        continue;
+                    }
                     auto it = m_PassLastUseResources.find(pass);
                     if (it == m_PassLastUseResources.end())
                         continue;

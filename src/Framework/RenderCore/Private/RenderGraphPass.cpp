@@ -1,5 +1,5 @@
 #include "RenderGraphPass.h"
-#include <cassert>
+#include <algorithm>
 
 namespace RenderCore {
 
@@ -9,71 +9,163 @@ namespace RenderCore {
 
     }
 
-
-    void BarrierBatchBegin::Process()
+    void RenderGraphPass::AddTextureIntent(const RenderGraphTextureIntent& intent)
     {
-        for (size_t i = 0; i < m_Transitions.size(); ++i)
+        const auto& desc = intent.Texture->GetDesc();
+        auto range = intent.SubresourceRange;
+        auto covers = [](const auto& outer, const auto& inner)
         {
-            auto& t = m_Transitions[i];
-            auto* res = m_Resources[i];
+            return (outer.IsAllMips() || outer.MipIndex == inner.MipIndex) &&
+                (outer.IsAllArraySlices() || outer.ArraySlice == inner.ArraySlice) &&
+                (outer.IsAllPlaneSlices() || outer.PlaneSlice == inner.PlaneSlice);
+        };
 
-            if (!res)
-                continue;
-
-            switch (t.Type)
+        // 同类项已去重，补齐一个维度后再检查另一维度。不同访问方式保留先后顺序。
+        for (;;)
+        {
+            uint32_t mips = 0;
+            uint32_t layers = 0;
+            auto begin = _textureIntents.end();
+            while (begin != _textureIntents.begin())
             {
-            case RHI::RHITransitionInfo::EType::Texture:
-            {
-                auto* tex = static_cast<RenderGraphTexture*>(res);
-                t.Texture = tex->GetRHITexture();
+                const auto& previous = *(begin - 1);
+                if (previous.Texture == intent.Texture && previous.RequiredAccess != intent.RequiredAccess)
+                {
+                    break;
+                }
+                --begin;
+                if (previous.Texture != intent.Texture)
+                {
+                    continue;
+                }
 
-                // assert(t.Texture && "Texture not allocated before barrier resolve");
-
-                break;
+                const auto& other = previous.SubresourceRange;
+                if (covers(other, range))
+                {
+                    return;
+                }
+                if (other.PlaneSlice != range.PlaneSlice)
+                {
+                    continue;
+                }
+                if (other.ArraySlice == range.ArraySlice && other.MipIndex < desc.MipLevels)
+                {
+                    ++mips;
+                }
+                if (other.MipIndex == range.MipIndex && other.ArraySlice < desc.ArraySize)
+                {
+                    ++layers;
+                }
             }
-            case RHI::RHITransitionInfo::EType::Buffer:
+
+            if (mips && range.MipIndex < desc.MipLevels && mips + 1 == desc.MipLevels)
             {
-                auto* buf = static_cast<RenderGraphBuffer*>(res);
-                t.Buffer = buf->GetRHIBuffer();
-
-                // assert(t.Buffer && "Buffer not allocated before barrier resolve");
-
-                break;
+                range.MipIndex = RHI::RHISubresourceRange::KAllSubresources;
             }
-            default:
-                break;
+            else if (layers && range.ArraySlice < desc.ArraySize && layers + 1 == desc.ArraySize)
+            {
+                range.ArraySlice = RHI::RHISubresourceRange::KAllSubresources;
+            }
+            else
+            {
+                if (range.IsAllMips() || range.IsAllArraySlices())
+                {
+                    _textureIntents.erase(std::remove_if(begin, _textureIntents.end(), [&](const auto& other)
+                    {
+                        return other.Texture == intent.Texture && covers(range, other.SubresourceRange);
+                    }), _textureIntents.end());
+                }
+                _textureIntents.push_back({intent.Texture, intent.RequiredAccess, range});
+                return;
             }
         }
     }
 
+    namespace
+    {
+        using RHI::RHITransitionInfo;
+        using RHI::RHISubresourceRange;
+
+        void ProcessBarriers(std::vector<RHITransitionInfo>& transitions, std::vector<RenderGraphResource*>& resources)
+        {
+            size_t size = 0;
+            // 只折叠输出末尾按索引连续覆盖完整维度的转换，不重排或跨过其他屏障。
+            auto mergeRange = [&](uint32_t count, bool mergeMips)
+            {
+                if (count < 2 || size < count)
+                {
+                    return;
+                }
+
+                const auto& last = transitions[size - 1];
+                if ((mergeMips ? last.MipIndex : last.ArraySlice) != count - 1)
+                {
+                    return;
+                }
+
+                const size_t start = size - count;
+                for (uint32_t offset = 0; offset < count - 1; ++offset)
+                {
+                    const auto& next = transitions[start + offset];
+                    if (resources[start + offset] != resources[size - 1] || next.Type != last.Type ||
+                        next.AccessBefore != last.AccessBefore || next.AccessAfter != last.AccessAfter ||
+                        next.QueueTypeBefore != last.QueueTypeBefore || next.QueueTypeAfter != last.QueueTypeAfter ||
+                        next.Flags != last.Flags || next.PlaneSlice != last.PlaneSlice ||
+                        next.MipIndex != (mergeMips ? offset : last.MipIndex) ||
+                        next.ArraySlice != (mergeMips ? last.ArraySlice : offset))
+                    {
+                        return;
+                    }
+                }
+
+                auto& first = transitions[start];
+                auto& index = mergeMips ? first.MipIndex : first.ArraySlice;
+                index = RHISubresourceRange::KAllSubresources;
+                size = start + 1;
+            };
+
+            for (size_t i = 0; i < transitions.size(); ++i)
+            {
+                if (size != i)
+                {
+                    transitions[size] = transitions[i];
+                    resources[size] = resources[i];
+                }
+                auto* resource = resources[size];
+                auto& transition = transitions[size++];
+                if (!resource)
+                {
+                    continue;
+                }
+
+                if (transition.Type == RHITransitionInfo::EType::Texture)
+                {
+                    auto* texture = static_cast<RenderGraphTexture*>(resource);
+                    transition.Texture = texture->GetRHITexture();
+                    const auto& desc = texture->GetDesc();
+
+                    // Tracker 按层遍历，每层内 Mip 递增。先合并一层，再检查所有层。
+                    mergeRange(desc.MipLevels, true);
+                    mergeRange(desc.ArraySize, false);
+                }
+                else if (transition.Type == RHITransitionInfo::EType::Buffer)
+                {
+                    transition.Buffer = static_cast<RenderGraphBuffer*>(resource)->GetRHIBuffer();
+                }
+            }
+            transitions.resize(size);
+            resources.resize(size);
+        }
+    }
+
+    void BarrierBatchBegin::Process()
+    {
+        ProcessBarriers(m_Transitions, m_Resources);
+    }
+
     void BarrierBatchEnd::Process()
     {
-        for (size_t i = 0; i < m_Transitions.size(); ++i)
-        {
-            auto& t = m_Transitions[i];
-            auto* res = m_Resources[i];
-
-            if (!res)
-                continue;
-
-            switch (t.Type)
-            {
-            case RHI::RHITransitionInfo::EType::Texture:
-            {
-                auto* tex = static_cast<RenderGraphTexture*>(res);
-                t.Texture = tex->GetRHITexture();
-                break;
-            }
-            case RHI::RHITransitionInfo::EType::Buffer:
-            {
-                auto* buf = static_cast<RenderGraphBuffer*>(res);
-                t.Buffer = buf->GetRHIBuffer();
-                break;
-            }
-            default:
-                break;
-            }
-        }
+        ProcessBarriers(m_Transitions, m_Resources);
     }
 
 } // namespace RenderCore

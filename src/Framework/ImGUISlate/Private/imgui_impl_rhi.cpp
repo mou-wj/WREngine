@@ -260,11 +260,17 @@ float4 PSMain(VertexOutput input) : SV_Target0 { return input.Color * GUITexture
                         continue;
                     resources.SampledTextures.push_back(texture);
                     const auto fence = texture->GetTracker().GetLastAccessFence();
-                    const auto before = texture->GetTracker().GetSubresourceAccess({});
+                    auto transitionToSRV = [&](RHICommandListBase& commands)
+                    {
+                        texture->GetTracker().ForEachSubresourceAccess({}, [&](const auto& range, auto before)
+                        {
+                            TransitionResource(GRHIApi, commands, texture->GetRHI(), before, ERHIResourceAccess::SRV,
+                                fence.QueueType, EQueueType::Graphics, range);
+                        });
+                    };
                     if (fence.QueueType == EQueueType::Graphics)
                     {
-                        TransitionResource(GRHIApi, cmd, texture->GetRHI(), before, ERHIResourceAccess::SRV,
-                            EQueueType::Graphics, EQueueType::Graphics);
+                        transitionToSRV(cmd);
                         if (fence.Value) waits.push_back({nullptr, fence.QueueType, fence.Value, ERHIPipelineStage::FragmentShader});
                     }
                     else
@@ -274,8 +280,7 @@ float4 PSMain(VertexOutput input) : SV_Target0 { return input.Color * GUITexture
                         RHICommandListBase sourceCmd(sourceContext);
                         sourceCmd.SetImmediate(true);
                         sourceCmd.Begin();
-                        TransitionResource(GRHIApi, sourceCmd, texture->GetRHI(), before, ERHIResourceAccess::SRV,
-                            fence.QueueType, EQueueType::Graphics);
+                        transitionToSRV(sourceCmd);
                         sourceCmd.End();
                         std::vector<RHIWaitInfo> sourceWaits;
                         if (fence.Value) sourceWaits.push_back({nullptr, fence.QueueType, fence.Value});

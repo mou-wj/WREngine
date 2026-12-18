@@ -222,50 +222,20 @@ private:
     std::unordered_map<std::string, RenderGraphBufferUAVRef> m_BufferUAVCache;   // Cache for buffer UAVs
 
     // 新增：Builder 内部状态缓存
-    struct TextureKey
+    struct TextureState
     {
-        RenderGraphTexture* Texture;
-        RHI::RHISubresourceRange Range;
-
-        bool operator==(const TextureKey& o) const
-        {
-            return Texture == o.Texture && Range == o.Range;
-        }
+        RenderGraphPass* LastVisitor = nullptr;
+        RHI::ERHIResourceAccess LastAccess = RHI::ERHIResourceAccess::Unknown;
     };
 
-    struct TextureKeyHasher
+    struct BufferState
     {
-        size_t operator()(const TextureKey& k) const
-        {
-            size_t h = std::hash<void*>()(k.Texture);
-            h ^= (size_t(k.Range.MipIndex) << 1);
-            h ^= (size_t(k.Range.ArraySlice) << 2);
-            h ^= (size_t(k.Range.PlaneSlice) << 3);
-            return h;
-        }
+        RenderGraphPass* LastVisitor = nullptr;
+        RHI::ERHIResourceAccess LastAccess = RHI::ERHIResourceAccess::Unknown;
     };
 
-    struct BufferKey
-    {
-        RenderGraphBuffer* Buffer;
-
-        bool operator==(const BufferKey& o) const
-        {
-            return Buffer == o.Buffer ;
-        }
-    };
-
-    struct BufferKeyHasher
-    {
-        size_t operator()(const BufferKey& k) const
-        {
-            size_t h = std::hash<void*>()(k.Buffer);
-            return h;
-        }
-    };
-    std::unordered_map<TextureKey, RHI::ERHIResourceAccess, TextureKeyHasher> m_FinalTextureStates;
-
-    std::unordered_map<BufferKey, RHI::ERHIResourceAccess, BufferKeyHasher>   m_FinalBufferStates;
+    std::unordered_map<RenderGraphTexture*, TextureSubresourceStateContainer<TextureState>> m_FinalTextureStates;
+    std::unordered_map<RenderGraphBuffer*, BufferState> m_FinalBufferStates;
 
     //
 // Texture

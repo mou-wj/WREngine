@@ -77,8 +77,7 @@ void RenderTexture::UploadData(const void* data, const RHI::RHIUpdateTextureRegi
 	range.ArraySlice = updateRegion.ArraySlice;
 	range.MipIndex = updateRegion.MipLevel;
 	range.PlaneSlice = 0;
-    // Transfers touch a concrete subresource. Mixed wildcard keys cannot be
-    // queried as concrete mip/layer/plane keys by the explicit state tracker.
+    // 仅更新本次传输实际写入的子资源，保留其他层和 Mip 的前态。
 	auto lastAccess = GetTracker().GetSubresourceAccess(range);
 	if (lastAccess != ERHIResourceAccess::TransferDest) {
 		std::vector<RHI::RHITransitionInfo> infos;
@@ -254,18 +253,20 @@ void TransitionTextureImmediate(
 		return;
 	}
 	auto currentQueueType = resource->GetTracker().GetLastAccessFence().QueueType; // 获取当前访问的 Fence
-	auto currentAccess = resource->GetTracker().GetSubresourceAccess(RHISubresourceRange{}); // 获取当前访问的 Access
-	if (currentAccess == targetAccess && currentQueueType == targetQueueType)
-	{
-		return;
-	}
+    std::vector<RHI::RHITransitionInfo> infos;
+    resource->GetTracker().ForEachSubresourceAccess({}, [&](const auto& range, auto access)
+    {
+        if (access != targetAccess || currentQueueType != targetQueueType)
+        {
+            infos.emplace_back(resource->GetRHI(), access, targetAccess, currentQueueType, targetQueueType,
+                RHI::EResourceTransitionFlags::None, range.MipIndex, range.ArraySlice, range.PlaneSlice);
+        }
+    });
+    if (infos.empty())
+    {
+        return;
+    }
 
-	std::vector<RHI::RHITransitionInfo> infos;
-	if (auto* texture = dynamic_cast<RHI::RHITexture*>(resource->GetRHI()))
-	{
-		RHI::RHITransitionInfo info(texture, currentAccess, targetAccess, currentQueueType,targetQueueType);
-		infos.emplace_back(info);
-	}
 	char* transitionMem = new char[RHI::G_RHITransition_TotalSize];
 	auto* transition = new(transitionMem) RHI::RHITransition();
 	api->RHICreateTransition(transition, RHI::RHITransitionCreateInfo(RHI::ERHITransitionCreateFlags::None, std::move(infos)));

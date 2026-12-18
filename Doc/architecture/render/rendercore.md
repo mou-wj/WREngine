@@ -202,7 +202,7 @@ RenderResourceTrackerBase
 - 管理生命周期与绑定关系
 - 支持渲染图中的资源状态转换和 barrier 生成
 
-它们是 `RenderGraphResource` 和 `RenderResource` 之间的重要桥接层，帮助实现基于状态的渲染图调度。
+`RenderTextureTracker` 与渲染图使用相同的[整图和局部访问规则](../../key_implemetion/performance/03-rdg-execution-and-state.md#整图和局部访问)。外部纹理在图分析开始使用时提供前态，图内按重叠的子资源生成依赖和屏障，提交后回写最终访问状态和实际队列的 Fence。
 
 ---
 

@@ -154,15 +154,7 @@ protected:
 		}
 
     };
-    void AddTextureIntent(const RenderGraphTextureIntent& intent) {
-        for (auto i = 0; i < _textureIntents.size(); i++) {
-            if (intent == _textureIntents[i]) {
-                return;
-            }
-        }
-
-        _textureIntents.push_back(intent);
-    }
+    void AddTextureIntent(const RenderGraphTextureIntent& intent);
     void AddBufferIntent(const RenderGraphBufferIntent& intent) {   
 		for (auto i = 0; i < _bufferStates.size(); i++) {
 			if (intent == _bufferStates[i]) {

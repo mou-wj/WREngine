@@ -64,13 +64,47 @@ AddUploadBuffer 在构图线程将数据复制进 Builder arena，PendingBufferU
 
 ## 依赖、屏障和生命周期分析
 
-每个纹理键使用“RDG Texture 指针 + 精确 SubresourceRange”，缓冲键使用指针。遍历声明顺序时记录 LastVisitor、LastAccess、FirstPass、LastPass 和 begin/end 序号。
+AnalyzePasses 开始时清空两张状态表。两者都以图内资源指针为键，记录 LastVisitor 和 LastAccess。FirstPass、LastPass 和 begin/end 序号另行记录逻辑资源的声明区间。
 
-当前实现将同一键的连续访问者串联，包含只读访问；并非完整的多 reader 并发调度器。Unknown→已知、访问变化及 UAV 相关访问决定是否创建 transition。不同但重叠的子资源 range 没有统一拆成不相交区间，所以不能声称任意混合 range 都精确合并。
+- `m_FinalTextureStates` 按纹理保存 `TextureSubresourceStateContainer<TextureState>`。首次访问外部纹理时，从 `RenderTextureTracker::ForEachSubresourceAccess` 复制各范围的当前状态。
+- `m_FinalBufferStates` 按整块缓冲保存一条 `BufferState`。首次插入外部缓冲时，从 `RenderBufferTracker::GetLastAccess` 读取前态。后续访问使用表中上一条访问记录生成依赖和屏障，再更新同一条记录。
+
+图内新建资源从 Unknown 开始。两张表只保存本图的分析结果，直到提交完成后才由 ApplyFinalStates 回写外部 Tracker。
+
+### 整图和局部访问
+
+`RHISubresourceRange` 的 Mip、ArraySlice 和 PlaneSlice 各表示一个索引或全部。SetupPassInternal 按 SRV/UAV 视图的起点和数量登记访问。完整维度保留通配值，部分连续区间逐项登记。颜色附件、Resolve 目标和深度附件使用绑定指定的 Mip 和数组层。裸纹理参数与 RDG_TEXTURE_ACCESS 声明整图。
+
+Tracker 和 Builder 共用范围遍历。没有局部写入时，整图只需要一个状态。首次部分更新按 `(plane × NumLayer + layer) × NumMip + mip` 展开，未改动的单元继承原状态。此时整图遍历也逐项返回，下一次整图赋值清除分项状态。设 N 为三个维度的乘积，首次展开需要 O(N) 时间和空间，单点查询 O(1)，展开后访问 K 项耗时 O(K)。清空数组可能保留容量供后续复用。越界的具体索引触发范围错误。当前 RenderTexture 和 RDG 纹理均按一个逻辑 Plane 初始化，独立深度和模板转换未接入。
+
+每项保存 LastVisitor 和 LastAccess。AnalyzePasses 先使用原状态生成屏障及前驱，再写入新状态。连续读也保留顺序，UAV 到 UAV 即使状态相同也发屏障。相同的前驱和后继共享调度边，调试快照按实际前驱和访问状态合并范围。屏障直接写入 RHITransitionInfo 的范围基类，快照的 IntentRange 记录合批后的 Pass 声明，Range 表示分析阶段写入批次的逻辑范围。
+
+例如 A 读两级纹理，B 只写 Mip 1，C 再读整图。B 依赖 A，C 在 Mip 0 依赖 A，在 Mip 1 依赖 B。C 只对 Mip 1 发出 UAV 到 SRV 转换。C 执行后两级统一为 SRV。若图在 B 结束，最终保留两个不同的状态，下一张图仍能准确转换 Mip 1。
 
 随后按入度做分层拓扑分组。若没有零入度节点，源码选择一个剩余节点继续，而不是明确拒绝环；因此“形成分组”不是无环依赖已经被证明。独立节点遍历来自 unordered 容器，不能依赖稳定顺序表达隐藏副作用。
 
 图的 begin/end 是逻辑 Pass 序号，不是跨帧、跨队列的物理内存可复用证明。
+
+### 访问声明与分析阶段的合批
+
+[RenderGraphPass::AddTextureIntent](../../../src/Framework/RenderCore/Private/RenderGraphPass.cpp) 先消除同一纹理、同一访问方式下已覆盖的声明。逆序检查已有项时，遇到该纹理不同的访问方式就停止。对同一 Plane 和另一维相同的具体索引去重后计数，补齐全部 Mip 或全部数组层才改用通配值。再检查另一维能否合并，删除被新范围覆盖的旧项。参数排列顺序可以与 Mip 顺序不同。一次登记最多检查两个维度并扫描已有声明，未引入常驻辅助表。
+
+[AnalyzePasses](../../../src/Framework/RenderCore/Private/RenderGraphBuilder.cpp) 在写入当前 Pass 的状态前，先取得前态。整图前态统一或只访问一个子资源时，一次读取即可确定屏障和前驱。状态已展开且访问多项时，ForEachTextureRange 按两种条件分别检查范围。
+
+- 屏障要求 LastAccess 相同，且同 Pass 重复访问的跳过条件一致。目标访问由当前意图确定。可以共享屏障的前驱允许不同。
+- 依赖还要求 LastVisitor 相同，避免合并时遗漏任一生产者。没有前驱或前驱是当前 Pass 时跳过依赖。
+
+范围一致时一次输出。整图混合时，若各层对应 Mip 的条件均相同，则按 Mip 合并全部层。否则按层检查能否合并全部 Mip，其余逐项处理。单个维度混合时也逐项处理。一个范围含 K 个单元时，检查可能多次扫描，时间 O(K)，额外空间 O(1)。此处没有对部分区间取外包范围，也没有改变最终状态表或队列提交顺序。
+
+例如两个 Pass 分别写第 1 层的 Mip 0、1，随后整图读取。假设其他层已是 SRV，该层只有这两级，快照中的读 Pass 有一条整层 UAV 到 SRV 屏障和两条分别指向各级的前驱边。若两级由同一 Pass 写入，写入声明可合成一项，对应的依赖也可合成一条。可用 [RenderGraphSnapshotTest](../../../src/Tests/RenderGraphSnapshotTest.cpp) 检查两种情况及同一 Mip 覆盖全部层的反向用例。
+
+### 录制时的屏障合批
+
+[BarrierBatchBegin 和 BarrierBatchEnd](../../../src/Framework/RenderCore/Private/RenderGraphPass.cpp) 的 Process 共用 ProcessBarriers。当前 ExecutaPasses 的录制任务调用 Begin，随后按队列收集结果并创建 RHITransition。End 具备相同的处理能力，当前调度没有额外调用它。合批在单个批次内进行，依赖分析、最终状态与 Fence 回写仍按原有粒度执行。
+
+按输入次序原地写回 m_Transitions 和 m_Resources。每写入一个纹理转换，先检查输出末尾是否刚好覆盖同层从 0 到最后一级的全部 Mip，再检查相同 Mip 范围是否覆盖从 0 到末层的全部数组层。两步均要求同一 RDG 资源、类型、前后访问、前后队列、Flags 和 PlaneSlice 一致。仅将完整维度替换成 KAllSubresources，PlaneSlice 保留原值。例如两级三层纹理的 (0, 1, 0) 和 (1, 1, 0) 可合为 (全部, 1, 0)。缺项、重复索引、乱序或跨过缓冲屏障的条目不能凑成一个完整范围。任意起点加长度的区间仍需逐项表达。
+
+不排序，不分配第二组数组，额外空间 O(1)。只有遇到维度末项才回查该维度，最多检查对应维度的项数。未合批的输入也会承担判断开销。可用 [CheckBarrierBatch 和 CheckOverlappingRanges](../../../src/Tests/RenderGraphSnapshotTest.cpp) 核对压缩后的范围、缓冲绑定、按层提交和外部状态。
 
 ## 只读调试快照
 
@@ -78,7 +112,7 @@ AddUploadBuffer 在构图线程将数据复制进 Builder arena，PendingBufferU
 
 [RenderGraphBuilder::Execute](../../../src/Framework/RenderCore/Private/RenderGraphBuilder.cpp) 读取原子捕获标记。未激活时只经过条件判断，不分配快照，也不锁调试状态。激活时在 AnalyzeUpload 之后登记 Pass 和已声明资源，因此内部上传 Pass 同样能纳入捕获。在 AnalyzePasses 添加 begin barrier 及 LastVisitor 依赖边的原位置复制数据。显式依赖来自进入分析前的 producer 列表。RAW、WAR、WAW 是对实际成边访问对的分类，UAV 具有读写语义，可同时得到多个标记。只读排序边和首次从 Unknown 进入有效状态的 Barrier 可以没有 Hazard。
 
-Execute 完成命令录制、提交和 ApplyFinalStates 后，[DebugCapture::Finish](../../../src/Framework/RenderCore/Private/RenderGraphDebug.cpp) 按现有拓扑组次序抄录 Pass 列表和声明的访问意图。每个组内可横跨逻辑队列，顺序是 Viewer 中的逻辑序号。资源访问史按此顺序排列，分析期给分配器使用的声明序号另外保留。Barrier 直接复制交给 BarrierBatchBegin 的前后状态及范围。Process 只绑定实物资源，随后按原流程在组开始合并和提交。后端生成的原生 Barrier、实际 GPU 时间和 Queue Ownership 都超出此接口的观察范围。
+Execute 完成命令录制、提交和 ApplyFinalStates 后，[DebugCapture::Finish](../../../src/Framework/RenderCore/Private/RenderGraphDebug.cpp) 按现有拓扑组次序抄录 Pass 列表和声明的访问意图。每个组内可横跨逻辑队列，顺序是 Viewer 中的逻辑序号。资源访问史按此顺序排列，分析期给分配器使用的声明序号另外保留。Barrier 直接复制交给 BarrierBatchBegin 的前后状态及范围。这些记录已包含分析阶段的合批结果。Process 绑定实物资源并进一步检查相邻转换，提交给 RHI 的条目数可能少于快照中的逻辑屏障数。后端生成的原生 Barrier、实际 GPU 时间和 Queue Ownership 都超出此接口的观察范围。
 
 构图、采集与 UI 各自使用值数据。[EditorApplication::TickFrame](../../../src/Editor/Editor/Private/EditorApplication.cpp) 在各预览 Tick 和窗口 Draw 之前开始捕获，在 Draw 返回后取得完整帧。现有场景图和预览图在它们各自的调用端同步执行，Execute 内的录制任务沿用既有 CPU WaitAll。每个 Graph 都在 Execute 调用线程构造局部记录，发布时持有短时 CPU 互斥锁。Begin 与 End 用同一把锁移交帧所有权，发布方用捕获序号验证仍属当前帧。超出边界的异步图会被丢弃，采集不会等待 GPU 或额外等待渲染工作线程。异常未完成的图不会发布。窗口关闭或清空会结束并丢弃在途捕获，正常关闭保留最后一份已完成快照供重新打开时查看。
 
@@ -98,9 +132,11 @@ RHI 对象地址只用作 Execute 内的临时映射键，离开捕获代码时�
 
 ExecuteContext 返回后，代码在实际提交处对 m_PassLastUseResources 更新 UpdateLastAccessFence；ApplyFinalStates 再写最终资源访问状态。Tracker 记录“已声明/提交到何处”，其写入本身不等待 GPU。
 
-当前每个队列提交后会遍历整个 Pass 组的最后使用资源，需注意混合 graphics/compute 组可能把其他队列资源写入当前 fence；本轮仅记录实际代码，未修正。用户要求的显式状态转换仍应在正确队列/访问点维护，不能另加一个全局 retained 列表替代它。
+AnalyzePasses 将各子资源的最后访问 Pass 登记到 m_PassLastUseResources。一个纹理的不同范围可能最后出现在不同拓扑组。提交一条队列时只处理属于该队列的 Pass，实际后提交的访问覆盖先前 Fence。资源仍只有一个最后访问 Fence，依赖上文的跨队列 timeline 等待。ApplyFinalStates 只写回已访问范围，并将图中记录的 Fence 交给外部 Tracker。未访问的子资源保留原状态。
 
-TextureSubresourceStateContainer 有 whole 默认状态与按键覆盖；对 whole 范围查询不会计算所有覆盖的并集。调用方不能把 whole 查询解释为“所有子资源都处于这个状态”。
+单值接口 GetSubresourceAccess 在范围内状态不一致时返回 Unknown。不能将这个结果直接用作混合范围的 AccessBefore。需要构造屏障时用 ForEachSubresourceAccess 取得真实的范围和前态，或用 GetNeededTransientSubInfo 收集状态不同的子资源。后者只比较访问值，不判断同状态 UAV 顺序和队列切换。[立即转换](../../../src/Framework/RenderCore/Private/RenderResource.cpp)和 [ImGui 采样](../../../src/Framework/ImGUISlate/Private/imgui_impl_rhi.cpp)也逐项处理。既有 Fence 更新点和等待方式保持不变。
+
+[RenderGraphSnapshotTest](../../../src/Tests/RenderGraphSnapshotTest.cpp) 检查通配范围、部分数组、图间状态及队列归属。实际像素读回见[运行记录](../../dev/bugfix/故障与修复记录-2026-12-17.md#通用子资源状态修复)。
 
 ## RHITransition 对象与原生屏障
 
