@@ -7,5 +7,6 @@ depsbc
 cmake/Find3rdsGenerated.cmake
 __pycache__
 /temp/
+/agent_workdir/
 task.md
 /imgui.ini
