@@ -19,6 +19,7 @@ file(COPY "${Python_STDLIB}/" DESTINATION "${SCRIPT_HOME}/Lib"
     PATTERN "site-packages" EXCLUDE PATTERN "__pycache__" EXCLUDE
     PATTERN "test" EXCLUDE PATTERN "idlelib" EXCLUDE PATTERN "ensurepip" EXCLUDE)
 file(COPY "${PYTHON_PREFIX}/DLLs" "${PYTHON_PREFIX}/LICENSE.txt" DESTINATION "${SCRIPT_HOME}")
+configure_file(Private/Python/SceneOperations.py "${SCRIPT_HOME}/SceneOperations.py" COPYONLY)
 configure_file(Private/Python/Runtime.py "${SCRIPT_HOME}/Runtime.py" COPYONLY)
 
 add_executable(ScriptTests EXCLUDE_FROM_ALL Tests/ScriptTests.cpp)

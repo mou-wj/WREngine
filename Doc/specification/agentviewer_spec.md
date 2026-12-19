@@ -8,14 +8,19 @@ Ollama 由用户在引擎外运行。默认地址为 `http://127.0.0.1:11434`。
 
 模型在实际推理时由服务加载。Model status 查询当前状态，Keep alive 控制后续推理的驻留时间，Unload model 请求释放所选模型，并依据服务返回的进程列表更新结果。[通信实现](../key_implemetion/performance/22-agent-viewer.md)
 
+## 查阅 Script 绑定
+
+展开 **Script bindings** 即可离线查阅各组的用途、约束、示例和成员签名。Scene 和 Light 下带 Tool 的条目展示宿主操作及其 JSON 参数。Python 示例供开发者使用，模型只能通过注册工具发送结构化参数，不能提交脚本源码。[Script 描述接口](script_spec.md#查询绑定及合法调用方式)
+
 ## 工具调用
 
-选择声明 `tools` 能力的模型后可勾选 Enable tools。此选项默认关闭。模型返回工具调用后，可在对应的 Assistant 消息中展开记录，查看实际参数、状态及结果。Stop 阻止后续执行，已经完成的 C++ 调用保留其结果。
+选择声明 `tools` 能力的模型后可勾选 Enable tools。此选项默认关闭。模型返回工具调用后，可在对应的 Assistant 消息中展开记录，查看实际参数、状态及结果。Stop 阻止后续执行，已经完成的场景操作保留其结果。
 
 场景工具需要先打开或创建工程。可发送“在原点添加一个球体，并在球体上方 2 米处添加白色点光源”。成功后对象出现在场景树中，可通过 Node Properties 查看并用 Project → Save 保存。打开、关闭或另存为另一工程会取消旧请求，清空发送给模型的上下文，保留 Inspector 中已有的对话供查看。
 
 | 工具 | 行为 |
 | --- | --- |
+| DescribeBinding | 用 Binding 查询分组、规则、成员名及可用操作示例。可附加 Member 查询完整签名，例如 Object 组的 Object.set_position。 |
 | GetSceneInfo | 查询工程目录名、节点、网格及光源数量。基础形状计数只包含仍具有 `builtin://shape/` 来源的活跃资产，快照还原的网格计入网格数。 |
 | GetSupportedShapeTypes | 列出 Cube、Sphere、Plane、Cylinder。 |
 | GetSupportedLightTypes | 列出 DirectionalLight、PointLight、SpotLight、SkyLight 及各类型可用参数。 |

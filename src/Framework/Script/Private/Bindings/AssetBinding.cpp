@@ -83,7 +83,7 @@ namespace Script
         throw py::value_error("Unsupported asset extension: " + ext);
     }
 
-    void RegisterAssetBindings(py::module_& module, const WeakState& state)
+    BindingInfo RegisterAssetBindings(py::module_& module, const WeakState& state)
     {
         py::class_<AssetHandle>(module, "Asset")
             .def("get_name", [](const AssetHandle& a) { return a.Get()->GetName(); }, "Read asset name.")
@@ -136,9 +136,12 @@ namespace Script
             }
             return result;
         }, "List resident assets.");
+        return {"Asset", "Find or load resident glTF/GLB, material JSON and image assets.",
+            "Paths are host-local. Handles require a live resident asset. Mesh LOD indices start at zero.",
+            "engine.get_loaded_assets()"};
     }
 
-    void RegisterMeshBindings(py::class_<ObjectHandle>& object)
+    BindingInfo RegisterMeshBindings(py::class_<ObjectHandle>& object)
     {
         object.def("get_mesh_info", [](const ObjectHandle& obj, size_t lod)
         {
@@ -154,5 +157,8 @@ namespace Script
                 ++obj.Get().MaterialRevision;
             }
         }, "mesh"_a, "Replace mesh and reset overrides on change.");
+        return {"Mesh", "Inspect and replace the mesh of a static mesh node.",
+            "LOD is zero based and must exist. Replacing geometry discards material overrides. Only loaded static mesh assets are accepted.",
+            "scene.add_sphere().get_mesh_info(lod=0)"};
     }
 }

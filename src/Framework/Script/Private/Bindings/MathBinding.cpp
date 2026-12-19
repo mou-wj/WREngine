@@ -43,8 +43,8 @@ namespace Script
                 }
                 return vector;
             }), "values"_a)
-            .def_readwrite("x", &T::X)
-            .def_readwrite("y", &T::Y)
+            .def_readwrite("x", &T::X, "Float component.")
+            .def_readwrite("y", &T::Y, "Float component.")
             .def("length", &T::Length, "Euclidean length.")
             .def("normalized", [](const T& v)
             {
@@ -70,7 +70,7 @@ namespace Script
         py::implicitly_convertible<py::list, T>();
     }
 
-    void RegisterMathBindings(py::module_& module)
+    BindingInfo RegisterMathBindings(py::module_& module)
     {
         auto vec2 = py::class_<Core::Float2>(module, "Vector2");
         vec2.def(py::init<float, float>(), "x"_a = 0, "y"_a = 0);
@@ -78,23 +78,23 @@ namespace Script
 
         auto vec3 = py::class_<Float3>(module, "Vector3");
         vec3.def(py::init<float, float, float>(), "x"_a = 0, "y"_a = 0, "z"_a = 0)
-            .def_readwrite("z", &Float3::Z)
+            .def_readwrite("z", &Float3::Z, "Float component.")
             .def("__repr__", [](Float3 v) { return py::str("Vector3({}, {}, {})").format(v.X, v.Y, v.Z); })
             .def("cross", &Core::Cross<float>, "other"_a, "Cross product.");
         BindVector<Float3, 3>(vec3);
 
         auto vec4 = py::class_<Core::Float4>(module, "Vector4");
         vec4.def(py::init<float, float, float, float>(), "x"_a = 0, "y"_a = 0, "z"_a = 0, "w"_a = 1)
-            .def_readwrite("z", &Core::Float4::Z)
-            .def_readwrite("w", &Core::Float4::W);
+            .def_readwrite("z", &Core::Float4::Z, "Float component.")
+            .def_readwrite("w", &Core::Float4::W, "Float component.");
         BindVector<Core::Float4, 4>(vec4);
         module.attr("Color") = vec4;
 
         using Core::Quat;
         py::class_<Quat>(module, "Quaternion")
             .def(py::init<float, float, float, float>(), "x"_a = 0, "y"_a = 0, "z"_a = 0, "w"_a = 1)
-            .def_readwrite("x", &Quat::X).def_readwrite("y", &Quat::Y)
-            .def_readwrite("z", &Quat::Z).def_readwrite("w", &Quat::W)
+            .def_readwrite("x", &Quat::X, "Float component.").def_readwrite("y", &Quat::Y, "Float component.")
+            .def_readwrite("z", &Quat::Z, "Float component.").def_readwrite("w", &Quat::W, "Float component.")
             .def_static("from_axis_angle", [](Float3 axis, float degrees)
             {
                 return Quat::FromAxisAngle(axis, Core::DegToRad(degrees));
@@ -120,10 +120,13 @@ namespace Script
         py::class_<Transform>(module, "Transform", "Local translation, XYZ Euler degrees, scale.")
             .def(py::init<Float3, Float3, Float3>(), "position"_a = Float3(0, 0, 0),
                 "rotation"_a = Float3(0, 0, 0), "scale"_a = Float3(1, 1, 1))
-            .def_readwrite("position", &Transform::Position)
-            .def_readwrite("rotation", &Transform::Rotation)
-            .def_readwrite("scale", &Transform::Scale)
+            .def_readwrite("position", &Transform::Position, "Vector3 local position in meters.")
+            .def_readwrite("rotation", &Transform::Rotation, "Vector3 Euler rotation in degrees.")
+            .def_readwrite("scale", &Transform::Scale, "Vector3 local scale factors.")
             .def("matrix", [](const Transform& t) { return Core::MakeTransformMatrix(t.Position, t.Rotation, t.Scale); },
                 "Compose the Engine transform.");
+        return {"Math", "Vector2/3/4, linear Color (Vector4), Quaternion, Matrix4 and Transform values.",
+            "Use matching tuple/list lengths. XYZ Euler and axis angles are degrees. Quaternion order is xyzw. Do not normalize zero vectors.",
+            "engine.Quaternion.from_axis_angle((0, 1, 0), 90).rotate((1, 0, 0))"};
     }
 }

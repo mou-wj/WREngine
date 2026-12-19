@@ -33,7 +33,7 @@ StartupAll 的 DFS 先 visiting 标记，在依赖返回后加入 sorted 序列�
 ### 解释器与执行边界
 
 1. 创建模块实例只分配 C++ 运行时和 EngineScript。StartupModule 调用 [PythonRuntime::Initialize](../../../src/Framework/Script/Private/Python/PythonRuntime.cpp)。发现进程已有解释器时拒绝接管。通过隔离配置指定 Python home，关闭环境变量、site 自动加载、信号安装和字节码写回。若读取辅助文件或启动失败，模块保持未初始化。注册绑定失败时销毁本次初始化的资源。
-2. 在 GIL 保护下加载 [Runtime.py](../../../src/Framework/Script/Private/Python/Runtime.py) 并保存 run 函数。PyEval_SaveThread 释放 GIL 并记录初始化线程状态。后续 [EngineScript::Initialize](../../../src/Framework/Script/Private/EngineScript.cpp) 在当前解释器创建模块对象，调用分组注册函数后写入 sys.modules，收集签名并创建默认上下文。没有进程常驻的 Python 对象或重复追加的内建模块注册项。
+2. 在 GIL 保护下加载 [Runtime.py](../../../src/Framework/Script/Private/Python/Runtime.py) 并保存 run 函数。PyEval_SaveThread 释放 GIL 并记录初始化线程状态。后续 [EngineScript::Initialize](../../../src/Framework/Script/Private/EngineScript.cpp) 在当前解释器创建模块对象，分组注册并记录签名后写入 sys.modules。在专用上下文中执行 [SceneOperations.py](../../../src/Framework/Script/Private/Python/SceneOperations.py)，读取操作描述并合入绑定索引，随后创建默认上下文。重置默认上下文不会删除宿主派发函数。没有进程常驻的 Python 对象或重复追加的内建模块注册项。
 3. 同一模块实例的上下文 ID 单调分配，哈希表平均常数时间查找。每个 PythonContext 持有自己的 globals，重置时换新字典，销毁时移除表项。其他模块、函数或 Python 引用仍可能保留旧字典，普通全局变量隔离不承诺立即回收所有对象。脚本模块缓存、导入副作用和系统流在单解释器中共享。
 4. Run 在获取 GIL 前拒绝错误线程和无效上下文。调用 Python 时重定向 stdout 和 stderr，异常转换为类型、消息、调用栈和行号。文件执行期间临时添加脚本目录，退出时恢复路径和原 __file__。转换 C++ 值和释放临时 Python 引用后离开 GIL 作用域，再调用宿主输出回调。ExecutionTime 以毫秒计，包含执行和结果转换，不包含回调。输出全部保存在内存中，开销随输出量增长。
 5. 宿主在控制线程串行设置回调、执行脚本、变更场景、关闭模块。Python 工作线程调用 Engine 业务接口会被拒绝。GIL 不能替代场景同步，脚本须结束自身后台任务，宿主不要持有脚本或工作线程会反向获取的锁进入关闭过程。
@@ -46,7 +46,9 @@ StartupAll 的 DFS 先 visiting 标记，在依赖返回后加入 sorted 序列�
 
 在宿主允许写场景且上一轮绘制已结束借用的阶段调用 SetScene、执行脚本及关闭。注册一批组件后调用一次 FlushPendingUpdates。移除前先消费可能挂起的更新，调用 RemovePrimitive 或 RemoveLight，再消费移除命令，最后销毁借用指针指向的组件。这里刷新的是 Scene 的 CPU 命令，GPU 资源更新和完成点继续由原有渲染线程和资源访问机制负责。脚本不等待设备空闲。批量入口预检变换或描述，底层资源分配失败时没有事务回滚。
 
-ShutdownModule 先解绑场景并使弱引用失效，销毁默认上下文，再恢复初始化线程状态，清空其余上下文、运行函数与回调，在 Python 引用已释放后关闭解释器。按模块依赖逆序，Script 应早于 Engine 关闭。若使用 Renderer 分配的场景，宿主应先解绑或保证 Script 在 Renderer 前关闭。[ScriptTests](../../../src/Framework/Script/Tests/ScriptTests.cpp) 的真实场景模式验证解释器重启和仍持有节点句柄时的关闭路径。
+[Editor 启动清单](../../../src/Lancher/apps.json) 中 Script 依赖 Engine，AgentViewer 同时依赖 SceneEditor 和 Script。场景工具借用宿主节点及创建回调的期限仅为一次同步调用，详情见[场景操作与工程切换](22-agent-viewer.md#场景操作与工程切换)。关闭时 Editor 先释放 AgentViewer 面板和工具回调，随后才释放 Script 的绑定描述。
+
+ShutdownModule 先解绑场景并使弱引用失效，销毁操作上下文和默认上下文，再恢复初始化线程状态，清空其余上下文、运行函数与回调，在 Python 引用已释放后关闭解释器。按模块依赖逆序，Script 应早于 Engine 关闭。若使用 Renderer 分配的场景，宿主应先解绑或保证 Script 在 Renderer 前关闭。[ScriptTests](../../../src/Framework/Script/Tests/ScriptTests.cpp) 的真实场景模式验证解释器重启和仍持有节点句柄时的关闭路径。
 
 ## 当前 Launcher
 

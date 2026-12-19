@@ -20,7 +20,7 @@ Pop-Location
 
 Release 在单独的 `out/build/script-release` 目录配置和构建，同时替换两个配置参数和 `--config`。只编译模块可以指定 `--target Script`。独立测试可只编译 ScriptTests，真实场景测试额外动态加载 Renderer 和 RHIVulkan。
 
-[模块 CMake](../../src/Framework/Script/CMakeLists.txt) 使用 FindPython 的 Interpreter 和 Development.Embed，以及 pybind11::embed。配置时复制匹配的标准库、动态扩展、许可和私有 Runtime.py 到输出目录的 Python 子目录，构建时复制 Python DLL。没有打包 site-packages。不要混用不同构建树的二进制文件，[GetExecutableDir](../../src/Framework/Core/Private/PathInfo.cpp) 使用构建时定义的可执行目录。更改 Runtime.py 或 Python 环境后重新配置并核对部署文件。
+[模块 CMake](../../src/Framework/Script/CMakeLists.txt) 使用 FindPython 的 Interpreter 和 Development.Embed，以及 pybind11::embed。配置时复制匹配的标准库、动态扩展、许可及私有脚本 Runtime.py、SceneOperations.py 到输出目录的 Python 子目录，构建时复制 Python DLL。没有打包 site-packages。不要混用不同构建树的二进制文件，[GetExecutableDir](../../src/Framework/Core/Private/PathInfo.cpp) 使用构建时定义的可执行目录。更改这两个脚本或 Python 环境后重新配置并核对部署文件。
 
 ## 宿主调用
 
@@ -61,6 +61,30 @@ if (!result.bSuccess)
 - 文件路径相对进程工作目录或使用绝对路径。UTF-8 文件每次重新读取，执行期间允许导入同目录模块。导入缓存由解释器共享，重读入口文件不会自动重新加载它导入的模块。
 - Python 用 `help(engine.Scene.add_cube)` 查看签名。C++ 的 GetAvailableFunctions、GetTypeDocumentation("Scene")、GetAPIDocumentation 从绑定实际签名与说明生成索引。运行 ScriptTests 会把完整 Markdown 写到该构建目录的 `ScriptTestData/engine.md`。
 
+### 查询绑定及合法调用方式
+
+Python 可以先列出业务分组，再按组查阅。下面的代码只读取描述，无需挂接场景。
+
+```python
+import engine
+print(engine.list_bindings())
+light = engine.describe_binding("Light")
+print(light["Summary"], light["Rules"], light["Example"])
+print(light["Members"]["Object.set_cone_angles"]["Declaration"])
+add = light["Operations"]["AddLight"]
+print(add["Parameters"], add["SupportedParameters"]["SpotLight"], add["Example"])
+```
+
+每次查询返回独立字典，未知组抛出 KeyError。C++ 在模块初始化后使用 `GetBindingDescriptions()` 读取只读索引，`GetBindingDescription("Light")` 返回组指针，未知组返回 nullptr。引用和指针只在本次模块存活期间使用。示例中的 scene 和 camera 要由可信宿主先挂接，部分示例会创建或修改对象。
+
+| 字段 | 含义 |
+| --- | --- |
+| Summary、Rules、Example | 绑定职责、前置条件、量纲和本地 Python 示例 |
+| Members | 以实际类型和成员名索引。Declaration 包含签名、重载或属性说明，Kind 区分函数和属性。Access 的 read、write、destructive 供阅读，不能据此授权。 |
+| Operations | 只列宿主允许派发的操作。Parameters 定义输入结构，Example 给出参数对象，AddLight 的 SupportedParameters 按光源列出可选字段。 |
+
+[AgentViewer](agentviewer_spec.md) 使用 `CallSceneOperation(host, name, arguments)` 调用固定的 [invoke](../../src/Framework/Script/Private/Python/SceneOperations.py)。成功时 ScriptResult.Value 保存 JSON 字符串，失败查看 Message 和 Traceback。仅可在模块启动线程同步调用。创建回调必须在返回前完成组件配置，返回宿主拥有的 ProjectNode。禁止保留临时组件句柄。
+
 ## Python API 导览
 
 所有入口均位于 `import engine`。查询方法返回基本值、数学副本或需要再次校验的句柄。名称以 get、find、is 开头的接口只读。add、create、set 和属性赋值会修改状态。remove_object、clear、替换网格或替换材质会删除节点或丢弃相关覆盖，使用前确认对象范围。
@@ -90,7 +114,7 @@ if (!result.bSuccess)
 }, "Read the component world position.")
 ```
 
-使用 obj.Get() 复用线程、场景及节点有效性检查，按值返回数学类型。新业务类型在 Private/Bindings 下提供注册函数，在依赖的值类型注册完成后调用。补充正常、错误类型和失效访问测试，重新生成 API 索引并核对 help 输出。
+使用 obj.Get() 复用线程、场景及节点有效性检查，按值返回数学类型。新业务类型在 Private/Bindings 下提供注册函数，在依赖的值类型注册完成后调用。注册函数返回 BindingInfo，在 EngineScript 的 capture 中列明扩展的类型。需要授权模型执行时，在 SceneOperations.py 的 OPERATIONS 显式定义参数、示例及处理函数，并核查宿主支持和输入校验。新增普通 Python 方法不自动开放给模型。补充正常、错误类型和失效访问测试，重新生成 API 索引并核对 help 输出。
 
 ## 范围与验证
 
@@ -98,4 +122,6 @@ Engine 没有全局可枚举的当前场景节点表。基础形状枚举没有�
 
 2026-12-18 在 Windows x64 上运行 BuildDeps 并配置、编译 Debug 和 Release。两个配置的独立 ScriptTests 和 Vulkan `ScriptTests --scene` 均正常退出，脚本检查失败数均为 0。测试使用无效 PYTHONHOME 和 PYTHONPATH，覆盖上下文隔离、中文、函数、导入、重读、标准流、错误行号、线程拒绝、绑定文档、重启、场景增删、四种形状、三种灯光、400 个立方体、球形 GLB 复用、材质与纹理覆盖、相机、设置、解绑和带有效引用关闭。真实场景检查读取组件和宿主状态，没有执行画面像素验收。
 
-Debug 的 Langcher 启动默认 Editor，未加载 Script，提交场景和 GUI 首帧后通过窗口关闭消息正常退出。两种配置的真实场景测试与该编辑器对照均记录已有的 `ScreenSpaceReflectionDepthPyramidCS` 编译错误，未修改 Shader 或渲染流程。未运行其他后端。
+2026-12-18 的 Debug Langcher 对照启动默认 Editor，当时未加载 Script，提交场景和 GUI 首帧后通过窗口关闭消息正常退出。两种配置的真实场景测试与该编辑器对照均记录已有的 `ScreenSpaceReflectionDepthPyramidCS` 编译错误，未修改 Shader 或渲染流程。未运行其他后端。
+
+2026-12-19 在 Windows x64 的 Debug 和 Release 构建 ScriptTests、AgentViewer，并分别运行 Vulkan `ScriptTests --scene`。两次均正常退出，脚本失败数为 0。检查涵盖十组绑定、实际示例执行、签名及属性说明、只读描述副本、拒绝未知成员派发、场景隔离和宿主范围。Editor 启动、模型操作及验证边界见[本地验证](../key_implemetion/performance/22-agent-viewer.md#本地验证)。

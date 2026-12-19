@@ -6,9 +6,24 @@
 
 namespace Script
 {
+    Engine::SceneComponent& ObjectHandle::GetComponent() const
+    {
+        if (Id != 0)
+        {
+            return *Get().Component;
+        }
+        CheckState(Scene.State);
+        auto pending = Pending.lock();
+        if (!pending)
+        {
+            throw std::runtime_error("Host component configuration has ended");
+        }
+        return pending->get();
+    }
+
     static std::string ComponentType(const ObjectHandle& obj)
     {
-        auto* light = dynamic_cast<Engine::LightComponent*>(obj.Get().Component.get());
+        auto* light = dynamic_cast<Engine::LightComponent*>(&obj.GetComponent());
         if (!light)
         {
             return "StaticMesh";
@@ -18,11 +33,12 @@ namespace Script
         case Engine::ELightType::Point: return "PointLight";
         case Engine::ELightType::Directional: return "DirectionalLight";
         case Engine::ELightType::Spot: return "SpotLight";
+        case Engine::ELightType::Sky: return "SkyLight";
         default: return "Light";
         }
     }
 
-    void RegisterObjectBindings(py::class_<ObjectHandle>& object)
+    BindingInfo RegisterObjectBindings(py::class_<ObjectHandle>& object)
     {
         object.def("get_id", [](const ObjectHandle& obj) { return obj.Get().Id; }, "Read the session node ID.")
             .def("get_name", [](const ObjectHandle& obj) { return obj.Get().Name; }, "Read node name.")
@@ -31,23 +47,27 @@ namespace Script
             .def("is_valid", [](const ObjectHandle& obj)
             {
                 auto& state = CheckState(obj.Scene.State, false);
+                if (obj.Id == 0)
+                {
+                    return Engine::GetEngineInstance() && !obj.Pending.expired();
+                }
                 auto it = state.Nodes.find(obj.Id);
                 return Engine::GetEngineInstance() && state.SceneRevision == obj.Scene.Revision &&
                     it != state.Nodes.end() && it->second.Component->GetSceneOwner() == state.Scene.get();
             }, "Check attachment and node identity.")
-            .def("is_visible", [](const ObjectHandle& obj) { return obj.Get().Component->IsVisible(); }, "Read mesh or light hint visibility.")
-            .def("set_visible", [](const ObjectHandle& obj, bool visible) { obj.Get().Component->SetVisible(visible); },
+            .def("is_visible", [](const ObjectHandle& obj) { return obj.GetComponent().IsVisible(); }, "Read mesh or light hint visibility.")
+            .def("set_visible", [](const ObjectHandle& obj, bool visible) { obj.GetComponent().SetVisible(visible); },
                 "visible"_a, "Change mesh or light hint visibility.")
             .def("get_transform", [](const ObjectHandle& obj)
             {
-                auto& c = *obj.Get().Component;
+                auto& c = obj.GetComponent();
                 return Transform{c.GetLocalLocation(), c.GetLocalRotation(), c.GetLocalScale()};
             }, "Read a local transform copy.")
-            .def("set_transform", [](const ObjectHandle& obj, const Transform& transform) { transform.Apply(*obj.Get().Component); },
+            .def("set_transform", [](const ObjectHandle& obj, const Transform& transform) { transform.Apply(obj.GetComponent()); },
                 "transform"_a, "Apply a local transform.")
-            .def("get_position", [](const ObjectHandle& obj) { return obj.Get().Component->GetLocalLocation(); }, "Read local position.")
-            .def("get_rotation", [](const ObjectHandle& obj) { return obj.Get().Component->GetLocalRotation(); }, "Read XYZ degrees.")
-            .def("get_scale", [](const ObjectHandle& obj) { return obj.Get().Component->GetLocalScale(); }, "Read local scale.")
+            .def("get_position", [](const ObjectHandle& obj) { return obj.GetComponent().GetLocalLocation(); }, "Read local position.")
+            .def("get_rotation", [](const ObjectHandle& obj) { return obj.GetComponent().GetLocalRotation(); }, "Read XYZ degrees.")
+            .def("get_scale", [](const ObjectHandle& obj) { return obj.GetComponent().GetLocalScale(); }, "Read local scale.")
             .def("get_bounds", [](const ObjectHandle& obj)
             {
                 auto& mesh = obj.Component<Engine::StaticMeshComponent>();
@@ -66,7 +86,7 @@ namespace Script
                 {
                     throw py::value_error("Scale cannot be zero");
                 }
-                (obj.Get().Component.get()->*setter)(value);
+                (obj.GetComponent().*setter)(value);
             };
             object.def(name, set, "value"_a, "Set local XYZ. Rotation uses degrees.")
                 .def(name, [set](const ObjectHandle& obj, float x, float y, float z) { set(obj, {x, y, z}); },
@@ -75,5 +95,8 @@ namespace Script
         bind("set_position", &Component::SetLocalLocation);
         bind("set_rotation", &Component::SetLocalRotation);
         bind("set_scale", &Component::SetLocalScale);
+        return {"Object", "Node identity, local transform, visibility and mesh world bounds.",
+            "Use live nodes. XYZ in meters, +Y up. Euler degrees applied X then Y then Z. Scale components must be finite and nonzero.",
+            "obj = scene.add_cube(); obj.set_position(0, 1, 0)"};
     }
 }

@@ -203,16 +203,8 @@ namespace Script
         state.Scene->FlushPendingUpdates();
     }
 
-    void RegisterSceneBindings(py::module_& module, const WeakState& state)
+    BindingInfo RegisterSceneBindings(py::module_& module, const WeakState& state, py::class_<SceneHandle>& scene)
     {
-        auto object = py::class_<ObjectHandle>(module, "Object");
-        RegisterObjectBindings(object);
-        RegisterMeshBindings(object);
-        RegisterMaterialBindings(module, object);
-        RegisterLightBindings(object);
-
-        auto scene = py::class_<SceneHandle>(module, "Scene", "Script-owned nodes of the attached Engine scene.");
-        RegisterRenderSettingBindings(module, scene);
         scene.def("get_name", [](const SceneHandle& s) { return s.Get().Name; }, "Read the scene name.")
             .def("get_object_count", [](const SceneHandle& s) { return s.Get().Nodes.size(); }, "Count script nodes.")
             .def("get_objects", [](const SceneHandle& s)
@@ -295,5 +287,8 @@ namespace Script
             auto& current = CheckState(state, false);
             return current.Scene && Engine::GetEngineInstance() ? py::cast(SceneHandle{state, current.SceneRevision}) : py::none();
         }, "Read the host scene handle or None.");
+        return {"Scene", "Query and create scene nodes, including batch creation.",
+            "For local Python use scene = engine.get_current_scene() after host attachment. Removing nodes or clearing the scene invalidates handles. Batch counts must match.",
+            "scene = engine.get_current_scene(); scene.add_cube(engine.Transform(position=(0, 1, 0)))"};
     }
 }

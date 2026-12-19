@@ -1,6 +1,7 @@
 #include "AgentViewer.h"
 #include "Agent.h"
 #include "EngineTools.h"
+#include "EngineScript.h"
 #include "imgui.h"
 #include <Windows.h>
 #include <algorithm>
@@ -11,6 +12,49 @@ namespace Editor
 {
     namespace
     {
+        void DrawBindingHelp(const Script::EngineScript& script)
+        {
+            if (!ImGui::CollapsingHeader("Script bindings"))
+            {
+                return;
+            }
+            if (ImGui::BeginChild("##BindingHelp", {0, 210}, ImGuiChildFlags_Borders))
+            {
+                ImGui::TextWrapped("Python API reference. Only the listed scene tools are exposed to the agent.");
+                for (const auto& [name, group] : script.GetBindingDescriptions().items())
+                {
+                    if (!ImGui::TreeNode(name.c_str()))
+                    {
+                        continue;
+                    }
+                    ImGui::TextWrapped("%s", group.at("Summary").get_ref<const std::string&>().c_str());
+                    ImGui::TextWrapped("%s", group.at("Rules").get_ref<const std::string&>().c_str());
+                    ImGui::TextWrapped("%s", group.at("Example").get_ref<const std::string&>().c_str());
+                    for (const auto& [tool, operation] : group.at("Operations").items())
+                    {
+                        if (ImGui::TreeNode(tool.c_str(), "Tool %s", tool.c_str()))
+                        {
+                            ImGui::TextWrapped("%s", operation.at("Description").get_ref<const std::string&>().c_str());
+                            ImGui::TextWrapped("%s", operation.at("Example").dump().c_str());
+                            ImGui::TextWrapped("%s", operation.at("Parameters").dump(2).c_str());
+                            ImGui::TreePop();
+                        }
+                    }
+                    for (const auto& [path, member] : group.at("Members").items())
+                    {
+                        if (ImGui::TreeNode(path.c_str()))
+                        {
+                            ImGui::TextDisabled("%s", member.at("Access").get_ref<const std::string&>().c_str());
+                            ImGui::TextWrapped("%s", member.at("Declaration").get_ref<const std::string&>().c_str());
+                            ImGui::TreePop();
+                        }
+                    }
+                    ImGui::TreePop();
+                }
+            }
+            ImGui::EndChild();
+        }
+
         const char* GetToolStateLabel(EAgentToolState state)
         {
             switch (state)
@@ -33,6 +77,7 @@ namespace Editor
         std::array<char, 4096> SystemPrompt{};
         std::array<char, 64> KeepAlive{"5m"};
         std::optional<std::string> Project;
+        const Script::EngineScript* ScriptAPI = nullptr;
         ImFont* Font = nullptr;
         size_t LastReplySize = 0;
         bool bFocusInput = false;
@@ -40,7 +85,7 @@ namespace Editor
 
     AgentViewer::AgentViewer(EditorScene& scene) : m_Agent(std::make_unique<Agent>()), m_State(std::make_unique<AgentViewerState>())
     {
-        RegisterEngineTools(*m_Agent, scene, m_State->Project);
+        m_State->ScriptAPI = RegisterEngineTools(*m_Agent, scene, m_State->Project);
         // Use a system CJK font only inside the Agent tab.
         std::array<wchar_t, MAX_PATH> windows{};
         const auto count = GetWindowsDirectoryW(windows.data(), static_cast<UINT>(windows.size()));
@@ -157,7 +202,15 @@ namespace Editor
                 ImGui::Checkbox("Thinking", &agent.Settings.bThinking);
             }
         }
-        ImGui::BeginDisabled(!agent.SupportsTools() || agent.IsBusy());
+        if (ui.ScriptAPI)
+        {
+            DrawBindingHelp(*ui.ScriptAPI);
+        }
+        else
+        {
+            ImGui::TextDisabled("Script unavailable. Scene tools disabled.");
+        }
+        ImGui::BeginDisabled(!ui.ScriptAPI || !agent.SupportsTools() || agent.IsBusy());
         ImGui::Checkbox("Enable tools", &agent.bEnableTools);
         ImGui::EndDisabled();
         if (agent.IsConnected() && !agent.GetModel().empty() && !agent.SupportsTools())

@@ -22,7 +22,7 @@ namespace Script
         }
     }
 
-    void RegisterCameraBindings(py::module_& module, const WeakState& state)
+    BindingInfo RegisterCameraBindings(py::module_& module, const WeakState& state)
     {
         py::class_<CameraHandle>(module, "Camera")
             .def("get_position", [](const CameraHandle& h) { return h.Get().GetPosition(); }, "Read eye position.")
@@ -79,5 +79,8 @@ namespace Script
             return current.Camera && Engine::GetEngineInstance() ?
                 py::cast(CameraHandle{{state, current.SceneRevision}}) : py::none();
         }, "Read the attached camera or None.");
+        return {"Camera", "Control the attached camera, look direction and projection.",
+            "Requires a camera. Use a distinct target and nonparallel up vector. Local -Z faces forward. 0 < vertical FOV < 180 degrees, aspect > 0, 0 < near < far.",
+            "camera = engine.get_current_camera(); camera.set_perspective(55, 1.6, 0.1, 1000)"};
     }
 }

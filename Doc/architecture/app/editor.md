@@ -19,7 +19,7 @@
 | [VirtualGeometryViewer](../../../src/Editor/VirtualGeometryViewer/PublicHeader/EditorVirtualGeometryViewer.h) | 独立虚拟几何预览和生成层检查，调用 Renderer 的 Visibility、Resolve 和延迟光照 Pass |
 | [TextureViewer / EditorTextureViewer](../../../src/Editor/TextureViewer/PublicHeader/EditorTextureViewer.h) | 多来源纹理列表、二维画布、Mip/立方体面/数组层检查，来源由宿主回调提供 |
 | [GIViewer / EditorGIViewer](../../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) | 独立编排 Lumen 预览和可视化，通过 Renderer 的私有接口复用场景绘制与核心 GI Pass |
-| [AgentViewer](../../../src/Editor/AgentViewer/PublicHeader/AgentViewer.h) | 右侧 Inspector 的本地模型对话标签，逐帧消费网络事件并通过 SceneEditor 执行场景工具。 [使用说明](../../specification/agentviewer_spec.md) |
+| [AgentViewer](../../../src/Editor/AgentViewer/PublicHeader/AgentViewer.h) | 右侧 Inspector 的本地模型对话标签，逐帧消费网络事件并通过 Script 和 SceneEditor 执行场景工具。 [使用说明](../../specification/agentviewer_spec.md) |
 | [VolumeViewer / EditorVolumeViewer](../../../src/Editor/VolumeViewer/PublicHeader/EditorVolumeViewer.h) | 独立的参与介质测试窗口，拥有预览场景、相机和颜色目标 |
 | [RenderGraphViewer](../../../src/Editor/RenderGraphViewer/PublicHeader/RenderGraphViewer.h) | View 页的独立调试窗口，按编辑器帧读取 RenderCore 导出的渲染图快照 |
 
@@ -59,6 +59,8 @@ flowchart LR
     ImGuiSlate --> RenderGraphViewer
     RenderGraphViewer --> Editor
     ImGuiSlate --> AgentViewer
+    Engine --> Script
+    Script --> AgentViewer
     SceneEditor --> AgentViewer
     AgentViewer --> Editor
     SlateRHIRenderer --> Editor
@@ -74,7 +76,7 @@ MaterialEditor 不再引用场景模块或资产面板类型。公共 MaterialEd
 
 EditorApplication 为 RenderGraphViewer 标记每个编辑器绘制帧的捕获边界。采集由 RenderCore 完成，窗口只持有已发布的只读数据，独立预览沿用各自的构图和绘制入口。 [操作说明](../../specification/rendergraphviewer_spec.md)
 
-EditorApplication 把当前 EditorScene 借给 AgentViewer。EngineTools 使用 SceneEditor 公共创建入口，场景节点和组件由 EditorScene 持有。宿主在每帧绘制场景及界面前推进创建，工程切换时取消待执行对象。 [通信与执行时序](../../key_implemetion/performance/22-agent-viewer.md)
+EditorApplication 把当前 EditorScene 借给 AgentViewer。EngineTools 读取 [Script](../script.md) 的操作描述并注册工具。Script 在当前调用内通过宿主回调使用 SceneEditor 公共创建入口，场景节点和组件由 EditorScene 持有。宿主在每帧绘制场景及界面前推进创建，工程切换时取消待执行对象。 [通信与执行时序](../../key_implemetion/performance/22-agent-viewer.md)
 
 ### 光源节点与场景提示绘制
 

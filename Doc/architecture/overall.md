@@ -106,7 +106,7 @@ while (!ApplicationBase::GetApplication()->RequestExit()) {
 
 ### 5.3 可选的 Script 模块
 
-[Script](script.md) 单向依赖 Engine，提供受宿主控制的 Python 解释器和业务接口绑定。宿主选择加载、提供场景和相机并安排脚本执行。默认应用清单和主循环不执行脚本。
+[Script](script.md) 单向依赖 Engine，提供受宿主控制的 Python 解释器和业务接口绑定。宿主选择加载、提供场景和相机并安排脚本执行。Editor 通过 [AgentViewer](app/editor.md) 依赖 Script，在编辑器线程按工具请求调用。Application 清单和公共主循环没有新增脚本调用。
 
 ---
 

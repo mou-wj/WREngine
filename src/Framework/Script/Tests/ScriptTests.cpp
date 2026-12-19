@@ -4,6 +4,7 @@
 #include "Engine.h"
 #include "EngineGlobal.h"
 #include "SceneInterface.h"
+#include "ProjectArchive.h"
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -38,6 +39,32 @@ namespace
         Success(script.ExecuteString("import engine\nprint('你好，Engine！')\nengine.log('Python is ready')"), "import engine");
         Check(output.find("你好，Engine！") != std::string::npos, "UTF-8 output");
         Check(script.ExecuteString("help(engine.Scene.add_cube)").Output.find("add_cube") != std::string::npos, "Python help");
+        const auto& groups = script.GetBindingDescriptions();
+        Check(groups.size() == 10 && !script.GetBindingDescription("Unknown"), "binding lookup");
+        for (const auto& [name, group] : groups.items())
+        {
+            Check(!group.at("Summary").empty() && !group.at("Rules").empty() && !group.at("Example").empty() &&
+                !group.at("Members").empty(), name + " reference");
+        }
+        Success(script.ExecuteString(R"(
+assert set(engine.list_bindings()) == {"Engine", "Math", "Asset", "Mesh", "Object", "Light", "Scene", "RenderSetting", "Material", "Camera"}
+scene_help = engine.describe_binding("Scene")
+assert scene_help["Members"]["Scene.clear"]["Access"] == "destructive"
+assert "Scene.__init__" not in scene_help["Members"]
+assert "Scene.gi_method" not in scene_help["Members"]
+assert engine.describe_binding("RenderSetting")["Members"]["Scene.gi_method"]["Access"] == "write"
+for binding in engine.list_bindings():
+    for member, entry in engine.describe_binding(binding)["Members"].items():
+        assert entry["Declaration"], member
+assert "Object.set_color" in engine.describe_binding("Light")["Members"]
+assert "set_position" in engine.describe_binding("Object")["Members"]["Object.set_position"]["Declaration"]
+assert "Sphere" in scene_help["Operations"]["AddShape"]["Parameters"]["properties"]["ShapeType"]["enum"]
+scene_help["Operations"].clear()
+assert "AddShape" in engine.describe_binding("Scene")["Operations"]
+assert "_host_add" not in str(engine.describe_binding("Engine"))
+)"), "Python binding reference and detached descriptions");
+        Check(!script.ExecuteString("engine.describe_binding('Unknown')").bSuccess, "reject unknown binding");
+        Check(!script.ExecuteString("engine._host_info()").bSuccess, "no implicit Editor host");
         Success(runtime.SetVariable(context, "value", int64_t(100)), "set");
         Success(script.ExecuteString(R"(
 import sys, math, random
@@ -221,6 +248,25 @@ assert new_paint.get_texture_path("BaseColor") == image.get_path()
         Success(script.ExecuteString("scene.clear()\nassert scene.get_object_count() == 0 and not point.is_valid()"), "clear scene");
         Check(script.SetScene(scene, camera), "reattach");
         Check(!script.ExecuteString("scene.add_cube()").bSuccess && !script.ExecuteString("camera.get_position()").bSuccess, "stale scene");
+        for (const auto& [name, group] : script.GetBindingDescriptions().items())
+        {
+            Success(script.ExecuteString("scene = engine.get_current_scene()\n" + group.at("Example").get<std::string>()),
+                name + " binding example");
+        }
+
+        const std::string project = "Host";
+        const std::vector<Engine::ProjectNode> nodes;
+        Script::SceneHost host{project, nodes, {}};
+        Check(!script.CallSceneOperation(host, "Scene.clear", nlohmann::json::object()).bSuccess, "reject unlisted method");
+        Check(!script.CallSceneOperation(host, "AddLight", {{"LightType", "PointLight"}, {"Rotation", {1, 0, 0}}}).bSuccess,
+            "invalid host light parameters");
+        const auto info = script.CallSceneOperation(host, "GetSceneInfo", nlohmann::json::object());
+        Success(info, "query host after rejected operation");
+        if (info.bSuccess)
+        {
+            Check(nlohmann::json::parse(std::get<std::string>(info.Value)).at("ObjectCount") == 0, "separate scene ownership");
+        }
+        Check(!script.ExecuteString("engine._host_info()").bSuccess, "host expires after dispatch");
         Success(script.ExecuteString("last = engine.get_current_scene().add_cube()"), "shutdown with live object");
         std::cout << "Script scene checks completed" << std::endl;
     }

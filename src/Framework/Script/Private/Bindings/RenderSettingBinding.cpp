@@ -2,7 +2,7 @@
 
 namespace Script
 {
-    void RegisterRenderSettingBindings(py::module_& module, py::class_<SceneHandle>& scene)
+    BindingInfo RegisterRenderSettingBindings(py::module_& module, py::class_<SceneHandle>& scene)
     {
         using GI = Engine::EGlobalIlluminationMethod;
         using Preset = Engine::ESuperResolutionPreset;
@@ -19,19 +19,19 @@ namespace Script
         scene.def_property("gi_enabled",
             [](const SceneHandle& s) { return s.Get().Scene->GetSceneSetting().bEnableGlobalIllumination; },
             [](const SceneHandle& s, bool enabled) { s.Get().Scene->GetSceneSetting().bEnableGlobalIllumination = enabled; },
-            "Enable global illumination.")
+            "bool. Enable global illumination.")
             .def_property("gi_method",
                 [](const SceneHandle& s) { return s.Get().Scene->GetSceneSetting().GlobalIlluminationMethod; },
                 [](const SceneHandle& s, GI method) { s.Get().Scene->GetSceneSetting().GlobalIlluminationMethod = method; },
-                "Select GI method.")
+                "engine.GI. Select GI method.")
             .def_property("draw_grid",
                 [](const SceneHandle& s) { return s.Get().Scene->GetSceneSetting().bDrawGrid; },
                 [](const SceneHandle& s, bool enabled) { s.Get().Scene->GetSceneSetting().bDrawGrid = enabled; },
-                "Show or hide the ground grid.")
+                "bool. Show or hide the ground grid.")
             .def_property("transparency_view",
                 [](const SceneHandle& s) { return s.Get().Scene->GetSceneSetting().TransparencyView; },
                 [](const SceneHandle& s, View view) { s.Get().Scene->GetSceneSetting().TransparencyView = view; },
-                "Select transparency debug output.")
+                "engine.TransparencyView. Select transparency debug output.")
             .def_property("resolution",
                 [](const SceneHandle& s) { return s.Get().Scene->GetSceneSetting().SuperResolution.Preset; },
                 [](const SceneHandle& s, Preset preset)
@@ -39,6 +39,9 @@ namespace Script
                     auto& settings = s.Get().Scene->GetSceneSetting().SuperResolution;
                     settings.Preset = preset;
                     settings.bEnabled = preset != Preset::Native;
-                }, "Select a super resolution preset.");
+                }, "engine.Resolution. Select a super resolution preset.");
+        return {"RenderSetting", "Scene GI, grid, super resolution and transparency debug settings.",
+            "Use engine.GI, engine.Resolution and engine.TransparencyView enum values. These settings apply to the attached scene.",
+            "scene.gi_method = engine.GI.Flux; scene.gi_enabled = True"};
     }
 }

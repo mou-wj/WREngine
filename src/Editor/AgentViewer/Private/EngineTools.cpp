@@ -2,13 +2,10 @@
 
 #include "Agent.h"
 #include "EditorScene.h"
-#include "LightComponent.h"
-#include "StaticMesh.h"
-#include "StaticMeshAsset.h"
-#include "StaticMeshComponent.h"
+#include "ScriptModule.h"
 #include "Math.hpp"
 #include <algorithm>
-#include <cmath>
+#include <span>
 #include <limits>
 #include <random>
 #include <stdexcept>
@@ -34,32 +31,6 @@ namespace Editor
         constexpr size_t MaxBatchObjects = 128;
         constexpr size_t MaxResultExamples = 4;
 
-        Json Number(const char* description, float minimum, float maximum)
-        {
-            return {{"type", "number"}, {"description", description}, {"minimum", minimum}, {"maximum", maximum}};
-        }
-
-        Json Vector(const char* description, float minimum, float maximum)
-        {
-            return {{"type", "array"}, {"description", description}, {"minItems", 3}, {"maxItems", 3},
-                {"items", {{"type", "number"}, {"minimum", minimum}, {"maximum", maximum}}}};
-        }
-
-        Json Names(const auto& entries)
-        {
-            auto names = Json::array();
-            for (const auto& entry : entries)
-            {
-                names.push_back(entry.Name);
-            }
-            return names;
-        }
-
-        Json TypeSchema(const auto& entries)
-        {
-            return {{"type", "string"}, {"enum", Names(entries)}};
-        }
-
         Json ObjectSchema(Json properties, std::initializer_list<const char*> required = {})
         {
             return {{"type", "object"}, {"properties", std::move(properties)}, {"required", required}, {"additionalProperties", false}};
@@ -70,266 +41,107 @@ namespace Editor
             return {value[0].get<float>(), value[1].get<float>(), value[2].get<float>()};
         }
 
-        Json ToJson(const Core::Float3& value)
+        Json DescribeBinding(const Script::EngineScript& script, const Json& args)
         {
-            return Json::array({value.X, value.Y, value.Z});
+            const auto* group = script.GetBindingDescription(args.at("Binding"));
+            if (!group)
+            {
+                return Registry::Failure("UnknownBinding", "Unknown binding group.");
+            }
+            const auto& members = group->at("Members");
+            const auto member = args.value("Member", "");
+            if (!member.empty())
+            {
+                if (!members.contains(member))
+                {
+                    return Registry::Failure("UnknownMember", "Use the qualified member name from this binding.");
+                }
+                return Registry::Success(member, members.at(member));
+            }
+            Json data = {{"Summary", group->at("Summary")}, {"Rules", group->at("Rules")}, {"Example", group->at("Example")},
+                {"Members", Json::array()}, {"Tools", Json::object()}};
+            for (const auto& [path, info] : members.items())
+            {
+                data["Members"].push_back(path);
+            }
+            for (const auto& [name, operation] : group->at("Operations").items())
+            {
+                data["Tools"][name] = operation.at("Example");
+            }
+            return Registry::Success("Python API reference. Only registered tools are callable by the agent.", std::move(data));
         }
 
-        bool IsOrientedLight(Type type)
-        {
-            return type == Type::DirectionalLight || type == Type::SpotLight;
-        }
-
-        bool IsLocalLight(Type type)
-        {
-            return type == Type::PointLight || type == Type::SpotLight;
-        }
-
-        bool SupportsLightParameter(Type type, std::string_view parameter)
-        {
-            if (parameter == "LightType" || parameter == "Name")
-            {
-                return true;
-            }
-            if (type == Type::SkyLight)
-            {
-                return false;
-            }
-            if (parameter == "Rotation")
-            {
-                return IsOrientedLight(type);
-            }
-            if (parameter == "Range")
-            {
-                return IsLocalLight(type);
-            }
-            if (parameter == "InnerConeAngle" || parameter == "OuterConeAngle")
-            {
-                return type == Type::SpotLight;
-            }
-            return true;
-        }
-
-        Json GetSceneInfo(const EditorScene& scene, const std::optional<std::string>& project)
+        Json InvokeOperation(Script::EngineScript& script, EditorScene& scene, const std::optional<std::string>& project,
+            const std::string& operation, const Json& args)
         {
             if (!project || !scene.GetSceneInterface())
             {
                 return Registry::Failure("NoActiveProject", "Open or create an Editor project first.");
             }
-            size_t meshes = 0;
-            size_t shapes = 0;
-            size_t lights = 0;
-            for (const auto& object : scene.GetObjects())
-            {
-                if (const auto* component = dynamic_cast<const Engine::StaticMeshComponent*>(object.Component.get()))
-                {
-                    ++meshes;
-                    const auto* mesh = component->GetStaticMesh();
-                    const auto asset = mesh ? mesh->GetAsset() : nullptr;
-                    if (asset && asset->GetPath().starts_with("builtin://shape/"))
-                    {
-                        ++shapes;
-                    }
-                }
-                else if (dynamic_cast<const Engine::LightComponent*>(object.Component.get()))
-                {
-                    ++lights;
-                }
-            }
-            return Registry::Success("Active Editor scene.",
-                {{"Project", *project}, {"ObjectCount", scene.GetObjects().size()}, {"MeshCount", meshes}, {"ShapeCount", shapes},
-                    {"ShapeCountScope", "Live assets with built-in provenance; archived meshes count under MeshCount."}, {"LightCount", lights},
-                    {"CoordinateSystem", "Right-handed Editor world; +X right, +Y up, +Z front; light local forward +X."},
-                    {"PositionUnit", "meter"}, {"RotationUnit", "degree"}, {"RotationOrder", "Rz * Ry * Rx"}});
-        }
-
-        void ApplyTransform(Engine::SceneComponent& component, const Json& args)
-        {
-            if (args.contains("Position"))
-            {
-                component.SetLocalLocation(ToVector(args["Position"]));
-            }
-            if (args.contains("Rotation"))
-            {
-                component.SetLocalRotation(ToVector(args["Rotation"]));
-            }
-        }
-
-        Json GetShapeProperties()
-        {
-            return {{"ShapeType", TypeSchema(Shapes)}, {"Name", {{"type", "string"}, {"maxLength", 160}}},
-                {"Position", Vector("World [X,Y,Z] in meters.", -1e6f, 1e6f)},
-                {"Rotation", Vector("Euler [X,Y,Z] degrees.", -3600, 3600)},
-                {"Scale", Vector("Scale factors [X,Y,Z]; each magnitude must be >=0.01.", -1e4f, 1e4f)}};
-        }
-
-        Json AddShape(EditorScene& scene, const std::optional<std::string>& project, const Json& args)
-        {
-            if (!project || !scene.GetSceneInterface())
-            {
-                return Registry::Failure("NoActiveProject", "Open or create an Editor project first.");
-            }
-            const auto& shape = args["ShapeType"].get_ref<const std::string&>();
-            const auto entry = std::ranges::find(Shapes, shape, &NamedObject::Name);
-            if (entry == std::end(Shapes))
-            {
-                return Registry::Failure("InvalidShapeType", "This built-in shape is unavailable.");
-            }
-            if (args.contains("Scale"))
-            {
-                const auto scale = ToVector(args["Scale"]);
-                if (std::abs(scale.X) < 0.01f || std::abs(scale.Y) < 0.01f || std::abs(scale.Z) < 0.01f)
-                {
-                    return Registry::Failure("InvalidScale", "Each scale component must have magnitude at least 0.01.");
-                }
-            }
-            const auto configure = [&](Engine::SceneComponent& component)
-            {
-                ApplyTransform(component, args);
-                if (args.contains("Scale"))
-                {
-                    component.SetLocalScale(ToVector(args["Scale"]));
-                }
-            };
-            const auto& object = scene.AddObject(entry->Value, args.value("Name", ""), configure);
-            const auto& component = *object.Component;
-            return Registry::Success("Shape created.",
-                {{"ObjectID", object.Id}, {"Name", object.Name}, {"ShapeType", shape}, {"Position", ToJson(component.GetLocalLocation())},
-                    {"Rotation", ToJson(component.GetLocalRotation())}, {"Scale", ToJson(component.GetLocalScale())}});
-        }
-
-        Json GetLightProperties()
-        {
-            constexpr float positionLimit = 1e6f;
-            constexpr float rotationLimit = 3600;
-            return {{"LightType", TypeSchema(Lights)}, {"Name", {{"type", "string"}, {"maxLength", 160}}},
-                {"Position", Vector("World [X,Y,Z] in meters. For DirectionalLight this moves only its Editor icon.", -positionLimit, positionLimit)},
-                {"Rotation", Vector("Spot or Directional Euler [X,Y,Z] degrees. Light points along its rotated local +X.", -rotationLimit, rotationLimit)},
-                {"Color", Vector("Light color in linear RGB, e.g. red=[1,0,0].", 0, 1)}, {"Intensity", Number("Engine intensity multiplier.", 0, 10000)},
-                {"CastShadow", {{"type", "boolean"}, {"description", "Enables light shadows."}}},
-                {"Range", Number("Point or Spot attenuation radius in meters.", 0.01f, 10000)},
-                {"InnerConeAngle", Number("Spot inner half angle in degrees.", 0, 89)},
-                {"OuterConeAngle", Number("Spot outer half angle in degrees.", 1, 89)}};
-        }
-
-        Json GetSupportedLightTypes()
-        {
-            auto types = Json::array();
-            const auto definitions = GetLightProperties();
-            for (const auto& type : Lights)
-            {
-                auto parameters = Json::object();
-                for (const auto& [name, definition] : definitions.items())
-                {
-                    if (name != "LightType" && SupportsLightParameter(type.Value, name))
-                    {
-                        parameters[name] = definition;
-                    }
-                }
-                types.push_back({{"LightType", type.Name}, {"Parameters", std::move(parameters)}});
-            }
-            return Registry::Success("Supported Editor lights. One SkyLight per scene; the default sky uses the standard Environment resource.",
-                {{"Types", std::move(types)}});
-        }
-
-        void ConfigureLight(Engine::SceneComponent& component, const Json& args)
-        {
-            auto& light = static_cast<Engine::LightComponent&>(component);
-            ApplyTransform(light, args);
-            if (args.contains("Color"))
-            {
-                light.SetColor(ToVector(args["Color"]));
-            }
-            if (args.contains("Intensity"))
-            {
-                light.SetIntensity(args["Intensity"].get<float>());
-            }
-            if (args.contains("CastShadow"))
-            {
-                light.SetCastShadow(args["CastShadow"].get<bool>());
-            }
-            if (args.contains("Range"))
-            {
-                static_cast<Engine::LocalLightComponent&>(light).SetAttenuationRadius(args["Range"].get<float>());
-            }
-            if (auto* spot = dynamic_cast<Engine::SpotLightComponent*>(&light); spot && (args.contains("InnerConeAngle") || args.contains("OuterConeAngle")))
-            {
-                const auto outer = args.value("OuterConeAngle", Core::RadToDeg(spot->GetOuterConeAngle()));
-                const auto inner = args.value("InnerConeAngle", std::min(outer, Core::RadToDeg(spot->GetInnerConeAngle())));
-                if (inner > outer)
-                {
-                    throw std::invalid_argument("Spot light inner cone angle cannot exceed its outer cone angle.");
-                }
-                spot->SetOuterConeAngle(outer);
-                spot->SetInnerConeAngle(inner);
-            }
-        }
-
-        Json AddLight(EditorScene& scene, const std::optional<std::string>& project, const Json& args)
-        {
-            if (!project || !scene.GetSceneInterface())
-            {
-                return Registry::Failure("NoActiveProject", "Open or create an Editor project first.");
-            }
-            const auto& requested = args["LightType"].get_ref<const std::string&>();
-            const auto entry = std::ranges::find(Lights, requested, &NamedObject::Name);
-            if (entry == std::end(Lights))
-            {
-                return Registry::Failure("InvalidLightType", "This light type is unavailable.");
-            }
-            const auto type = entry->Value;
-            for (const auto& [name, value] : args.items())
-            {
-                if (!SupportsLightParameter(type, name))
-                {
-                    return Registry::Failure("UnsupportedLightParameter", name + " is not supported by " + requested + ".");
-                }
-            }
-            if (!scene.CanAddObject(type))
+            if (args.value("LightType", "") == "SkyLight" && !scene.CanAddObject(Type::SkyLight))
             {
                 return Registry::Failure("SkyLightAlreadyExists", "The scene already has a SkyLight.");
             }
-            const auto& object = scene.AddObject(type, args.value("Name", ""),
-                [&](Engine::SceneComponent& component) { ConfigureLight(component, args); });
-            const auto& light = static_cast<const Engine::LightComponent&>(*object.Component);
-            Json data{{"ObjectID", object.Id}, {"Name", object.Name}, {"LightType", requested}, {"Enabled", light.IsEnabled()}};
-            if (type != Type::SkyLight)
+
+            // EditorScene remains responsible for registration, selection and project persistence.
+            Script::SceneHost host{*project, scene.GetObjects(),
+                [&scene](const std::string& kind, const std::string& name, const Script::SceneHost::Configure& configure)
+                    -> const Engine::ProjectNode&
+                {
+                    for (const auto& entries : {std::span<const NamedObject>(Shapes), std::span<const NamedObject>(Lights)})
+                    {
+                        auto entry = std::ranges::find(entries, kind, &NamedObject::Name);
+                        if (entry != entries.end())
+                        {
+                            return scene.AddObject(entry->Value, name, configure);
+                        }
+                    }
+                    throw std::invalid_argument("Unsupported Editor object type: " + kind);
+                }};
+            const auto result = script.CallSceneOperation(host, operation, args);
+            if (!result.bSuccess)
             {
-                data.update({{"Position", ToJson(light.GetLocalLocation())}, {"Color", ToJson(light.GetColor())},
-                    {"Intensity", light.GetIntensity()}, {"CastShadow", light.IsCastShadow()}});
+                return Registry::Failure("ScriptError", result.Message);
             }
-            if (IsOrientedLight(type))
+            auto data = Json::parse(std::get<std::string>(result.Value), nullptr, false);
+            if (!data.is_object())
             {
-                data["Rotation"] = ToJson(light.GetLocalRotation());
-                data["Direction"] = ToJson(light.GetForwardVector());
+                return Registry::Failure("ScriptError", "Invalid script operation result.");
             }
-            if (IsLocalLight(type))
-            {
-                data["Range"] = static_cast<const Engine::LocalLightComponent&>(light).GetAttenuationRadius();
-            }
-            if (type == Type::SpotLight)
-            {
-                const auto& spot = static_cast<const Engine::SpotLightComponent&>(light);
-                data["InnerConeAngle"] = Core::RadToDeg(spot.GetInnerConeAngle());
-                data["OuterConeAngle"] = Core::RadToDeg(spot.GetOuterConeAngle());
-            }
-            return Registry::Success("Light created.", std::move(data));
+            return Registry::Success(operation + " completed.", std::move(data));
         }
 
-        Json GetBatchSchema()
+        Json GetSupportedLightTypes(const Json& light)
         {
-            auto types = Names(Shapes);
-            for (const auto& light : Lights)
+            auto types = Json::array();
+            const auto& definitions = light.at("Parameters").at("properties");
+            for (const auto& [type, keys] : light.at("SupportedParameters").items())
             {
-                types.push_back(light.Name);
+                auto parameters = Json::object();
+                for (const auto& key : keys)
+                {
+                    auto& name = key.get_ref<const std::string&>();
+                    parameters[name] = definitions.at(name);
+                }
+                types.push_back({{"LightType", type}, {"Parameters", std::move(parameters)}});
+            }
+            return Registry::Success("Supported Editor lights. One SkyLight per scene.", {{"Types", std::move(types)}});
+        }
+
+        Json GetBatchSchema(const Json& shapeProperties, const Json& lightProperties)
+        {
+            auto types = shapeProperties.at("ShapeType").at("enum");
+            for (const auto& light : lightProperties.at("LightType").at("enum"))
+            {
+                types.push_back(light);
             }
             auto modes = types;
             for (const auto* mode : {"RandomShape", "RandomLight", "Random"})
             {
                 modes.push_back(mode);
             }
-            auto item = GetShapeProperties();
-            item.update(GetLightProperties());
+            auto item = shapeProperties;
+            item.update(lightProperties);
             item["Type"] = {{"type", "string"}, {"enum", std::move(modes)},
                 {"description", "Object type or random type selector. A named type can also be supplied in ShapeType or LightType."}};
             item["Count"] = {{"type", "integer"}, {"minimum", 1}, {"maximum", MaxBatchObjects}, {"default", 1}};
@@ -338,8 +150,10 @@ namespace Editor
                 {"description", "Optional type pool for RandomShape, RandomLight or Random."}};
             item["RandomPosition"] = {{"type", "boolean"},
                 {"description", "Use the default scatter area. Repeated objects without a position scatter unless this is false."}};
-            item["PositionMin"] = Vector("Lower XYZ bounds for random placement. Supply PositionMax as well.", -1e6f, 1e6f);
-            item["PositionMax"] = Vector("Upper XYZ bounds for random placement. Omit Position when using bounds.", -1e6f, 1e6f);
+            item["PositionMin"] = item["Position"];
+            item["PositionMax"] = item["Position"];
+            item["PositionMin"]["description"] = "Lower XYZ bounds for random placement. Supply PositionMax as well.";
+            item["PositionMax"]["description"] = "Upper XYZ bounds for random placement. Omit Position when using bounds.";
             return ObjectSchema({{"Items", {{"type", "array"}, {"minItems", 1}, {"maxItems", MaxBatchObjects},
                 {"items", ObjectSchema(std::move(item))}}},
                 {"Seed", {{"type", "integer"}, {"minimum", 0}, {"maximum", std::numeric_limits<uint32_t>::max()},
@@ -411,7 +225,8 @@ namespace Editor
             return [result = Registry::Failure(code, std::move(message))](bool) { return result; };
         }
 
-        Registry::Step PrepareBatch(EditorScene& scene, const std::optional<std::string>& project, const Registry& tools, const Json& args)
+        Registry::Step PrepareBatch(EditorScene& scene, const std::optional<std::string>& project, const Registry& tools,
+            const Json& shapeProperties, const Json& lightParameters, const Json& args)
         {
             if (!project || !scene.GetSceneInterface())
             {
@@ -420,7 +235,6 @@ namespace Editor
             const uint32_t seed = args.contains("Seed") ? args["Seed"].get<uint32_t>() : std::random_device{}();
             std::mt19937 random(seed);
             std::vector<BatchObject> plan;
-            const auto shapeProperties = GetShapeProperties();
             bool bSkyAvailable = scene.CanAddObject(Type::SkyLight);
             for (auto item : args["Items"])
             {
@@ -500,9 +314,17 @@ namespace Editor
                         bool bCompatible = true;
                         for (const auto& [name, value] : item.items())
                         {
-                            if (!(bShape ? shapeProperties.contains(name) : SupportsLightParameter(entry.Value, name)))
+                            if (bShape)
                             {
-                                bCompatible = false;
+                                bCompatible = shapeProperties.contains(name);
+                            }
+                            else
+                            {
+                                const auto& keys = lightParameters.at(entry.Name);
+                                bCompatible = std::ranges::find(keys, Json(name)) != keys.end();
+                            }
+                            if (!bCompatible)
+                            {
                                 break;
                             }
                         }
@@ -561,7 +383,7 @@ namespace Editor
         }
     }
 
-    void RegisterEngineTools(Agent& agent, EditorScene& scene, const std::optional<std::string>& project)
+    const Script::EngineScript* RegisterEngineTools(Agent& agent, EditorScene& scene, const std::optional<std::string>& project)
     {
         agent.ToolInstructions =
             "You assist in the RenderingLearn Editor. Use the registered tools for scene operations and report the actual tool results. "
@@ -585,23 +407,46 @@ namespace Editor
             "For a light above a new object with no stated offset, use 2 meters along +Y. "
             "Rotation is Euler [X,Y,Z] in degrees (Rz*Ry*Rx). Spot and directional lights point along their local +X. "
             "Scale is an XYZ multiplier; twice as large means [2,2,2]. Reply in the user's language.";
+        auto module = std::dynamic_pointer_cast<Script::ScriptModule>(Core::ModuleManager::Get().GetModule("Script"));
+        if (!module || !module->IsInitialized())
+        {
+            return nullptr;
+        }
+        auto& script = module->GetEngineScript();
         auto& tools = agent.GetToolRegistry();
-        tools.Register("GetSceneInfo", "Read the active project and its scene object counts.", ObjectSchema(Json::object()),
-            [&scene, &project](const Json&) { return GetSceneInfo(scene, project); });
-        tools.Register("GetSupportedShapeTypes", "List the available Editor built-in shape types.", ObjectSchema(Json::object()),
-            [](const Json&) { return Registry::Success("Supported built-in Editor shapes.", {{"Types", Names(Shapes)}}); });
-        tools.Register("GetSupportedLightTypes", "List the available light types and their supported parameters and ranges.", ObjectSchema(Json::object()),
-            [](const Json&) { return GetSupportedLightTypes(); });
-        tools.Register("AddShape", "Create one basic mesh in the active project: Cube, Sphere, Plane or Cylinder. Unspecified properties use Editor defaults.",
-            ObjectSchema(GetShapeProperties(), {"ShapeType"}),
-            [&scene, &project](const Json& args) { return AddShape(scene, project, args); });
-        tools.Register("AddLight", "Create one Editor light. Point: position/color/intensity/range/shadows. Spot also has rotation and cone angles. "
-            "Directional: position moves its icon, rotation sets direction; use color/intensity/shadows. Sky: no light arguments except type/name.",
-            ObjectSchema(GetLightProperties(), {"LightType"}),
-            [&scene, &project](const Json& args) { return AddLight(scene, project, args); });
+        const auto& groups = script.GetBindingDescriptions();
+        auto names = Json::array();
+        for (const auto& [binding, group] : groups.items())
+        {
+            names.push_back(binding);
+            for (const auto& [name, operation] : group.at("Operations").items())
+            {
+                tools.Register(name, operation.at("Description"), operation.at("Parameters"),
+                    [&script, &scene, &project, operationName = name](const Json& args)
+                    {
+                        return InvokeOperation(script, scene, project, operationName, args);
+                    });
+            }
+        }
+        tools.Register("DescribeBinding", "Read Python binding rules and tool examples. Optional qualified Member returns its signature.",
+            ObjectSchema({{"Binding", {{"type", "string"}, {"enum", std::move(names)}}},
+                {"Member", {{"type", "string"}, {"maxLength", 128}}}}, {"Binding"}),
+            [&script](const Json& args) { return DescribeBinding(script, args); });
+
+        const auto& shape = groups.at("Scene").at("Operations").at("AddShape").at("Parameters").at("properties");
+        const auto& light = groups.at("Light").at("Operations").at("AddLight");
+        tools.Register("GetSupportedShapeTypes", "List Editor built-in shape types.", ObjectSchema(Json::object()),
+            [&shape](const Json&) { return Registry::Success("Supported Editor shapes.", {{"Types", shape.at("ShapeType").at("enum")}}); });
+        tools.Register("GetSupportedLightTypes", "List light types, supported parameters and ranges.", ObjectSchema(Json::object()),
+            [&light](const Json&) { return GetSupportedLightTypes(light); });
         tools.RegisterIncremental("AddSceneObjects", "Create a batch of shapes and lights. Items contain Type, Count, and optional "
             "per-type creation properties. Type can be RandomShape, RandomLight or Random. PositionMin/PositionMax specify "
             "random position bounds. Use this for multiple requested objects instead of individual calls. Maximum 128 objects per batch.",
-            GetBatchSchema(), [&scene, &project, &tools](const Json& args) { return PrepareBatch(scene, project, tools, args); });
+            GetBatchSchema(shape, light.at("Parameters").at("properties")),
+            [&scene, &project, &tools, &shape, &light](const Json& args)
+            {
+                return PrepareBatch(scene, project, tools, shape, light.at("SupportedParameters"), args);
+            });
+        return &script;
     }
 }

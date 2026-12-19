@@ -65,7 +65,7 @@ namespace Script
         material.Write(name, std::array<float, 4>{value.X, value.Y, value.Z, value.W});
     }
 
-    void RegisterMaterialBindings(py::module_& module, py::class_<ObjectHandle>& object)
+    BindingInfo RegisterMaterialBindings(py::module_& module, py::class_<ObjectHandle>& object)
     {
         py::class_<MaterialHandle>(module, "Material", "Component material slot. Writes create local overrides.")
             .def("is_instance", [](const MaterialHandle& m) { return m.Component().GetMaterialInstance(m.Slot) != nullptr; },
@@ -132,5 +132,8 @@ namespace Script
                 mesh.SetMaterial(slot, material->GetMaterial());
                 ++obj.Get().MaterialRevision;
             }, "asset"_a, "slot"_a = 0, "Replace base material and discard local overrides in the slot.");
+        return {"Material", "Read material slots and create per-component overrides.",
+            "Use a mesh and an existing zero-based slot. Use linear RGB or RGBA for BaseColor, Roughness and Metallic in [0,1]. Assignment invalidates previous handles.",
+            "scene.add_cube().get_material().set_scalar('Roughness', 0.5)"};
     }
 }

@@ -24,7 +24,7 @@ namespace Script
         {
             throw py::value_error("Direction must be non-zero");
         }
-        if (auto* light = dynamic_cast<Directional*>(obj.Get().Component.get()))
+        if (auto* light = dynamic_cast<Directional*>(&obj.GetComponent()))
         {
             light->SetDirection(value);
         }
@@ -34,7 +34,7 @@ namespace Script
         }
     }
 
-    void RegisterLightBindings(py::class_<ObjectHandle>& object)
+    BindingInfo RegisterLightBindings(py::class_<ObjectHandle>& object)
     {
         object.def("set_color", &SetColor, "color"_a, "Set linear RGB.")
             .def("set_color", [](const ObjectHandle& obj, float r, float g, float b) { SetColor(obj, {r, g, b}); },
@@ -70,7 +70,7 @@ namespace Script
                 "x"_a, "y"_a, "z"_a)
             .def("get_direction", [](const ObjectHandle& obj)
             {
-                auto* directional = dynamic_cast<Directional*>(obj.Get().Component.get());
+                auto* directional = dynamic_cast<Directional*>(&obj.GetComponent());
                 return directional ? directional->GetDirection() : obj.Component<Spot>().GetDirection();
             }, "Read spot or directional light direction.")
             .def("set_cone_angles", [](const ObjectHandle& obj, float inner, float outer)
@@ -88,5 +88,8 @@ namespace Script
                 auto& light = obj.Component<Spot>();
                 return py::make_tuple(Core::RadToDeg(light.GetInnerConeAngle()), Core::RadToDeg(light.GetOuterConeAngle()));
             }, "Read inner and outer cone half-angles in degrees.");
+        return {"Light", "Read and configure point, spot and directional lights.",
+            "Use linear non-negative RGB and intensity. Point/spot radius must be positive. Spot angles in degrees satisfy 0 <= inner <= outer < 90 with outer > 0. Only spot/directional lights have direction.",
+            "light = scene.add_spot_light(); light.set_cone_angles(15, 35)"};
     }
 }
