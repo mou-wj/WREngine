@@ -12,7 +12,7 @@ EditorApplication 拥有 AgentViewer，Inspector 借用该实例绘制标签。A
 
 AgentToolRegistry 保存在 Agent 内部。一个工具的参数描述同时用于生成 Ollama 的 `tools` Schema 和运行时校验，校验包含必选项、默认值、未知字段、类型、数组长度和取值范围。工具调用失败返回结构化结果，网络线程继续只负责传输。
 
-`Agent::ReadToolCalls` 收集 assistant 消息中的原生 `tool_calls`，按调用 ID 或索引识别重传，兼容 Ollama 首条调用省略索引的形式。收到完整回复后，`CompleteChatRound` 才安排执行。Editor 每次 Tick 推进一步，普通工具执行一次调用，批量场景工具最多创建一个节点。待处理和执行结果均由 Editor 线程维护。收到 Stop 后取消当前批次未执行的对象及后续调用。已完成的对象 ID 和取消数量随结果保留在会话中。
+`Agent::ReadToolCalls` 收集 assistant 消息中的原生 `tool_calls`，按调用 ID 或索引识别重传，兼容 Ollama 首条调用省略索引的形式。收到完整回复后，`CompleteChatRound` 才安排执行。Editor 每次 Tick 推进一步，普通工具执行一次调用，批量场景工具最多处理 16 个节点。待处理和执行结果均由 Editor 线程维护。收到 Stop 后取消当前批次未执行的对象及后续调用。已完成的对象 ID 和取消数量随结果保留在会话中。
 
 每一批实际结果作为 `role=tool` 消息写入本轮对话，经原来的 HTTP worker 返回模型。用户请求最多执行六轮、十六次工具调用。达到限额或流中断时停止派发。 [Agent](../../../src/Editor/AgentViewer/Private/Agent.cpp) [AgentToolRegistry](../../../src/Editor/AgentViewer/Private/AgentToolRegistry.cpp)
 
@@ -26,7 +26,7 @@ AgentToolRegistry 保存在 Agent 内部。一个工具的参数描述同时用�
 
 工具通过 `EditorScene::AddObject` 在注册渲染代理前应用名称和组件属性，沿用原场景所有权、选择、Flush 及工程快照流程，返回原生 `uint64_t` ID。已有同类基础形状时，EditorScene 查找其存活节点并共享网格、默认材质及局部距离场，每个组件独立保有变换和材质覆盖。每类几何首次创建仍执行构建、SDF 生成和上传。
 
-`AddSceneObjects` 将每批最多 128 个对象的类型、数量、候选池、位置范围和固定属性展开成有序列表。具体类型由 `Type`、`ShapeType` 或 `LightType` 提供。模型同时发送同类随机选择器和具体类型时，创建以具体类型为准。类型确定后通过原有 AddShape 或 AddLight 工具校验和执行。准备和执行都在 Editor 线程，Ollama worker 只传输 JSON。执行阶段个别创建失败后继续下一项，最终返回所有成功节点的 ID、类型计数和少量创建及失败示例。Stop 在节点之间取消余项，工程切换取消未执行的部分并清除旧请求的模型上下文。
+`AddSceneObjects` 将每批最多 128 个对象的类型、数量、候选池、位置范围和固定属性展开成有序列表。具体类型由 `Type`、`ShapeType` 或 `LightType` 提供。模型同时发送同类随机选择器和具体类型时，创建以具体类型为准。类型确定后复用 AddShape 和 AddLight 的 Script 分发和属性校验。每步用 PrepareObject 配置一组节点，复用已登记和本组中同类网格。AddObjects 将成功节点交给工程持有后一次性注册，场景树通过[委托](Delegate.md#场景树与选择)感知变化。准备和执行都在 Editor 线程，Ollama worker 只传输 JSON。执行阶段个别创建失败后继续下一项，最终返回所有成功节点的 ID、类型计数和少量创建及失败示例。Stop 在两步之间取消余项，工程切换取消未执行的部分并清除旧请求的模型上下文。
 
 EditorApplication 负责在打开、关闭或另存为其他工程时调用 `AgentViewer::SetSceneProject`。这一步在同一线程的工具派发前取消旧请求，清除其模型上下文，并更新当前工程。后续 Tick 会丢弃旧网络事件或取消队列中的场景操作。已实际创建的节点由原工程管理，Stop 无撤销语义。窗口释放时先完成既有绘制生命周期，AgentViewer 随后停止 worker，最后销毁 EditorScene。 [EngineTools](../../../src/Editor/AgentViewer/Private/EngineTools.cpp) [EditorScene](../../../src/Editor/SceneEditor/Private/EditorScene.cpp) [EditorApplication](../../../src/Editor/Editor/Private/EditorApplication.cpp)
 
@@ -47,5 +47,5 @@ Windows x64 Debug 构建 Langcher，使用 `-app=Editor` 启动 Vulkan。编辑�
 在相同模块清单下用真实 EditorScene、Agent 和注册表执行下列检查。验证程序放在本地工作目录，不随仓库分发。可在 [AgentViewer](../../specification/agentviewer_spec.md) 中启用工具，按相同输入复查工具记录、场景树和保存后的工程。
 
 - 查询 Object.set_position 得到两个重载。拒绝未知执行工具、零缩放及点光旋转。球体名称中含 Python 语句片段时按原字符串保存。创建球和聚光灯后检查场景计数、方向、半径与强度，调用 ProjectArchive 保存和重载，核对球的 ID、名称、Y 坐标和聚光灯类型。
-- 固定种子生成 24 个基础形状和 6 盏局部光，核对位置范围和同形状网格复用。重复天空光、非法聚光半角只使对应项失败。模拟服务发出 6 个节点的批次，创建 2 个后分别停止或切换工程，余下 4 个取消，新工程对话不携带旧结果。
+- 固定种子生成 24 个基础形状和 6 盏局部光，核对位置范围和同形状网格复用。重复天空光、非法聚光半角只使对应项失败。场景登记按 16、14 两组通知。模拟服务发出 38 个节点的批次，创建 16 个后分别停止或切换工程，余下 22 个取消，新工程对话不携带旧结果。
 - 本机 Ollama `qwen2.5:7b` 在三个独立场景中分别生成地面范围 ±10 米内的 20 个随机形状、范围 ±8 米内的 12 个球和 6 盏关闭阴影的点光（球 Y=0，光 Y=3）、默认范围内的 4 个球。第二和第三条首次请求将 RandomShape 填入 ShapeType，校验拒绝且未创建节点，模型收到错误后改用 Sphere，最终节点符合要求。

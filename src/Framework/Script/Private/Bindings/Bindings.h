@@ -50,7 +50,7 @@ namespace Script
         nlohmann::json Descriptions = nlohmann::json::object();
         const SceneHost* Host = nullptr;
 
-        void Remove(uint64_t id);
+        void Remove(std::span<const uint64_t> ids);
         void Clear();
     };
 

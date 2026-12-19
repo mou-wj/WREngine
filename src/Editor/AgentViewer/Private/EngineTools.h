@@ -10,5 +10,5 @@ namespace Editor
     class Agent;
     class EditorScene;
 
-    const Script::EngineScript* RegisterEngineTools(Agent& agent, EditorScene& scene, const std::optional<std::string>& project);
+    Script::EngineScript* RegisterEngineTools(Agent& agent, EditorScene& scene, const std::optional<std::string>& project);
 }

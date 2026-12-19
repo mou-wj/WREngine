@@ -26,9 +26,7 @@ namespace Script
     void Transform::Apply(Engine::SceneComponent& component) const
     {
         Validate();
-        component.SetLocalLocation(Position);
-        component.SetLocalRotation(Rotation);
-        component.SetLocalScale(Scale);
+        component.SetLocalTransform(Position, Rotation, Scale);
     }
 
     template<typename T, size_t N>

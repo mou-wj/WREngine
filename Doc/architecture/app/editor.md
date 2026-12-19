@@ -138,7 +138,7 @@ UI 确认只保存工程操作及路径，在下一 TickFrame 的绘制前执行
 
 只有 Objects 子区域中未被列表项占用的空白处才打开创建菜单。Add light 提供 Point light、Spot light、Directional light、Sky light；Add mesh 提供 Engine::Shape 已有的 Cube、Sphere、Plane、Cylinder。未打开工程时禁用创建，已有天空光时禁用第二个 Sky light。新节点位于世界原点并自动选中，光源继续使用既有属性面板、拾取和提示绘制。
 
-EditorScenePanel 通过 SetOnAddObject 提交 EEditorSceneObject 值，EditorApplication 在下一 TickFrame、窗口 Draw 和属性栏布局更新前调用 EditorScene::AddObject。关闭或切换工程时清空该请求，失败写入已有工程错误提示。首次创建一种基础形状时调用 StaticMeshAsset::CreateShape。已有同类基础节点时共享网格及局部距离场，每次仍通过 AddMesh 注册独立组件。 [资产实现](../../key_implemetion/performance/05-assets-materials-and-instance-data.md) [UI 生命周期](../../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md)
+EditorScenePanel 通过 SetOnAddObject 提交 EEditorSceneObject 值，EditorApplication 在下一 TickFrame、窗口 Draw 和属性栏布局更新前调用 EditorScene::AddObject。关闭或切换工程时清空该请求，失败写入已有工程错误提示。首次创建一种基础形状时调用 StaticMeshAsset::CreateShape。已有同类基础节点时共享网格及局部距离场，每次仍通过 PrepareMesh 创建独立组件，再由 AddObjects 登记。 [资产实现](../../key_implemetion/performance/05-assets-materials-and-instance-data.md) [UI 生命周期](../../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md)
 
 实际界面、基础几何 VF 组合修复和后端验证限制见 [2026-11-01 记录](../../dev/bugfix/故障与修复记录-2026-11-01.md)。
 
@@ -196,7 +196,9 @@ Vertices 页按原始分量数展示位置、法线、UV、切线和颜色，各
 
 资源访问、切换及关闭时序见 [MeshViewer 工程实现](../../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md#meshviewer-预览与检查)，Phong、索引和法线算法见 [单网格预览算法](../../key_implemetion/algorithm/05-pbr-ibl-and-sampling.md#meshviewer-的-phong-预览)。
 
-`EditorScene` 仅在增删、变换或材质编辑后刷新 pending updates，正常帧不重复重建实例块。由于现有场景刷新会替换 GPU 缓冲，编辑前读取视口输出纹理 Tracker 的具体 `(QueueType, Value)` 并 WaitValue；GUI 对它的最终采样记录覆盖此前场景提交。没有新增 WaitIdle 或全局 retained 列表。窗口 resize 沿用已有窗口完成点等待。
+[EditorScene](../../../src/Editor/SceneEditor/Private/EditorScene.cpp) 在绑定当前 SceneInterface 时订阅增删和属性通知，在更换或释放场景前移除订阅。[场景树](../../../src/Editor/SceneEditor/Private/EditorScenePanel.cpp) 在结构或名称改变后从当前登记表重建，按登记 ID 选择。仅工程节点参与工程保存和右键删除，普通 Python 创建的节点由绑定持有。详见[委托与界面刷新](../../key_implemetion/performance/Delegate.md#场景树与选择)。
+
+`EditorScene` 在增删、变换或材质等属性编辑后刷新 pending updates，正常帧不重复重建实例块。由于现有场景刷新会替换 GPU 缓冲，编辑前读取视口输出纹理 Tracker 的具体 `(QueueType, Value)` 并 WaitValue；GUI 对它的最终采样记录覆盖此前场景提交。没有新增 WaitIdle 或全局 retained 列表。窗口 resize 沿用已有窗口完成点等待。
 
 `Scene::NotifyComponentChanged` 对 Primitive 创建新代理并进入现有 keyed AddPrimitive 命令，在 Flush 时替换旧代理；只设 dirty 标志不能更新代理缓存。StaticMeshProxy 读取完整组件世界矩阵，SceneComponent 的矩阵读取接口因此为 const。未替换 RDG 的资源状态或 Pass 生命周期设计。
 

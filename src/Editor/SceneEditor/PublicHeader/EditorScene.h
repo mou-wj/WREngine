@@ -4,6 +4,7 @@
 #include "SceneView.h"
 #include "EditorTranslationGizmo.h"
 #include "ProjectArchive.h"
+#include "Delegates/SceneDelegates.h"
 #include "Quaternion.hpp"
 #include <functional>
 #include <memory>
@@ -44,10 +45,17 @@ namespace Editor
         bool CanAddObject(EEditorSceneObject type) const;
         const Object& AddObject(EEditorSceneObject type, const std::string& objectName = {},
             const std::function<void(Engine::SceneComponent&)>& configure = {});
+        const Object& PrepareObject(std::vector<Object>& batch, EEditorSceneObject type, const std::string& objectName,
+            const std::function<void(Engine::SceneComponent&)>& configure);
+        void AddObjects(std::vector<Object> batch);
         bool ApplyMaterialAt(const std::shared_ptr<Engine::MaterialAsset>& material, const Core::Float2& viewportPosition);
         void DuplicateSelected();
         void RemoveSelected();
         void Select(int index);
+        void SelectObject(Engine::SceneObjectId id);
+        Engine::SceneObjectId GetSelectedObjectId() const { return m_SelectedObjectId; }
+        uint64_t GetTreeRevision() const { return m_TreeRevision; }
+        const std::shared_ptr<Engine::SceneInterface>& GetSharedScene() const { return m_Scene; }
         int GetSelectedIndex() const { return m_SelectedIndex; }
         Engine::SceneComponent* GetSelected() const;
         Engine::StaticMeshComponent* GetSelectedMesh() const;
@@ -81,7 +89,11 @@ namespace Editor
         bool OnFocusLost() override;
         void OnViewportResized(int width, int height) override;
     private:
-        const Object& AddMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset, const std::string& objectName,
+        void SetSelection(Engine::SceneComponent* component, int projectIndex);
+        void BindScene();
+        void UnbindScene();
+        void RemoveProjectObjects();
+        Object PrepareMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset, const std::string& objectName,
             const std::function<void(Engine::SceneComponent&)>& configure);
         void UpdateCamera();
         void BeginViewTransition(EEditorViewDirection direction);
@@ -93,7 +105,12 @@ namespace Editor
         void SelectAt(Core::Float2 position);
         int FindObjectIndex(const Engine::SceneComponent* component) const;
         Engine::Viewport* m_Viewport = nullptr;
-        std::unique_ptr<Engine::SceneInterface> m_Scene;
+        std::shared_ptr<Engine::SceneInterface> m_Scene;
+        Engine::DelegateHandle m_ObjectsAdded;
+        Engine::DelegateHandle m_ObjectsRemoved;
+        Engine::DelegateHandle m_ObjectsChanged;
+        Engine::SceneObjectId m_SelectedObjectId = 0;
+        uint64_t m_TreeRevision = 0;
         std::vector<Object> m_Objects;
         std::vector<Engine::AssetSP> m_ProjectAssets;
         Engine::Camera m_Camera;

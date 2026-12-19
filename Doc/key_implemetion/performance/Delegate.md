@@ -35,6 +35,20 @@ handle.Reset();
 
 场景登记 ID 在同一场景单调分配，重新添加会获得新 ID，不能当作工程快照 ID。场景按 ID 保存非拥有组件指针，每个组件只需登记 ID 和名称，无需各自分配多组事件。移除通知不能用来推断渲染线程已释放组件。宿主仍须在销毁组件前调用 FlushPendingUpdates，让 [Scene](../../../src/Framework/Renderer/Private/Scene.cpp) 消费借用指针。通知不替换 NotifyComponentChanged、渲染线程和资源 Fence。
 
+## 场景树与选择
+
+[EditorScene::BindScene](../../../src/Editor/SceneEditor/Private/EditorScene.cpp) 为当前 SceneInterface 保存三个订阅凭证。新增、移除、改名和重挂父节点提高树版本，工程改名还同步 ProjectNode.Name 供保存。变换、可见性、灯光等属性不重建树。[属性面板](../../../src/Editor/NodeEditor/Private/EditorNodePanel.cpp) 在绘制时读取当前组件。[场景树](../../../src/Editor/SceneEditor/Private/EditorScenePanel.cpp) 仅在版本变化后遍历登记表，从根按子节点顺序展开。多次变更可合并为一次重建，普通帧仍由 ImGui 绘制已有行。
+
+行缓存存储名称和登记 ID。选中对象按 ID 从当前场景解析，工程下标仅用于工程操作。移除当前选择时同步清除选择、编辑轴和光源提示。替换工程时先在新场景完成登记，清理旧工程节点，解除旧订阅，再绑定新场景并强制刷新。即使两边登记 ID 恰好相同，也不会沿用原选择。面板重开不重复订阅。
+
+| 修改来源 | 数据写入与通知 |
+| --- | --- |
+| 编辑器 | 菜单提交创建请求，宿主在绘制前通过 EditorScene 创建并持有工程节点。场景树不手工追加行。 |
+| [AgentViewer](../../../src/Editor/AgentViewer/Private/EngineTools.cpp) | 通过 Script 白名单调用宿主创建回调。一次 Tick 处理最多 16 个对象，成功项通过一次 AddObjects 登记，空组不通知。Stop 保留已登记项。 |
+| [普通 Python](../../../src/Framework/Script/Private/Bindings/SceneBinding.cpp) | 工程打开时绑定当前场景。脚本节点由 Script 持有，批量创建、变换、移除分别走 AddObjects、SetTransforms、RemoveObjects。场景树可选择它们，删除由脚本执行。工程切换和关闭会解绑并使旧句柄失效。 |
+
+[AgentViewer::SetSceneProject](../../../src/Editor/AgentViewer/Private/AgentViewer.cpp) 仅在当前场景实例改变时重新绑定，同一场景另存不会清空临时节点。普通 Python 接口仅供受信宿主使用，模型没有执行任意脚本的入口。脚本节点不加入工程快照。材质属性由面板读取，资产目录代表磁盘和工程数据，不随运行时资产驻留事件增删文件。
+
 ## 控制线程
 
 委托本身不加锁。Engine DLL 随控制线程加载，IsInEngineThread 用该线程标识判定。组件编辑、材质编辑、订阅与注销都在该线程执行。后台资产任务保持原来的完成回调线程，登记时在已有互斥量下按操作移交路径副本，由 [IEngine::Tick](../../../src/Framework/Engine/Private/IEngine.cpp)、控制线程 WaitForLoads 或后续同步变更在锁外派发。后台操作不会直接调用界面回调，也不会按帧合并多次操作。收到历史完成通知时应重新查询当前驻留状态。
@@ -46,3 +60,5 @@ handle.Reset();
 Windows x64 Debug 下构建 DelegateTests、ScriptTests、Langcher。运行 [DelegateTests](../../../src/Framework/Engine/Tests/DelegateTests.cpp) 验证回调顺序、执行中增删与清空、重入、失效凭证、场景隔离、层级属性、批量变换、材质和后台资产通知。测试场景使用真实 Engine 登记入口和无 GPU 的代理钩子，10000 盏灯批量增删各一次广播，逐个添加 10000 次广播。该测试不衡量万盏灯的渲染性能。
 
 2026-12-19 上述检查和 Vulkan ScriptTests --scene 均报告 0 项失败。Langcher -app=Editor 提交首帧后正常关闭。真实场景日志仍有[已记录的反射深度金字塔着色器问题](../../dev/bugfix/故障与修复记录-2026-12-15.md)。未改动着色器。
+
+[ScriptTests --scene](../../../src/Framework/Script/Tests/ScriptTests.cpp) 还核对了三网格和两盏灯分批增删、同一批变换、重复删除句柄、改名以及已移除但仍挂在父节点下的句柄失效。场景面板联测使用本地验证程序，在实际 EditorScene 上绘制 ImGui 面板并读取文本。依次检查同一工程节点只出现一行，脚本改名及挂接后顺序改变，删除选中节点后选择和编辑轴清空，Agent 创建两行后删除子树，场景切换后修改旧场景不再影响新树，面板重复创建四次监听数仍为一。均通过。工具分步取消及本机模型验证见 [AgentViewer 记录](22-agent-viewer.md#本地验证)。没有执行全界面人工点选或万节点绘制性能测试。

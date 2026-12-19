@@ -50,6 +50,7 @@ namespace
 assert set(engine.list_bindings()) == {"Engine", "Math", "Asset", "Mesh", "Object", "Light", "Scene", "RenderSetting", "Material", "Camera"}
 scene_help = engine.describe_binding("Scene")
 assert scene_help["Members"]["Scene.clear"]["Access"] == "destructive"
+assert scene_help["Members"]["Scene.remove_objects"]["Access"] == "destructive"
 assert "Scene.__init__" not in scene_help["Members"]
 assert "Scene.gi_method" not in scene_help["Members"]
 assert engine.describe_binding("RenderSetting")["Members"]["Scene.gi_method"]["Access"] == "write"
@@ -246,6 +247,44 @@ assert new_paint.get_texture_path("BaseColor") == image.get_path()
         Success(script.ExecuteString("scene.remove_object(cube)\nassert not cube.is_valid()"), "remove");
         Check(script.ExecuteString("cube.set_position(1,2,3)").ExceptionType == "RuntimeError", "expired node");
         Success(script.ExecuteString("scene.clear()\nassert scene.get_object_count() == 0 and not point.is_valid()"), "clear scene");
+        auto& events = scene->GetDelegates();
+        std::vector<size_t> added, removed, transformed;
+        int renames = 0;
+        auto onAdd = events.OnObjectsAdded.AddLambda([&](Engine::SceneObjectIds ids) { added.push_back(ids.size()); });
+        auto onRemove = events.OnObjectsRemoved.AddLambda([&](Engine::SceneObjectIds ids) { removed.push_back(ids.size()); });
+        auto onChange = events.OnObjectsChanged.AddLambda([&](Engine::SceneObjectIds ids, Engine::EObjectChange change)
+        {
+            if (change == Engine::EObjectChange::Transform)
+            {
+                transformed.push_back(ids.size());
+            }
+            if (change == Engine::EObjectChange::Name)
+            {
+                ++renames;
+            }
+        });
+        Success(script.ExecuteString(R"(
+batch = scene.add_cubes_batch([engine.Transform()] * 3)
+batch[0].set_name("First")
+assert scene.find_by_name("First").get_name() == "First"
+scene.set_transforms_batch(batch, [engine.Transform(position=(1, 2, 3))] * 3)
+scene.remove_objects(batch + [batch[0]])
+scene.add_point_lights_batch([{}, {}])
+scene.clear()
+)"), "script batch notifications");
+        Check(added == std::vector<size_t>{3, 2} && removed == added && transformed == std::vector<size_t>{3} && renames == 1,
+            "one notification per effective script operation");
+        events.OnObjectsAdded.Remove(onAdd);
+        events.OnObjectsRemoved.Remove(onRemove);
+        events.OnObjectsChanged.Remove(onChange);
+
+        Success(script.ExecuteString("parent = scene.add_point_light()\nchild = scene.add_point_light()"), "create hierarchy");
+        const auto& registered = scene->GetRegisteredObjects();
+        auto* child = registered.rbegin()->second;
+        child->AttachTo(registered.begin()->second);
+        scene->RemoveObject(child);
+        scene->FlushPendingUpdates();
+        Success(script.ExecuteString("assert parent.is_valid() and not child.is_valid()\nscene.clear()"), "detached child handle");
         Check(script.SetScene(scene, camera), "reattach");
         Check(!script.ExecuteString("scene.add_cube()").bSuccess && !script.ExecuteString("camera.get_position()").bSuccess, "stale scene");
         for (const auto& [name, group] : script.GetBindingDescriptions().items())

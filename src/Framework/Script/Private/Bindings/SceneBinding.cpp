@@ -21,72 +21,92 @@ namespace Script
     {
         auto& state = Scene.Get();
         auto it = state.Nodes.find(Id);
-        if (it == state.Nodes.end() || it->second.Component->GetSceneOwner() != state.Scene.get())
+        if (it == state.Nodes.end() || !it->second.Component->GetSceneObjectId() || it->second.Component->GetSceneOwner() != state.Scene.get())
         {
             throw std::runtime_error("Scene object no longer exists");
         }
         return it->second;
     }
 
-    static void Unregister(Engine::SceneInterface& scene, Engine::SceneComponent& component)
+    void BindingState::Remove(std::span<const uint64_t> ids)
     {
-        if (component.GetSceneOwner() != &scene)
+        if (ids.empty())
         {
             return;
         }
-        if (auto* mesh = dynamic_cast<Engine::StaticMeshComponent*>(&component))
+        std::vector<Engine::SceneComponent*> components;
+        components.reserve(ids.size());
+        for (auto id : ids)
         {
-            scene.RemovePrimitive(mesh);
+            components.push_back(Nodes.at(id).Component.get());
         }
-        else if (auto* light = dynamic_cast<Engine::LightComponent*>(&component))
+        // Consume the borrowed component pointers before releasing their owners.
+        Scene->FlushPendingUpdates();
+        Scene->RemoveObjects(components);
+        Scene->FlushPendingUpdates();
+        for (auto id : ids)
         {
-            scene.RemoveLight(light);
+            Nodes.erase(id);
         }
-    }
-
-    void BindingState::Remove(uint64_t id)
-    {
-        // Scene commands borrow component pointers until FlushPendingUpdates consumes them.
-        Scene->FlushPendingUpdates();
-        Unregister(*Scene, *Nodes.at(id).Component);
-        Scene->FlushPendingUpdates();
-        Nodes.erase(id);
     }
 
     void BindingState::Clear()
     {
-        if (Nodes.empty())
+        std::vector<uint64_t> ids;
+        ids.reserve(Nodes.size());
+        for (const auto& [id, node] : Nodes)
         {
-            return;
+            ids.push_back(id);
         }
-        Scene->FlushPendingUpdates();
-        for (auto& [id, node] : Nodes)
-        {
-            Unregister(*Scene, *node.Component);
-        }
-        Scene->FlushPendingUpdates();
-        Nodes.clear();
+        Remove(ids);
     }
 
-    template<class T>
-    static ObjectHandle Add(const SceneHandle& scene, std::unique_ptr<T> component, std::string name)
+    static void RemoveObjects(const SceneHandle& scene, std::span<const ObjectHandle> objects)
     {
         auto& state = scene.Get();
-        uint64_t id = state.NextId++;
+        std::vector<uint64_t> ids;
+        ids.reserve(objects.size());
+        for (const auto& object : objects)
+        {
+            if (&object.Scene.Get() != &state)
+            {
+                throw py::value_error("Scene mismatch");
+            }
+            ids.push_back(object.Get().Id);
+        }
+        state.Remove(ids);
+    }
+
+    static ObjectHandle Store(const SceneHandle& scene, std::unique_ptr<Engine::SceneComponent> component, const std::string& name)
+    {
+        auto& state = scene.Get();
+        const auto id = state.NextId++;
         auto& node = state.Nodes[id];
-        node.Name = std::move(name);
         node.Id = id;
-        auto* raw = component.get();
+        component->SetName(name);
         node.Component = std::move(component);
-        if constexpr (std::is_base_of_v<Engine::LightComponent, T>)
-        {
-            state.Scene->AddLight(raw);
-        }
-        else
-        {
-            state.Scene->AddPrimitive(raw);
-        }
         return {scene, id};
+    }
+
+    static void RegisterObjects(BindingState& state, const std::vector<ObjectHandle>& objects)
+    {
+        std::vector<Engine::SceneComponent*> components;
+        components.reserve(objects.size());
+        for (const auto& object : objects)
+        {
+            components.push_back(state.Nodes.at(object.Id).Component.get());
+        }
+        if (state.Scene->AddObjects(components) != components.size())
+        {
+            std::vector<uint64_t> ids;
+            for (const auto& object : objects)
+            {
+                ids.push_back(object.Id);
+            }
+            state.Remove(ids);
+            throw std::runtime_error("Scene registration failed");
+        }
+        state.Scene->FlushPendingUpdates();
     }
 
     static Engine::StaticMesh* Shape(const SceneHandle& scene, Engine::EBasicMeshShape shape)
@@ -118,9 +138,9 @@ namespace Script
             auto component = std::make_unique<Engine::StaticMeshComponent>();
             component->SetStaticMesh(mesh);
             transform.Apply(*component);
-            objects.push_back(Add(scene, std::move(component), name));
+            objects.push_back(Store(scene, std::move(component), name));
         }
-        scene.Get().Scene->FlushPendingUpdates();
+        RegisterObjects(scene.Get(), objects);
         return objects;
     }
 
@@ -173,9 +193,9 @@ namespace Script
         std::vector<ObjectHandle> objects;
         for (auto& light : lights)
         {
-            objects.push_back(Add(scene, std::move(light), "Point light"));
+            objects.push_back(Store(scene, std::move(light), "Point light"));
         }
-        state.Scene->FlushPendingUpdates();
+        RegisterObjects(state, objects);
         return objects;
     }
 
@@ -187,19 +207,19 @@ namespace Script
             throw py::value_error("Object and transform counts differ");
         }
         auto& state = scene.Get();
+        std::vector<Engine::SceneTransformUpdate> updates;
+        updates.reserve(objects.size());
         for (size_t i = 0; i < objects.size(); ++i)
         {
             if (&objects[i].Scene.Get() != &state)
             {
                 throw py::value_error("Object belongs to another scene");
             }
-            objects[i].Get();
-            transforms[i].Validate();
+            const auto& transform = transforms[i];
+            transform.Validate();
+            updates.push_back({objects[i].Get().Component.get(), transform.Position, transform.Rotation, transform.Scale});
         }
-        for (size_t i = 0; i < objects.size(); ++i)
-        {
-            transforms[i].Apply(*objects[i].Get().Component);
-        }
+        state.Scene->SetTransforms(updates);
         state.Scene->FlushPendingUpdates();
     }
 
@@ -220,7 +240,7 @@ namespace Script
             {
                 for (auto& [id, node] : s.Get().Nodes)
                 {
-                    if (node.Name == name)
+                    if (node.Component->GetName() == name)
                     {
                         return py::cast(ObjectHandle{s, id});
                     }
@@ -234,13 +254,12 @@ namespace Script
             .def("clear", [](const SceneHandle& s) { s.Get().Clear(); }, "Destructive. Remove all script nodes.")
             .def("remove_object", [](const SceneHandle& s, const ObjectHandle& obj)
             {
-                obj.Get();
-                if (&s.Get() != &obj.Scene.Get())
-                {
-                    throw py::value_error("Scene mismatch");
-                }
-                s.Get().Remove(obj.Id);
+                RemoveObjects(s, {&obj, 1});
             }, "object"_a, "Destructive. Remove a node and invalidate its handles.")
+            .def("remove_objects", [](const SceneHandle& s, const std::vector<ObjectHandle>& objects)
+            {
+                RemoveObjects(s, objects);
+            }, "objects"_a, "Destructive. Validate all handles, then remove the nodes in one batch.")
             .def("add_static_mesh", [](const SceneHandle& s, const AssetHandle& asset, const Transform& t)
             {
                 return AddMeshes(s, asset.Mesh(), {t}, asset.Get()->GetName()).front();
@@ -273,8 +292,8 @@ namespace Script
             scene.def(method, [name](const SceneHandle& s)
             {
                 auto& state = s.Get();
-                auto result = Add(s, std::make_unique<T>(), name);
-                state.Scene->FlushPendingUpdates();
+                auto result = Store(s, std::make_unique<T>(), name);
+                RegisterObjects(state, {result});
                 return result;
             }, "Create a light.");
         };

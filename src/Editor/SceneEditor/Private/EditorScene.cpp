@@ -99,9 +99,65 @@ namespace Editor
     EditorScene::EditorScene() = default;
     EditorScene::~EditorScene() { Shutdown(); }
 
+    void EditorScene::BindScene()
+    {
+        ++m_TreeRevision;
+        auto& events = m_Scene->GetDelegates();
+        m_ObjectsAdded = events.OnObjectsAdded.AddLambda([this](Engine::SceneObjectIds)
+        {
+            ++m_TreeRevision;
+            m_bSceneDirty = true;
+        });
+        m_ObjectsRemoved = events.OnObjectsRemoved.AddLambda([this](Engine::SceneObjectIds ids)
+        {
+            ++m_TreeRevision;
+            m_bSceneDirty = true;
+            if (m_SelectedObjectId && std::ranges::find(ids, m_SelectedObjectId) != ids.end())
+            {
+                Select(-1);
+            }
+        });
+        m_ObjectsChanged = events.OnObjectsChanged.AddLambda([this](Engine::SceneObjectIds ids, Engine::EObjectChange change)
+        {
+            if (change != Engine::EObjectChange::Name)
+            {
+                m_bSceneDirty = true;
+            }
+            if (change != Engine::EObjectChange::Name && change != Engine::EObjectChange::Hierarchy)
+            {
+                return;
+            }
+            ++m_TreeRevision;
+            for (auto id : ids)
+            {
+                auto* component = m_Scene->FindObject(id);
+                const int index = FindObjectIndex(component);
+                if (index >= 0)
+                {
+                    m_Objects[index].Name = component->GetName();
+                    m_bModified = true;
+                }
+            }
+        });
+    }
+
+    void EditorScene::UnbindScene()
+    {
+        auto& events = m_Scene->GetDelegates();
+        events.OnObjectsAdded.Remove(m_ObjectsAdded);
+        events.OnObjectsRemoved.Remove(m_ObjectsRemoved);
+        events.OnObjectsChanged.Remove(m_ObjectsChanged);
+        ++m_TreeRevision;
+    }
+
     void EditorScene::Initialize()
     {
+        if (m_Scene)
+        {
+            return;
+        }
         m_Scene.reset(Engine::GetRenderModuleInstance()->AllocateScene());
+        BindScene();
         auto& sceneSetting = m_Scene->GetSceneSetting();
         sceneSetting.bDrawGrid = true;
         sceneSetting.bDrawLightHints = true;
@@ -114,10 +170,12 @@ namespace Editor
 
     void EditorScene::CreateDefaultLights()
     {
-        const auto addLight = [this](const char* name, std::unique_ptr<Engine::LightComponent> light) {
-            auto* component = light.get();
-            m_Objects.push_back({name,std::move(light),m_NextObjectId++});
-            m_Scene->AddLight(component);
+        const auto selection = m_SelectedObjectId;
+        const bool modified = m_bModified;
+        std::vector<Object> lights;
+        const auto addLight = [&](const char* name, std::unique_ptr<Engine::LightComponent> light)
+        {
+            lights.push_back({name, std::move(light), m_NextObjectId++});
         };
 
         auto directional = std::make_unique<Engine::DirectionalLightComponent>();
@@ -150,7 +208,29 @@ namespace Editor
         auto& environments = Engine::EnvironmentLightResourceManager::Get();
         environments.ApplyEnvironment(*sky,environments.GetDefaultEnvironment());
         addLight("Sky light",std::move(sky));
+        AddObjects(std::move(lights));
+        SelectObject(selection);
+        m_bModified = modified;
         m_Scene->FlushPendingUpdates();
+        m_bSceneDirty = false;
+    }
+
+    void EditorScene::RemoveProjectObjects()
+    {
+        Select(-1);
+        if (m_bSceneDirty)
+        {
+            m_Scene->FlushPendingUpdates();
+        }
+        std::vector<Engine::SceneComponent*> components;
+        components.reserve(m_Objects.size());
+        for (auto& object : m_Objects)
+        {
+            components.push_back(object.Component.get());
+        }
+        m_Scene->RemoveObjects(components);
+        m_Scene->FlushPendingUpdates(); // Consume borrowed pointers before their owners go away.
+        m_Objects.clear();
         m_bSceneDirty = false;
     }
 
@@ -160,28 +240,23 @@ namespace Editor
         ClearTransformTargets();
         if (!m_Scene) return;
         m_Viewport = nullptr; // The application has already released its window submissions.
-        if (m_bSceneDirty) m_Scene->FlushPendingUpdates();
-        for (const auto& object : m_Objects)
-            if (auto* light = dynamic_cast<Engine::LightComponent*>(object.Component.get())) m_Scene->RemoveLight(light);
-            else if (auto* mesh = dynamic_cast<Engine::StaticMeshComponent*>(object.Component.get())) m_Scene->RemovePrimitive(mesh);
-        m_Scene->FlushPendingUpdates();
-        m_Objects.clear();
+        RemoveProjectObjects();
+        UnbindScene();
         Engine::EnvironmentLightResourceManager::Get().ReleaseUnused();
-        auto scene = std::make_shared<decltype(m_Scene)>(std::move(m_Scene));
-        RenderCore::EnqueueRenderCommand("Release editor scene resources", [scene] { scene->reset(); });
-        m_SelectedIndex = -1;
+        RenderCore::EnqueueRenderCommand("Release editor scene resources", [scene = std::move(m_Scene)]() mutable { scene.reset(); });
     }
 
     void EditorScene::AddMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset)
     {
-        AddMesh(asset, {}, {});
+        std::vector<Object> batch;
+        batch.push_back(PrepareMesh(asset, {}, {}));
+        AddObjects(std::move(batch));
     }
 
-    const EditorScene::Object& EditorScene::AddMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset, const std::string& objectName,
+    EditorScene::Object EditorScene::PrepareMesh(const std::shared_ptr<Engine::StaticMeshAsset>& asset, const std::string& objectName,
         const std::function<void(Engine::SceneComponent&)>& configure)
     {
         if (!asset || !m_Scene) throw std::invalid_argument("Cannot add a mesh without an asset and scene");
-        WaitForLastDraw();
         Object object;
         object.Id = m_NextObjectId++;
         object.Name = objectName.empty() ? asset->GetName() + " #" + std::to_string(object.Id) : objectName;
@@ -191,16 +266,41 @@ namespace Editor
         {
             configure(*component);
         }
-        auto* mesh = component.get();
         object.Component = std::move(component);
-        // Publish ownership before registering the borrowed component pointer.
-        m_Objects.push_back(std::move(object));
-        try { m_Scene->AddPrimitive(mesh); }
-        catch (...) { m_Objects.pop_back(); throw; }
-        m_bSceneDirty = true; m_bModified = true;
+        return object;
+    }
+
+    void EditorScene::AddObjects(std::vector<Object> batch)
+    {
+        if (batch.empty())
+        {
+            return;
+        }
+        WaitForLastDraw();
+        std::vector<Engine::SceneComponent*> components;
+        components.reserve(batch.size());
+        for (auto& object : batch)
+        {
+            if (!object.Component || object.Component->GetSceneObjectId())
+            {
+                throw std::invalid_argument("Expected an unregistered editor component");
+            }
+            object.Component->SetName(object.Name);
+            components.push_back(object.Component.get());
+        }
+        // Publish project ownership before the scene broadcasts the registration IDs.
+        const size_t first = m_Objects.size();
+        m_Objects.insert(m_Objects.end(), std::make_move_iterator(batch.begin()), std::make_move_iterator(batch.end()));
+        if (m_Scene->AddObjects(components) != components.size())
+        {
+            m_Scene->FlushPendingUpdates();
+            m_Scene->RemoveObjects(components);
+            m_Scene->FlushPendingUpdates();
+            m_Objects.resize(first);
+            throw std::runtime_error("Cannot register the prepared scene objects");
+        }
+        m_bModified = true;
         Select(static_cast<int>(m_Objects.size()) - 1);
-        LOG_INFO("[Editor] Added %s", m_Objects.back().Name.c_str());
-        return m_Objects.back();
     }
 
     bool EditorScene::CanAddObject(EEditorSceneObject type) const
@@ -215,25 +315,35 @@ namespace Editor
     const EditorScene::Object& EditorScene::AddObject(EEditorSceneObject type, const std::string& objectName,
         const std::function<void(Engine::SceneComponent&)>& configure)
     {
+        std::vector<Object> batch;
+        PrepareObject(batch, type, objectName, configure);
+        AddObjects(std::move(batch));
+        return m_Objects.back();
+    }
+
+    const EditorScene::Object& EditorScene::PrepareObject(std::vector<Object>& batch, EEditorSceneObject type,
+        const std::string& objectName, const std::function<void(Engine::SceneComponent&)>& configure)
+    {
         if (!CanAddObject(type)) throw std::runtime_error("The scene is unavailable or already has a sky light");
         using Shape = Engine::EBasicMeshShape;
         const auto addShape = [&](Shape shape, const char* shapeName) -> const Object&
         {
             // Reuse the live geometry and its local distance field. Each component still owns its own properties.
             const auto path = std::string("builtin://shape/") + shapeName;
-            for (const auto& object : m_Objects)
+            for (const auto* objects : {&m_Objects, &batch})
             {
-                if (const auto* component = dynamic_cast<const Engine::StaticMeshComponent*>(object.Component.get()))
+                for (const auto& object : *objects)
                 {
-                    const auto* mesh = component->GetStaticMesh();
+                    const auto* component = dynamic_cast<const Engine::StaticMeshComponent*>(object.Component.get());
+                    const auto* mesh = component ? component->GetStaticMesh() : nullptr;
                     const auto asset = mesh ? mesh->GetAsset() : nullptr;
                     if (asset && asset->GetPath() == path)
                     {
-                        return AddMesh(asset, objectName, configure);
+                        return batch.emplace_back(PrepareMesh(asset, objectName, configure));
                     }
                 }
             }
-            return AddMesh(Engine::StaticMeshAsset::CreateShape(shape), objectName, configure);
+            return batch.emplace_back(PrepareMesh(Engine::StaticMeshAsset::CreateShape(shape), objectName, configure));
         };
         std::unique_ptr<Engine::LightComponent> light;
         const char* name;
@@ -262,6 +372,13 @@ namespace Editor
         }
         case EEditorSceneObject::SkyLight:
         {
+            for (const auto& object : batch)
+            {
+                if (dynamic_cast<Engine::SkyLightComponent*>(object.Component.get()))
+                {
+                    throw std::invalid_argument("The batch already has a sky light");
+                }
+            }
             auto sky = std::make_unique<Engine::SkyLightComponent>();
             auto& environments = Engine::EnvironmentLightResourceManager::Get();
             environments.ApplyEnvironment(*sky,environments.GetDefaultEnvironment());
@@ -274,27 +391,19 @@ namespace Editor
         {
             configure(*light);
         }
-        WaitForLastDraw();
-        auto* component = light.get();
         const auto id = m_NextObjectId++;
-        m_Objects.push_back({objectName.empty() ? std::string(name) + " #" + std::to_string(id) : objectName, std::move(light), id});
-        try { m_Scene->AddLight(component); }
-        catch (...) { m_Objects.pop_back(); throw; }
-        m_bSceneDirty = true; m_bModified = true;
-        Select(static_cast<int>(m_Objects.size()) - 1);
-        return m_Objects.back();
+        batch.push_back({objectName.empty() ? std::string(name) + " #" + std::to_string(id) : objectName, std::move(light), id});
+        return batch.back();
     }
 
     void EditorScene::ClearObjects()
     {
         ClearTransformTargets();
         WaitForLastDraw();
-        if (m_bSceneDirty) m_Scene->FlushPendingUpdates();
-        for (const auto& object : m_Objects)
-            if (auto* light = dynamic_cast<Engine::LightComponent*>(object.Component.get())) m_Scene->RemoveLight(light);
-            else if (auto* mesh = dynamic_cast<Engine::StaticMeshComponent*>(object.Component.get())) m_Scene->RemovePrimitive(mesh);
-        m_Scene->FlushPendingUpdates(); // Consume borrowed pointers before their owners go away.
-        m_Objects.clear(); m_ProjectAssets.clear(); m_SelectedIndex = -1; m_NextObjectId = 1; m_bSceneDirty = false; m_bModified = false;
+        RemoveProjectObjects();
+        m_ProjectAssets.clear();
+        m_NextObjectId = 1;
+        m_bModified = false;
         Engine::EnvironmentLightResourceManager::Get().ReleaseUnused();
         m_Camera.SetTarget({0,0,0}); m_Distance = 3.4641f;
         SetViewDirection(EEditorViewDirection::Orbit);
@@ -303,31 +412,39 @@ namespace Editor
     void EditorScene::ReplaceObjects(Engine::ProjectSnapshot snapshot)
     {
         auto& objects = snapshot.Nodes;
-        std::unique_ptr<Engine::SceneInterface> scene(Engine::GetRenderModuleInstance()->AllocateScene());
+        std::shared_ptr<Engine::SceneInterface> scene(Engine::GetRenderModuleInstance()->AllocateScene());
         scene->GetSceneSetting().bDrawGrid = true;
         scene->GetSceneSetting().bDrawLightHints = true;
         scene->GetSceneSetting().bEnableGlobalIllumination = m_Scene->GetSceneSetting().bEnableGlobalIllumination;
         scene->GetSceneSetting().GlobalIlluminationMethod = m_Scene->GetSceneSetting().GlobalIlluminationMethod;
         // Stage registration before replacing the current scene. These owners stay
         // alive until their borrowed registration/removal commands are consumed.
-        try {
-            for (auto& object : objects) {
-                if (auto* light = dynamic_cast<Engine::LightComponent*>(object.Component.get())) scene->AddLight(light);
-                else if (auto* mesh = dynamic_cast<Engine::StaticMeshComponent*>(object.Component.get())) scene->AddPrimitive(mesh);
-                else object.Component->SetSceneOwner(scene.get());
+        std::vector<Engine::SceneComponent*> components;
+        components.reserve(objects.size());
+        for (auto& object : objects)
+        {
+            object.Component->SetName(object.Name);
+            components.push_back(object.Component.get());
+        }
+        try
+        {
+            if (scene->AddObjects(components) != components.size())
+            {
+                throw std::runtime_error("Cannot register scene snapshot");
             }
             scene->FlushPendingUpdates();
         }
-        catch (...) {
-            for (auto& object : objects) if (object.Component->GetSceneOwner() == scene.get()) {
-                if (auto* light = dynamic_cast<Engine::LightComponent*>(object.Component.get())) scene->RemoveLight(light);
-                else if (auto* mesh = dynamic_cast<Engine::StaticMeshComponent*>(object.Component.get())) scene->RemovePrimitive(mesh);
-                else object.Component->SetSceneOwner(nullptr);
-            }
-            scene->FlushPendingUpdates(); throw;
+        catch (...)
+        {
+            scene->RemoveObjects(components);
+            scene->FlushPendingUpdates();
+            throw;
         }
         ClearObjects();
-        m_Scene = std::move(scene); m_Objects = std::move(objects);
+        UnbindScene();
+        m_Scene = std::move(scene);
+        m_Objects = std::move(objects);
+        BindScene();
         m_ProjectAssets = std::move(snapshot.Assets);
         for (const auto& object : m_Objects) m_NextObjectId = std::max(m_NextObjectId,object.Id + 1);
         m_bModified = false;
@@ -348,12 +465,12 @@ namespace Editor
         // Solid geometry takes priority over light icons and range hints.
         Engine::ScenePickResult result;
         if (m_Scene->Raycast(ray,maximum,result,Engine::EScenePickFilter::Meshes))
-        { Select(FindObjectIndex(result.Component));return; }
+        { SelectObject(result.Component->GetSceneObjectId());return; }
         const auto icons=BuildLightIcons(*view,m_Objects);
         for (auto icon=icons.rbegin(); icon!=icons.rend(); ++icon)
             if (std::abs(position.X-icon->Center.X)+std::abs(position.Y-icon->Center.Y)<=LightIconRadius)
             { Select(icon->ObjectIndex);return; }
-        Select(m_Scene->Raycast(ray,maximum,result,Engine::EScenePickFilter::Lights) ? FindObjectIndex(result.Component) : -1);
+        SelectObject(m_Scene->Raycast(ray,maximum,result,Engine::EScenePickFilter::Lights) ? result.Component->GetSceneObjectId() : 0);
     }
 
     bool EditorScene::ApplyMaterialAt(const std::shared_ptr<Engine::MaterialAsset>& material, const Core::Float2& viewportPosition)
@@ -405,7 +522,7 @@ namespace Editor
     void EditorScene::RemoveSelected()
     {
         auto* selected = GetSelected();
-        if (!selected) return;
+        if (!selected || m_SelectedIndex < 0) return;
         ClearTransformTargets();
         WaitForLastDraw();
         if (m_bSceneDirty) m_Scene->FlushPendingUpdates();
@@ -414,11 +531,8 @@ namespace Editor
             for (auto* ancestor=object.Component.get(); ancestor; ancestor=ancestor->GetAttachParent())
                 if (ancestor==selected) { removed.insert(object.Component.get()); break; }
         }
-        for (auto* component : removed) {
-            if (auto* light = dynamic_cast<Engine::LightComponent*>(component)) m_Scene->RemoveLight(light);
-            else if (auto* mesh = dynamic_cast<Engine::StaticMeshComponent*>(component)) m_Scene->RemovePrimitive(mesh);
-            else component->SetSceneOwner(nullptr);
-        }
+        std::vector<Engine::SceneComponent*> components(removed.begin(), removed.end());
+        m_Scene->RemoveObjects(components);
         // Pending removal borrows the component: consume it before destroying its owner.
         m_Scene->FlushPendingUpdates();
         m_bSceneDirty = false;
@@ -426,15 +540,33 @@ namespace Editor
         Engine::EnvironmentLightResourceManager::Get().ReleaseUnused();
         Engine::AssetResourceMgr::ReleaseUnused();
         m_bModified = true;
-        Select(m_Objects.empty() ? -1 : std::min(m_SelectedIndex, static_cast<int>(m_Objects.size()) - 1));
         LOG_INFO("[Editor] Removed node; count=%zu", m_Objects.size());
     }
     void EditorScene::Select(int index)
     {
-        const int selectedIndex = index >= 0 && index < static_cast<int>(m_Objects.size()) ? index : -1;
-        if (selectedIndex != m_SelectedIndex) ClearTransformTargets();
-        m_SelectedIndex = selectedIndex;
-        if (m_Scene) m_Scene->GetSceneSetting().LightHintTarget = dynamic_cast<Engine::LightComponent*>(GetSelected());
+        auto* component = index >= 0 && index < static_cast<int>(m_Objects.size()) ? m_Objects[index].Component.get() : nullptr;
+        SetSelection(component, index);
+    }
+
+    void EditorScene::SelectObject(Engine::SceneObjectId id)
+    {
+        auto* component = m_Scene ? m_Scene->FindObject(id) : nullptr;
+        SetSelection(component, component ? FindObjectIndex(component) : -1);
+    }
+
+    void EditorScene::SetSelection(Engine::SceneComponent* component, int projectIndex)
+    {
+        const auto id = component ? component->GetSceneObjectId() : 0;
+        if (id != m_SelectedObjectId)
+        {
+            ClearTransformTargets();
+        }
+        m_SelectedObjectId = id;
+        m_SelectedIndex = id ? projectIndex : -1;
+        if (m_Scene)
+        {
+            m_Scene->GetSceneSetting().LightHintTarget = dynamic_cast<Engine::LightComponent*>(component);
+        }
     }
     void EditorScene::SetTranslationTarget(Engine::SceneComponent* component)
     {
@@ -472,7 +604,7 @@ namespace Editor
     { return m_TranslationGizmo.IsDragging() || m_RotationGizmo.IsDragging() || m_ScaleGizmo.IsDragging(); }
     Engine::SceneComponent* EditorScene::GetSelected() const
     {
-        return m_SelectedIndex >= 0 ? m_Objects[m_SelectedIndex].Component.get() : nullptr;
+        return m_Scene && m_SelectedObjectId ? m_Scene->FindObject(m_SelectedObjectId) : nullptr;
     }
     Engine::StaticMeshComponent* EditorScene::GetSelectedMesh() const
     { return dynamic_cast<Engine::StaticMeshComponent*>(GetSelected()); }

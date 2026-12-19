@@ -2,6 +2,7 @@
 #include "Widgets/ImCommonWidgets.h"
 #include "SlateWidget.h"
 #include "Math.hpp"
+#include "Delegates/SceneDelegates.h"
 #include <filesystem>
 
 namespace Editor
@@ -58,7 +59,11 @@ namespace Editor
         void DrawContent() override;
     private:
         EditorScene& m_Scene;
+        void RefreshTree();
         ImGUISlate::ImListWidget m_Objects;
+        std::vector<Engine::SceneObjectId> m_Rows;
+        Engine::SceneObjectId m_SelectedId = 0;
+        uint64_t m_TreeRevision = 0;
         std::function<void(EEditorSceneObject)> m_OnAddObject;
         std::function<void(int)> m_OnDeleteObject;
         bool m_bCreationEnabled = false;

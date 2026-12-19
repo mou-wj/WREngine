@@ -72,7 +72,7 @@ namespace Editor
         }
 
         Json InvokeOperation(Script::EngineScript& script, EditorScene& scene, const std::optional<std::string>& project,
-            const std::string& operation, const Json& args)
+            const std::string& operation, const Json& args, std::vector<EditorScene::Object>* batch = nullptr)
         {
             if (!project || !scene.GetSceneInterface())
             {
@@ -85,7 +85,7 @@ namespace Editor
 
             // EditorScene remains responsible for registration, selection and project persistence.
             Script::SceneHost host{*project, scene.GetObjects(),
-                [&scene](const std::string& kind, const std::string& name, const Script::SceneHost::Configure& configure)
+                [&scene, batch](const std::string& kind, const std::string& name, const Script::SceneHost::Configure& configure)
                     -> const Engine::ProjectNode&
                 {
                     for (const auto& entries : {std::span<const NamedObject>(Shapes), std::span<const NamedObject>(Lights)})
@@ -93,6 +93,10 @@ namespace Editor
                         auto entry = std::ranges::find(entries, kind, &NamedObject::Name);
                         if (entry != entries.end())
                         {
+                            if (batch)
+                            {
+                                return scene.PrepareObject(*batch, entry->Value, name, configure);
+                            }
                             return scene.AddObject(entry->Value, name, configure);
                         }
                     }
@@ -225,7 +229,7 @@ namespace Editor
             return [result = Registry::Failure(code, std::move(message))](bool) { return result; };
         }
 
-        Registry::Step PrepareBatch(EditorScene& scene, const std::optional<std::string>& project, const Registry& tools,
+        Registry::Step PrepareBatch(EditorScene& scene, const std::optional<std::string>& project, Script::EngineScript& script,
             const Json& shapeProperties, const Json& lightParameters, const Json& args)
         {
             if (!project || !scene.GetSceneInterface())
@@ -367,12 +371,21 @@ namespace Editor
                     plan.push_back(std::move(object));
                 }
             }
-            return [&tools, plan = std::move(plan), result = BatchResult{seed}](bool bCancel) mutable -> std::optional<Json>
+            return [&script, &scene, &project, plan = std::move(plan), result = BatchResult{seed}](bool bCancel) mutable -> std::optional<Json>
             {
                 if (!bCancel)
                 {
-                    const auto& object = plan[result.Next];
-                    result.Add(object, tools.Invoke(object.Tool, object.Arguments));
+                    // Keep cancellation between ticks, but register each completed chunk in one scene operation.
+                    constexpr size_t objectsPerStep = 16;
+                    const size_t end = std::min(plan.size(), result.Next + objectsPerStep);
+                    std::vector<EditorScene::Object> batch;
+                    batch.reserve(end - result.Next);
+                    while (result.Next < end)
+                    {
+                        const auto& object = plan[result.Next];
+                        result.Add(object, InvokeOperation(script, scene, project, object.Tool, object.Arguments, &batch));
+                    }
+                    scene.AddObjects(std::move(batch));
                     if (result.Next < plan.size())
                     {
                         return std::nullopt;
@@ -383,7 +396,7 @@ namespace Editor
         }
     }
 
-    const Script::EngineScript* RegisterEngineTools(Agent& agent, EditorScene& scene, const std::optional<std::string>& project)
+    Script::EngineScript* RegisterEngineTools(Agent& agent, EditorScene& scene, const std::optional<std::string>& project)
     {
         agent.ToolInstructions =
             "You assist in the RenderingLearn Editor. Use the registered tools for scene operations and report the actual tool results. "
@@ -443,9 +456,9 @@ namespace Editor
             "per-type creation properties. Type can be RandomShape, RandomLight or Random. PositionMin/PositionMax specify "
             "random position bounds. Use this for multiple requested objects instead of individual calls. Maximum 128 objects per batch.",
             GetBatchSchema(shape, light.at("Parameters").at("properties")),
-            [&scene, &project, &tools, &shape, &light](const Json& args)
+            [&scene, &project, &script, &shape, &light](const Json& args)
             {
-                return PrepareBatch(scene, project, tools, shape, light.at("SupportedParameters"), args);
+                return PrepareBatch(scene, project, script, shape, light.at("SupportedParameters"), args);
             });
         return &script;
     }

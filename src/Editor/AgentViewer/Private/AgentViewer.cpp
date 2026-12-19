@@ -2,6 +2,7 @@
 #include "Agent.h"
 #include "EngineTools.h"
 #include "EngineScript.h"
+#include "EditorScene.h"
 #include "imgui.h"
 #include <Windows.h>
 #include <algorithm>
@@ -77,7 +78,9 @@ namespace Editor
         std::array<char, 4096> SystemPrompt{};
         std::array<char, 64> KeepAlive{"5m"};
         std::optional<std::string> Project;
-        const Script::EngineScript* ScriptAPI = nullptr;
+        Script::EngineScript* ScriptAPI = nullptr;
+        EditorScene* Scene = nullptr;
+        std::weak_ptr<Engine::SceneInterface> AttachedScene;
         ImFont* Font = nullptr;
         size_t LastReplySize = 0;
         bool bFocusInput = false;
@@ -85,6 +88,7 @@ namespace Editor
 
     AgentViewer::AgentViewer(EditorScene& scene) : m_Agent(std::make_unique<Agent>()), m_State(std::make_unique<AgentViewerState>())
     {
+        m_State->Scene = &scene;
         m_State->ScriptAPI = RegisterEngineTools(*m_Agent, scene, m_State->Project);
         // Use a system CJK font only inside the Agent tab.
         std::array<wchar_t, MAX_PATH> windows{};
@@ -105,11 +109,23 @@ namespace Editor
         }
     }
 
-    AgentViewer::~AgentViewer() = default;
+    AgentViewer::~AgentViewer()
+    {
+        if (m_State->ScriptAPI && m_State->Project)
+        {
+            m_State->ScriptAPI->SetScene(nullptr);
+        }
+    }
 
     void AgentViewer::SetSceneProject(std::optional<std::string> name)
     {
         m_Agent->ResetContext();
+        auto scene = name ? m_State->Scene->GetSharedScene() : nullptr;
+        if (m_State->ScriptAPI && m_State->AttachedScene.lock() != scene)
+        {
+            m_State->ScriptAPI->SetScene(scene, nullptr, name.value_or(""));
+            m_State->AttachedScene = scene;
+        }
         m_State->Project = std::move(name);
     }
 

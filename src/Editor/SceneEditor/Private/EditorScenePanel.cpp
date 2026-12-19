@@ -3,6 +3,7 @@
 #include "EditorScene.h"
 #include "StaticMeshComponent.h"
 #include "imgui.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <utility>
@@ -282,12 +283,20 @@ namespace Editor
 
     EditorScenePanel::EditorScenePanel(EditorScene& scene) : ImPanelWidget("Scene"), m_Scene(scene)
     {
-        m_Objects.SetOnSelectionChanged([this](int index) { m_Scene.Select(index); });
-        m_Objects.SetOnItemActions([this](int index) {
+        m_Objects.SetOnSelectionChanged([this](int index)
+        {
+            m_Scene.SelectObject(m_Rows[index]);
+        });
+        m_Objects.SetOnItemActions([this](int index)
+        {
             if (ImGui::BeginPopupContextItem("Scene node actions"))
             {
-                if (ImGui::MenuItem("Delete",nullptr,false,m_bCreationEnabled && static_cast<bool>(m_OnDeleteObject)))
-                    m_OnDeleteObject(index);
+                const int projectIndex = m_Scene.GetSelectedIndex();
+                const bool canDelete = projectIndex >= 0 && m_Rows[index] == m_Scene.GetSelectedObjectId();
+                if (ImGui::MenuItem("Delete", nullptr, false, canDelete && m_bCreationEnabled && m_OnDeleteObject))
+                {
+                    m_OnDeleteObject(projectIndex);
+                }
                 ImGui::EndPopup();
             }
         });
@@ -296,13 +305,62 @@ namespace Editor
     { m_OnAddObject = std::move(callback); }
     void EditorScenePanel::SetOnDeleteObject(std::function<void(int)> callback)
     { m_OnDeleteObject = std::move(callback); }
+    void EditorScenePanel::RefreshTree()
+    {
+        m_TreeRevision = m_Scene.GetTreeRevision();
+        m_Rows.clear();
+        std::vector<std::string> names;
+        auto* scene = m_Scene.GetSceneInterface();
+        if (scene)
+        {
+            // Scene registrations include script-owned nodes. Never retain their component pointers between frames.
+            const auto& objects = scene->GetRegisteredObjects();
+            names.reserve(objects.size());
+            m_Rows.reserve(objects.size());
+            std::vector<std::pair<Engine::SceneComponent*, size_t>> pending;
+            for (const auto& [id, root] : objects)
+            {
+                auto* parent = root->GetAttachParent();
+                if (parent && parent->GetSceneObjectId() && parent->GetSceneOwner() == scene)
+                {
+                    continue;
+                }
+                pending.emplace_back(root, 0);
+                while (!pending.empty())
+                {
+                    auto [component, depth] = pending.back();
+                    pending.pop_back();
+                    m_Rows.push_back(component->GetSceneObjectId());
+                    const auto& name = component->GetName();
+                    names.push_back(std::string(depth * 2, ' ') + (name.empty() ? "Object #" + std::to_string(m_Rows.back()) : name));
+                    const auto& children = component->GetAttachChildren();
+                    for (auto it = children.rbegin(); it != children.rend(); ++it)
+                    {
+                        if ((*it)->GetSceneObjectId() && (*it)->GetSceneOwner() == scene)
+                        {
+                            pending.emplace_back(*it, depth + 1);
+                        }
+                    }
+                }
+            }
+        }
+        m_Objects.SetItems(std::move(names));
+    }
+
     void EditorScenePanel::DrawContent()
     {
         ImGui::TextUnformatted("Scene objects");
-        std::vector<std::string> names;
-        for (const auto& object : m_Scene.GetObjects()) names.push_back(object.Name);
-        m_Objects.SetItems(std::move(names));
-        m_Objects.SetSelectedIndex(m_Scene.GetSelectedIndex());
+        const bool refresh = m_TreeRevision != m_Scene.GetTreeRevision();
+        if (refresh)
+        {
+            RefreshTree();
+        }
+        if (refresh || m_SelectedId != m_Scene.GetSelectedObjectId())
+        {
+            m_SelectedId = m_Scene.GetSelectedObjectId();
+            const auto it = std::ranges::find(m_Rows, m_SelectedId);
+            m_Objects.SetSelectedIndex(it == m_Rows.end() ? -1 : static_cast<int>(it - m_Rows.begin()));
+        }
         if (ImGui::BeginChild("Objects", {0, 0}, ImGuiChildFlags_Borders))
         {
             m_Objects.Draw();

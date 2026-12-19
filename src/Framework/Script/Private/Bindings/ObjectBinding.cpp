@@ -41,8 +41,8 @@ namespace Script
     BindingInfo RegisterObjectBindings(py::class_<ObjectHandle>& object)
     {
         object.def("get_id", [](const ObjectHandle& obj) { return obj.Get().Id; }, "Read the session node ID.")
-            .def("get_name", [](const ObjectHandle& obj) { return obj.Get().Name; }, "Read node name.")
-            .def("set_name", [](const ObjectHandle& obj, const std::string& name) { obj.Get().Name = name; }, "name"_a, "Rename node.")
+            .def("get_name", [](const ObjectHandle& obj) { return obj.Get().Component->GetName(); }, "Read node name.")
+            .def("set_name", [](const ObjectHandle& obj, const std::string& name) { obj.Get().Component->SetName(name); }, "name"_a, "Rename node.")
             .def("get_type", &ComponentType, "Read component type.")
             .def("is_valid", [](const ObjectHandle& obj)
             {
@@ -53,7 +53,8 @@ namespace Script
                 }
                 auto it = state.Nodes.find(obj.Id);
                 return Engine::GetEngineInstance() && state.SceneRevision == obj.Scene.Revision &&
-                    it != state.Nodes.end() && it->second.Component->GetSceneOwner() == state.Scene.get();
+                    it != state.Nodes.end() && it->second.Component->GetSceneObjectId() &&
+                    it->second.Component->GetSceneOwner() == state.Scene.get();
             }, "Check attachment and node identity.")
             .def("is_visible", [](const ObjectHandle& obj) { return obj.GetComponent().IsVisible(); }, "Read mesh or light hint visibility.")
             .def("set_visible", [](const ObjectHandle& obj, bool visible) { obj.GetComponent().SetVisible(visible); },

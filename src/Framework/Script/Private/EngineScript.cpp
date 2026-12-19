@@ -97,7 +97,8 @@ namespace Script
                         }
                         bool callable = PyCallable_Check(member.ptr()) != 0;
                         bool writable = py::hasattr(member, "fset") && !member.attr("fset").is_none();
-                        bool destructive = name == "clear" || name == "remove_object" || name == "set_mesh" || name == "set_material";
+                        bool destructive = name == "clear" || name == "remove_object" || name == "remove_objects" ||
+                            name == "set_mesh" || name == "set_material";
                         bool changes = writable || name.starts_with("set_") || name.starts_with("add_") ||
                             name.starts_with("create_") || name == "load_asset" || name == "look_at" || name.starts_with("log");
                         auto doc = member.attr("__doc__");

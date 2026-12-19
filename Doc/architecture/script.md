@@ -14,9 +14,9 @@ Script 是 [Engine](engine.md) 上层可选用的嵌入式脚本模块。宿主�
 
 ## 场景调用链
 
-以 `scene.add_cube()` 为例，[SceneBinding](../../src/Framework/Script/Private/Bindings/SceneBinding.cpp) 校验控制线程和场景代次，通过 [StaticMeshAsset::CreateShape](../../src/Framework/Engine/Private/Shape.cpp) 获取当前场景复用的基础形状，为每个节点创建独立 StaticMeshComponent，调用 [SceneInterface](../../src/Framework/Engine/PublicHeader/SceneInterface.h) 的 AddPrimitive 和 FlushPendingUpdates。更改材质走 [StaticMeshComponent](../../src/Framework/Engine/Private/StaticMeshComponent.cpp) 的槽位实例接口。光源、相机和设置调用各自的 Engine 公共接口。
+以 `scene.add_cube()` 为例，[SceneBinding](../../src/Framework/Script/Private/Bindings/SceneBinding.cpp) 校验控制线程和场景代次，通过 [StaticMeshAsset::CreateShape](../../src/Framework/Engine/Private/Shape.cpp) 获取当前场景复用的基础形状，为每个节点创建独立 StaticMeshComponent，调用 [SceneInterface](../../src/Framework/Engine/PublicHeader/SceneInterface.h) 的 AddObjects 和 FlushPendingUpdates。更改材质走 [StaticMeshComponent](../../src/Framework/Engine/Private/StaticMeshComponent.cpp) 的槽位实例接口。光源、相机和设置调用各自的 Engine 公共接口。
 
-SceneInterface 提供注册、移除和更新，未提供宿主对象目录。脚本只枚举和移除自己在当前绑定中创建的节点。已有编辑器节点的命名、选择、工程存储和撤销仍由宿主管理。脚本执行时机也由宿主安排。
+SceneInterface 按场景提供非拥有组件登记表及[变更通知](../key_implemetion/performance/Delegate.md)，登记 ID 与脚本句柄、工程节点 ID 独立。脚本只枚举和移除自己在当前绑定中创建的节点。已有编辑器节点的命名、选择、工程存储和撤销仍由宿主管理。脚本执行时机也由宿主安排。
 
 ## 绑定描述与编辑器调用
 

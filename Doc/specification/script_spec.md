@@ -52,7 +52,7 @@ if (!result.bSuccess)
 }
 ```
 
-每次 SetScene 都会清理上次绑定的脚本节点并切换代次，绑定一次即可。后续可通过 ExecuteFile 执行脚本。替换或释放场景前在安全阶段调用 `script.SetScene(nullptr)`，再按依赖逆序关闭模块。ResetContext 清空默认全局变量，已创建节点继续存在。需要删除节点时显式调用 remove_object 或 clear。
+每次 SetScene 都会清理上次绑定的脚本节点并切换代次，绑定一次即可。后续可通过 ExecuteFile 执行脚本。替换或释放场景前在安全阶段调用 `script.SetScene(nullptr)`，再按依赖逆序关闭模块。ResetContext 清空默认全局变量，已创建节点继续存在。需要删除节点时显式调用 remove_object、remove_objects 或 clear。
 
 ## 执行结果与查询
 
@@ -101,7 +101,7 @@ print(add["Parameters"], add["SupportedParameters"]["SpotLight"], add["Example"]
 | [设置](../../src/Framework/Script/Private/Bindings/RenderSettingBinding.cpp) | Scene 可读写 gi_enabled、gi_method（GI.ScreenSpace 或 GI.Flux）、draw_grid、resolution（Resolution 预设）与 transparency_view（TransparencyView 枚举）。 |
 | 运行信息与日志 | is_running() 查询 Engine，log、log_warning、log_error 进入现有日志系统。 |
 
-批处理使用 `scene.add_static_mesh_batch(mesh, transforms)`、`scene.add_cubes_batch(transforms)`、`scene.add_point_lights_batch([dict(position=(0, 4, 0), color=(1, 1, 1), intensity=20, radius=8)])` 和 `scene.set_transforms_batch(objects, transforms)`。C++ 循环创建独立组件，未承诺 GPU Instancing。参见 [ScriptTests.cpp 中的批量创建测试](../../src/Framework/Script/Tests/ScriptTests.cpp)。
+批处理使用 `scene.add_static_mesh_batch(mesh, transforms)`、`scene.add_cubes_batch(transforms)`、`scene.add_point_lights_batch([dict(position=(0, 4, 0), color=(1, 1, 1), intensity=20, radius=8)])`、`scene.set_transforms_batch(objects, transforms)` 和 `scene.remove_objects(objects)`。先检查句柄及参数，再通过引擎批量接口提交。重复传入同一个有效删除句柄只移除一次。场景树由[场景事件](../key_implemetion/performance/Delegate.md#场景树与选择)刷新。C++ 循环创建独立组件，未承诺 GPU Instancing。参见 [ScriptTests.cpp 中的批量创建测试](../../src/Framework/Script/Tests/ScriptTests.cpp)。
 
 ## 如何新增绑定
 

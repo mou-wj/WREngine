@@ -481,7 +481,7 @@ namespace Editor
         }
     }
 
-    size_t EditorApplication::GetSceneObjectCount() const { return m_Scene ? m_Scene->GetObjects().size() : 0; }
+    size_t EditorApplication::GetSceneObjectCount() const { return m_Scene && m_Scene->GetSceneInterface() ? m_Scene->GetSceneInterface()->GetRegisteredObjects().size() : 0; }
     void EditorApplication::ImportResources(const std::vector<std::filesystem::path>& files)
     {
         if (m_ProjectDirectory.empty()) throw std::runtime_error("Open a project before importing resources");
