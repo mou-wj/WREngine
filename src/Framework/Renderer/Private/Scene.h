@@ -250,10 +250,13 @@ namespace Renderer {
         // -------------------------------------------------------------------------
         // Game-thread scene registration interface.
         // -------------------------------------------------------------------------
-        void AddPrimitive(Engine::PrimitiveComponent* component) override;
-        void RemovePrimitive(Engine::PrimitiveComponent* component) override;
-        void AddLight(Engine::LightComponent* component) override;
-        void RemoveLight(Engine::LightComponent* component) override;
+    private:
+        bool AddPrimitiveInternal(Engine::PrimitiveComponent* component) override;
+        void RemovePrimitiveInternal(Engine::PrimitiveComponent* component) override;
+        bool AddLightInternal(Engine::LightComponent* component, bool bBatch) override;
+        void RemoveLightInternal(Engine::LightComponent* component) override;
+
+    public:
         // -------------------------------------------------------------------------
         // Render-thread scene update and query interface.
         // -------------------------------------------------------------------------

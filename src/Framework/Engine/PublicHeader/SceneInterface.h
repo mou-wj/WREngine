@@ -2,6 +2,8 @@
 // Interface-only scene abstraction for Renderer-side access.
 #pragma once
 #include "EngineExport.h"
+#include "Delegates/SceneDelegates.h"
+#include <map>
 #include "Math.hpp"
 #include <cstdint>
 #include <functional>
@@ -16,6 +18,14 @@ namespace Engine {
     class LightComponent;
     class SceneComponent;
     class SceneView; // View data passed to rendering.
+
+    struct SceneTransformUpdate
+    {
+        SceneComponent* Component;
+        Core::Float3 Position;
+        Core::Float3 Rotation;
+        Core::Float3 Scale;
+    };
 
     using FrameIndex = uint64_t;
 
@@ -105,16 +115,37 @@ namespace Engine {
         // -------------------------------------------------------------------------
         // Component registration; implementations queue pending scene updates.
         // -------------------------------------------------------------------------
-        virtual void AddPrimitive(PrimitiveComponent* component) = 0;
-        virtual void RemovePrimitive(PrimitiveComponent* component) = 0;
-        virtual void AddLight(LightComponent* component) = 0;
-        virtual void RemoveLight(LightComponent* component) = 0;
+        void AddPrimitive(PrimitiveComponent* component);
+        void RemovePrimitive(PrimitiveComponent* component);
+        void AddLight(LightComponent* component);
+        void RemoveLight(LightComponent* component);
+        bool AddObject(SceneComponent* component);
+        bool RemoveObject(SceneComponent* component);
+        size_t SetTransforms(std::span<const SceneTransformUpdate> updates);
+        size_t AddObjects(std::span<SceneComponent* const> components);
+        size_t RemoveObjects(std::span<SceneComponent* const> components);
+        SceneDelegates& GetDelegates() { return m_Delegates; }
+        const auto& GetRegisteredObjects() const { return m_Objects; }
+        SceneComponent* FindObject(SceneObjectId id) const;
+
         virtual void FlushPendingUpdates() = 0;
         virtual void NotifyComponentChanged(SceneComponent* component) = 0;
         // Called externally to process pending global distance field block updates.
         virtual bool UpdateGlobalDistanceFieldIfNeeded() = 0;
 
     private:
+        friend class SceneComponent;
+        virtual bool AddPrimitiveInternal(PrimitiveComponent* component) = 0;
+        virtual bool AddLightInternal(LightComponent* component, bool bBatch) = 0;
+        virtual void RemovePrimitiveInternal(PrimitiveComponent* component) = 0;
+        virtual void RemoveLightInternal(LightComponent* component) = 0;
+        SceneObjectId RegisterObject(SceneComponent* component, bool bBatch);
+        SceneObjectId UnregisterObject(SceneComponent* component);
+        void NotifyObjectChanged(SceneObjectId id, EObjectChange change);
+
+        SceneDelegates m_Delegates;
+        std::map<SceneObjectId, SceneComponent*> m_Objects;
+        SceneObjectId m_NextObjectId = 1;
         SceneSetting m_SceneSetting;
     };
 } // namespace Engine

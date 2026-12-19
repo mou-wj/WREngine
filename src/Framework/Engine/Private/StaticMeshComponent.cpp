@@ -35,11 +35,12 @@ namespace Engine
         {
             throw std::invalid_argument("StaticMeshComponent requires a registered mesh resource");
         }
-        if (m_Mesh.get() != inMesh)
+        if (m_Mesh.get() == inMesh)
         {
-            m_MaterialInstances.clear();
-            m_OverrideMaterials.clear();
+            return;
         }
+        m_MaterialInstances.clear();
+        m_OverrideMaterials.clear();
         m_MeshAsset = std::move(asset);
         m_Mesh = std::move(resource);
 
@@ -47,7 +48,7 @@ namespace Engine
         UpdateWorldTransform();
 
         // Need recreate SceneProxy
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     void StaticMeshComponent::SetMaterial(uint32_t slotIndex, MaterialInterface* material)
@@ -55,11 +56,15 @@ namespace Engine
         auto asset = material ? material->GetAsset() : nullptr;
         if (material && (!asset || material != asset->GetMaterial()))
             throw std::invalid_argument("SetMaterial requires the base material registered for the asset");
+        if (!GetMaterialInstance(slotIndex) && (slotIndex < m_OverrideMaterials.size() ? m_OverrideMaterials[slotIndex] == asset : !asset))
+        {
+            return;
+        }
         if (slotIndex >= m_OverrideMaterials.size()) m_OverrideMaterials.resize(slotIndex + 1);
         if (slotIndex >= m_MaterialInstances.size()) m_MaterialInstances.resize(slotIndex + 1);
         m_MaterialInstances[slotIndex].reset();
         m_OverrideMaterials[slotIndex] = std::move(asset);
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     MaterialInterface* StaticMeshComponent::GetMaterial(uint32_t slotIndex) const
@@ -89,14 +94,18 @@ namespace Engine
         if (slotIndex >= m_MaterialInstances.size()) m_MaterialInstances.resize(slotIndex + 1);
         auto* result = instance.get();
         m_MaterialInstances[slotIndex] = std::move(instance);
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
         return result;
     }
 
     void StaticMeshComponent::ResetMaterialInstance(uint32_t slotIndex)
     {
-        if (slotIndex < m_MaterialInstances.size()) m_MaterialInstances[slotIndex].reset();
-        MarkRenderStateDirty();
+        if (!GetMaterialInstance(slotIndex))
+        {
+            return;
+        }
+        m_MaterialInstances[slotIndex].reset();
+        NotifyPropertyChanged();
     }
 
     PrimitiveSceneProxy*

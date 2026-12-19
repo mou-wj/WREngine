@@ -1,5 +1,6 @@
 #pragma once
 #include "MaterialCore.h"
+#include "Delegates/MaterialDelegates.h"
 #include "MaterialParameter.h"
 #include <optional>
 
@@ -69,6 +70,7 @@ class ENGINE_API MaterialInterface
 {
 public:
     virtual ~MaterialInterface() = default;
+    MaterialDelegates& GetDelegates() { return m_Delegates; }
     virtual const Material* GetMaterial() const = 0;
     virtual std::shared_ptr<MaterialAsset> GetAsset() const = 0;
     virtual uint64_t GetRevision() const = 0;
@@ -91,6 +93,10 @@ public:
 protected:
     std::shared_ptr<MaterialShaderSlot> _shaderSlot = std::make_shared<MaterialShaderSlot>();
     virtual bool SetParameterValueImpl(std::unique_ptr<MaterialParameter> parameter) = 0;
+    void NotifyChanged(EMaterialChange change);
+
+private:
+    MaterialDelegates m_Delegates;
 };
 
 class ENGINE_API Material : public MaterialInterface

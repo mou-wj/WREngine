@@ -1,4 +1,5 @@
 #include "AssetManager.h"
+#include "Engine.h"
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -47,13 +48,16 @@ AssetSP AssetManager::LoadSyncInternal(const std::string& path, std::type_index 
     uint64_t generation = 0;
     bool ownsRequest = false;
     {
-        std::lock_guard lock(m_Mutex);
+        std::unique_lock lock(m_Mutex);
         if (m_bStopping) throw std::runtime_error("AssetManager is shutting down");
         if (auto asset = m_LoadedAssets[key].lock())
         {
             if (std::type_index(typeid(*asset)) != type)
                 throw std::invalid_argument("Asset type mismatch: " + key);
-            m_ResidentAssets[key] = asset;
+            if (m_ResidentAssets.emplace(key, asset).second)
+            {
+                Publish(lock, {{EAssetChange::Added, key}});
+            }
             return asset;
         }
         const auto it = m_Loading.find(key);
@@ -75,34 +79,45 @@ AssetSP AssetManager::LoadSyncInternal(const std::string& path, std::type_index 
     }
     if (!ownsRequest) return request->Future.get();
 
+    AssetSP asset;
+    bool added = false;
+    std::unique_lock<std::mutex> lock;
     try
     {
-        auto asset = factory(key);
+        asset = factory(key);
         if (!asset->Load())
         {
             LOG_ERROR("Failed to load asset: %s", key.c_str());
             asset.reset();
         }
         if (asset) AssetRegistry::Get().Register({asset->GetName(), key, type});
+        lock = std::unique_lock(m_Mutex);
+        if (asset)
         {
-            std::lock_guard lock(m_Mutex);
-            if (asset)
+            m_LoadedAssets[key] = asset;
+            if (generation == m_ResidencyGeneration && request->bKeepResident && !m_bStopping)
             {
-                m_LoadedAssets[key] = asset;
-                if (generation == m_ResidencyGeneration && request->bKeepResident && !m_bStopping) m_ResidentAssets[key] = asset;
+                added = m_ResidentAssets.emplace(key, asset).second;
             }
-            request->Promise.set_value(asset);
-            m_Loading.erase(key);
         }
-        return asset;
+        request->Promise.set_value(asset);
+        m_Loading.erase(key);
     }
     catch (...)
     {
-        std::lock_guard lock(m_Mutex);
+        if (!lock.owns_lock())
+        {
+            lock = std::unique_lock(m_Mutex);
+        }
         request->Promise.set_exception(std::current_exception());
         m_Loading.erase(key);
         throw;
     }
+    if (added)
+    {
+        Publish(lock, {{EAssetChange::Added, key}});
+    }
+    return asset;
 }
 
 void AssetManager::QueueLoad(std::function<void()> task)
@@ -128,15 +143,76 @@ void AssetManager::QueueLoad(std::function<void()> task)
         catch (...) { LOG_ERROR("Asset load task failed with an unknown exception"); }
 }
 
-void AssetManager::Unload(const std::string& path)
+void AssetManager::Publish(std::unique_lock<std::mutex>& lock, std::vector<AssetChange> changes)
 {
-    const auto key = NormalizePath(path);
-    AssetSP removed;
+    if (changes.empty())
+    {
+        return;
+    }
+    // Transfer completed operations in residency order. Worker threads never
+    // touch delegates, and listeners may query the manager without taking its lock twice.
+    if (!IsInEngineThread())
+    {
+        m_WorkerCompletions.push_back(std::move(changes));
+        return;
+    }
+    auto completions = std::move(m_WorkerCompletions);
+    lock.unlock();
+    for (const auto& batch : completions)
+    {
+        m_Delegates.OnAssetsChanged.Broadcast(batch);
+    }
+    m_Delegates.OnAssetsChanged.Broadcast(changes);
+}
+
+void AssetManager::DispatchLoadNotifications()
+{
+    if (!IsInEngineThread())
+    {
+        return;
+    }
+    std::vector<std::vector<AssetChange>> completions;
     {
         std::lock_guard lock(m_Mutex);
-        if (auto loading = m_Loading.find(key); loading != m_Loading.end()) loading->second->bKeepResident = false;
-        auto it = m_ResidentAssets.find(key);
-        if (it != m_ResidentAssets.end()) { removed = std::move(it->second); m_ResidentAssets.erase(it); }
+        completions.swap(m_WorkerCompletions);
+    }
+    for (const auto& batch : completions)
+    {
+        m_Delegates.OnAssetsChanged.Broadcast(batch);
+    }
+}
+
+void AssetManager::Unload(const std::string& path)
+{
+    UnloadMany({&path, 1});
+}
+
+void AssetManager::UnloadMany(std::span<const std::string> paths)
+{
+    std::vector<std::string> keys;
+    keys.reserve(paths.size());
+    for (const auto& path : paths)
+    {
+        keys.push_back(NormalizePath(path));
+    }
+    std::vector<AssetChange> changes;
+    std::vector<AssetSP> removed;
+    {
+        std::unique_lock lock(m_Mutex);
+        for (const auto& key : keys)
+        {
+            if (auto loading = m_Loading.find(key); loading != m_Loading.end())
+            {
+                loading->second->bKeepResident = false;
+            }
+            if (auto it = m_ResidentAssets.find(key); it != m_ResidentAssets.end())
+            {
+                removed.push_back(std::move(it->second));
+                m_ResidentAssets.erase(it);
+                changes.push_back({EAssetChange::Removed, key});
+            }
+        }
+        Publish(lock, std::move(changes));
     }
 }
 
@@ -152,11 +228,16 @@ std::vector<AssetSP> AssetManager::GetResidentAssets() const
 void AssetManager::Clear()
 {
     std::unordered_map<std::string, AssetSP> removed;
+    std::unique_lock lock(m_Mutex);
+    ++m_ResidencyGeneration;
+    removed.swap(m_ResidentAssets);
+    std::vector<AssetChange> changes;
+    changes.reserve(removed.size());
+    for (const auto& [key, asset] : removed)
     {
-        std::lock_guard lock(m_Mutex);
-        ++m_ResidencyGeneration;
-        removed.swap(m_ResidentAssets);
+        changes.push_back({EAssetChange::Removed, key});
     }
+    Publish(lock, std::move(changes));
 }
 
 void AssetManager::WaitForLoads()
@@ -178,6 +259,7 @@ void AssetManager::WaitForLoads()
             catch (...) { LOG_ERROR("Asset load task failed with an unknown exception"); }
         for (auto& request : requests) request.wait();
     }
+    DispatchLoadNotifications();
 }
 
 void AssetManager::Shutdown()
@@ -194,6 +276,11 @@ void AssetManager::UpdateSourcePaths(const std::string& source, const std::strin
 {
     const auto oldRoot=NormalizePath(source);
     const auto newRoot=destination.empty() ? std::string{} : NormalizePath(destination);
+    if (newRoot == oldRoot)
+    {
+        return;
+    }
+    std::vector<AssetChange> changes;
     const auto matches=[&](const std::string& path) {
         return path==oldRoot || (path.starts_with(oldRoot) && path.size()>oldRoot.size() &&
             (path[oldRoot.size()]=='/' || path[oldRoot.size()]=='#'));
@@ -201,7 +288,7 @@ void AssetManager::UpdateSourcePaths(const std::string& source, const std::strin
     // Drop detached file metadata outside the manager lock.
     std::vector<AssetSP> removed;
     {
-        std::lock_guard lock(m_Mutex);
+        std::unique_lock lock(m_Mutex);
         if (!m_Loading.empty() || !m_Tasks.empty()) throw std::logic_error("WaitForLoads is required before changing source files");
         std::vector<std::pair<std::string,std::weak_ptr<IAsset>>> relocated;
         std::vector<std::pair<std::string,AssetSP>> residents;
@@ -220,8 +307,17 @@ void AssetManager::UpdateSourcePaths(const std::string& source, const std::strin
         }
         for (auto it=m_ResidentAssets.begin();it!=m_ResidentAssets.end();) {
             if (!matches(it->first)) { ++it; continue; }
-            if (newRoot.empty()) removed.push_back(std::move(it->second));
-            else residents.emplace_back(newRoot+it->first.substr(oldRoot.size()),std::move(it->second));
+            if (newRoot.empty())
+            {
+                changes.push_back({EAssetChange::Removed, it->first});
+                removed.push_back(std::move(it->second));
+            }
+            else
+            {
+                auto newKey = newRoot + it->first.substr(oldRoot.size());
+                changes.push_back({EAssetChange::Moved, it->first, newKey});
+                residents.emplace_back(std::move(newKey), std::move(it->second));
+            }
             it=m_ResidentAssets.erase(it);
         }
         for (auto& [path,asset]:relocated) m_LoadedAssets.insert_or_assign(path,std::move(asset));
@@ -229,6 +325,7 @@ void AssetManager::UpdateSourcePaths(const std::string& source, const std::strin
             if (auto found=m_ResidentAssets.find(path);found!=m_ResidentAssets.end()) removed.push_back(std::move(found->second));
             m_ResidentAssets.insert_or_assign(path,std::move(asset));
         }
+        Publish(lock, std::move(changes));
     }
 }
 

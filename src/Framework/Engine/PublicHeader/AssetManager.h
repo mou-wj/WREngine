@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Asset.h"
+#include "Delegates/AssetDelegates.h"
 #include "AssetRegistry.h"
 // Compatibility includes: existing callers may still include only AssetManager.h.
 #include "TextureAsset.h"
@@ -68,7 +69,10 @@ public:
     }
 
     // Release file asset residency. Runtime resource retirement is independent.
+    AssetDelegates& GetDelegates() { return m_Delegates; }
+    void DispatchLoadNotifications();
     void Unload(const std::string& path);
+    void UnloadMany(std::span<const std::string> paths);
     void Clear();
     std::vector<AssetSP> GetResidentAssets() const;
     void WaitForLoads();
@@ -102,6 +106,9 @@ private:
     AssetSP FindLoaded(const std::string& path) const;
     void QueueLoad(std::function<void()> task);
 
+    void Publish(std::unique_lock<std::mutex>& lock, std::vector<AssetChange> changes);
+    AssetDelegates m_Delegates;
+    std::vector<std::vector<AssetChange>> m_WorkerCompletions;
     mutable std::mutex m_Mutex;
     std::unordered_map<std::string, AssetSP> m_ResidentAssets;
     std::unordered_map<std::string, std::weak_ptr<IAsset>> m_LoadedAssets;

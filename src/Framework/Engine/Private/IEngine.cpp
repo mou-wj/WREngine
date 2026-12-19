@@ -1,4 +1,5 @@
 #include "IEngine.h"
+#include "AssetManager.h"
 #include <iostream>
 #include "Module.h"
 #include "RenderThread.h"
@@ -19,7 +20,7 @@ namespace Engine {
 
     void IEngine::Tick(float deltaTime)
     {
-        // 额外游戏逻辑
+        AssetManager::Get().DispatchLoadNotifications();
     }
 
     void IEngine::Shutdown()

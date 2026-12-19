@@ -10,10 +10,28 @@ namespace Engine
     {
     }
 
+    void SceneComponent::SetName(const std::string& name)
+    {
+        if (m_Name == name)
+        {
+            return;
+        }
+        m_Name = name;
+        if (_sceneOwner)
+        {
+            _sceneOwner->NotifyObjectChanged(m_SceneObjectId, EObjectChange::Name);
+        }
+    }
+
     void SceneComponent::SetVisible(bool visible)
     {
         if (_bVisible==visible) return;
-        _bVisible=visible; MarkRenderStateDirty();
+        _bVisible = visible;
+        MarkRenderStateDirty();
+        if (_sceneOwner)
+        {
+            _sceneOwner->NotifyObjectChanged(m_SceneObjectId, EObjectChange::Visibility);
+        }
     }
     void SceneComponent::DescribeProperties(std::vector<ComponentProperty>& properties)
     {
@@ -53,9 +71,9 @@ namespace Engine
     {
         Detach();
 
-        for (SceneComponent* child : _children)
+        while (!_children.empty())
         {
-            child->_parent = nullptr;
+            _children.back()->Detach();
         }
     }
 
@@ -66,10 +84,18 @@ namespace Engine
             return;
         }
 
+        for (auto* ancestor = parent; ancestor; ancestor = ancestor->_parent)
+        {
+            if (ancestor == this)
+            {
+                return;
+            }
+        }
         Core::Mat4 worldTransform = GetComponentTransform();
-
-        Detach(false);
-
+        if (_parent)
+        {
+            std::erase(_parent->_children, this);
+        }
         _parent = parent;
 
         if (_parent)
@@ -96,33 +122,15 @@ namespace Engine
         }
 
         MarkTransformDirty();
+        if (_sceneOwner)
+        {
+            _sceneOwner->NotifyObjectChanged(m_SceneObjectId, EObjectChange::Hierarchy);
+        }
     }
 
     void SceneComponent::Detach(bool keepWorldTransform)
     {
-        if (!_parent)
-        {
-            return;
-        }
-
-        Core::Mat4 worldTransform = GetComponentTransform();
-
-        auto& siblings = _parent->_children;
-
-        siblings.erase(std::remove(siblings.begin(), siblings.end(), this), siblings.end());
-
-        _parent = nullptr;
-
-        if (keepWorldTransform)
-        {
-            _localLocation = Core::GetTranslation(worldTransform);
-
-            _localRotation = Core::GetEulerRotation(worldTransform);
-
-            _localScale = Core::GetScale(worldTransform);
-        }
-
-        MarkTransformDirty();
+        AttachTo(nullptr, keepWorldTransform);
     }
 
     SceneComponent*
@@ -139,7 +147,14 @@ namespace Engine
 
     void SceneComponent::SetSceneOwner(SceneInterface* owner)
     {
-        _sceneOwner = owner;
+        if (owner)
+        {
+            owner->AddObject(this);
+        }
+        else if (_sceneOwner)
+        {
+            _sceneOwner->RemoveObject(this);
+        }
     }
 
     SceneInterface* SceneComponent::GetSceneOwner() const
@@ -157,50 +172,55 @@ namespace Engine
         return nullptr;
     }
 
+    bool SceneComponent::ApplyLocalTransform(const Core::Float3& location, const Core::Float3& rotation, const Core::Float3& scale)
+    {
+        if (_localLocation == location && _localRotation == rotation && _localScale == scale)
+        {
+            return false;
+        }
+        _localLocation = location;
+        _localRotation = rotation;
+        _localScale = scale;
+        MarkTransformDirty();
+        return true;
+    }
+
+    void SceneComponent::SetLocalTransform(const Core::Float3& location, const Core::Float3& rotation, const Core::Float3& scale)
+    {
+        if (ApplyLocalTransform(location, rotation, scale) && _sceneOwner)
+        {
+            _sceneOwner->NotifyObjectChanged(m_SceneObjectId, EObjectChange::Transform);
+        }
+    }
+
     void SceneComponent::SetLocalLocation(const Core::Float3& location)
     {
-        _localLocation = location;
-        MarkTransformDirty();
+        SetLocalTransform(location, _localRotation, _localScale);
     }
 
     void SceneComponent::SetLocalRotation(const Core::Float3& rotation)
     {
-        _localRotation = rotation;
-        MarkTransformDirty();
+        SetLocalTransform(_localLocation, rotation, _localScale);
     }
 
     void SceneComponent::SetLocalScale(const Core::Float3& scale)
     {
-        _localScale = scale;
-        MarkTransformDirty();
+        SetLocalTransform(_localLocation, _localRotation, scale);
     }
 
     void SceneComponent::SetWorldLocation(const Core::Float3& location)
     {
-        if (!_parent)
-        {
-            _localLocation = location;
-        }
-        else
-        {
-            Core::Mat4 parentInverse = Core::Inverse(_parent->GetComponentTransform());
-
-            _localLocation = Core::TransformPoint(parentInverse, location);
-        }
-
-        MarkTransformDirty();
+        SetLocalLocation(_parent ? Core::TransformPoint(Core::Inverse(_parent->GetComponentTransform()), location) : location);
     }
 
     void SceneComponent::SetWorldRotation(const Core::Float3& rotation)
     {
-        _localRotation = rotation;
-        MarkTransformDirty();
+        SetLocalRotation(rotation);
     }
 
     void SceneComponent::SetWorldScale(const Core::Float3& scale)
     {
-        _localScale = scale;
-        MarkTransformDirty();
+        SetLocalScale(scale);
     }
 
     const Core::Float3&
@@ -282,6 +302,15 @@ namespace Engine
         if (auto* owner = GetSceneOwner())
         {
             owner->NotifyComponentChanged(this);
+        }
+    }
+
+    void SceneComponent::NotifyPropertyChanged()
+    {
+        MarkRenderStateDirty();
+        if (_sceneOwner)
+        {
+            _sceneOwner->NotifyObjectChanged(m_SceneObjectId, EObjectChange::Properties);
         }
     }
 

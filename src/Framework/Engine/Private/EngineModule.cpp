@@ -1,4 +1,5 @@
 #include "EngineModule.h"
+#include <thread>
 #include "IEngine.h"
 #include "DistanceFieldMgr.h"
 #include "AssetManager.h"
@@ -6,6 +7,10 @@
 #include "EnvironmentLightResourceManager.h"
 #include "RenderThread.h"
 namespace Engine {
+
+    // Engine.dll is loaded on the host control thread before any worker is started.
+    static const auto EngineThread = std::this_thread::get_id();
+    bool IsInEngineThread() { return std::this_thread::get_id() == EngineThread; }
 
     std::unique_ptr<Engine> EngineObj;
     EngineModule::EngineModule() {

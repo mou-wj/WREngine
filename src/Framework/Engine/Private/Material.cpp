@@ -1,6 +1,7 @@
 #include "Material.h"
 #include "MaterialAsset.h"
 #include "TextureAsset.h"
+#include "Engine.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -64,6 +65,14 @@ Material::Material()
         m_DefaultParameters.emplace(key,std::move(parameter));
     }
 }
+void MaterialInterface::NotifyChanged(EMaterialChange change)
+{
+    if (IsInEngineThread())
+    {
+        m_Delegates.OnMaterialChanged.Broadcast(*this, change);
+    }
+}
+
 void Material::SetBlendMode(EBlendMode mode)
 {
     if (mode != EBlendMode::Opaque && mode != EBlendMode::Masked && !IsTransparentBlend(mode))
@@ -72,6 +81,7 @@ void Material::SetBlendMode(EBlendMode mode)
     m_RenderState.BlendMode = mode;
     ++m_Revision; ++m_Revisions.RenderState;
     m_CachedProxy.reset();
+    NotifyChanged(EMaterialChange::RenderState);
 }
 void Material::SetShadingModel(EShadingModel model)
 {
@@ -83,6 +93,7 @@ void Material::SetShadingModel(EShadingModel model)
     m_ShadingModel = model;
     ++m_Revision; ++m_Revisions.Compilation; ++m_Revisions.RenderState;
     m_Resource.reset(); m_CachedProxy.reset();
+    NotifyChanged(EMaterialChange::RenderState);
 }
 void Material::SetTwoSided(bool bTwoSided)
 {
@@ -90,6 +101,7 @@ void Material::SetTwoSided(bool bTwoSided)
     m_RenderState.bTwoSided = bTwoSided;
     ++m_Revision; ++m_Revisions.RenderState;
     m_CachedProxy.reset();
+    NotifyChanged(EMaterialChange::RenderState);
 }
 void Material::SetCullMode(RHI::ERHICullMode mode)
 {
@@ -99,6 +111,7 @@ void Material::SetCullMode(RHI::ERHICullMode mode)
     m_RenderState.CullMode = mode;
     ++m_Revision; ++m_Revisions.RenderState;
     m_CachedProxy.reset();
+    NotifyChanged(EMaterialChange::RenderState);
 }
 bool Material::SetParameterValueImpl(std::unique_ptr<MaterialParameter> parameter)
 {
@@ -106,6 +119,7 @@ bool Material::SetParameterValueImpl(std::unique_ptr<MaterialParameter> paramete
     if (!StoreParameter(m_DefaultParameters,std::move(parameter))) return false;
     ++m_Revision; ++m_Revisions.Parameters;
     m_CachedProxy.reset();
+    NotifyChanged(EMaterialChange::Parameters);
     return true;
 }
 bool Material::ResetParameter(const std::string& name, EMaterialParameterType type)
@@ -160,6 +174,7 @@ bool MaterialInstance::SetParameterValueImpl(std::unique_ptr<MaterialParameter> 
     ValidateMaterialParameter(*parameter,true);
     if (!StoreParameter(m_OverriddenParameters,std::move(parameter))) return false;
     ++m_Revision; m_CachedProxy.reset();
+    NotifyChanged(EMaterialChange::Parameters);
     return true;
 }
 bool MaterialInstance::HasOverride(const std::string& name, EMaterialParameterType type) const
@@ -170,11 +185,13 @@ bool MaterialInstance::ResetParameter(const std::string& name, EMaterialParamete
 {
     if (!m_OverriddenParameters.erase(ParameterKey(name,type))) return false;
     ++m_Revision; m_CachedProxy.reset();
+    NotifyChanged(EMaterialChange::Parameters);
     return true;
 }
 void MaterialInstance::ResetAllParameters()
 {
     if (m_OverriddenParameters.empty()) return;
     m_OverriddenParameters.clear(); ++m_Revision; m_CachedProxy.reset();
+    NotifyChanged(EMaterialChange::Parameters);
 }
 }

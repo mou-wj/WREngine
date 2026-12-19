@@ -287,10 +287,13 @@ Builder 和附件是本次图的借用对象，不允许跨图保存。捕获到
 ```cpp
 class ENGINE_API SceneInterface {
 public:
-    virtual void AddPrimitive(PrimitiveComponent* Component) = 0;
-    virtual void RemovePrimitive(PrimitiveComponent* Component) = 0;
-    virtual void AddLight(LightComponent* Component) = 0;
-    virtual void RemoveLight(LightComponent* Component) = 0;
+    void AddPrimitive(PrimitiveComponent* component);
+    void RemovePrimitive(PrimitiveComponent* component);
+    void AddLight(LightComponent* component);
+    void RemoveLight(LightComponent* component);
+    size_t AddObjects(std::span<SceneComponent* const> components);
+    size_t RemoveObjects(std::span<SceneComponent* const> components);
+    SceneDelegates& GetDelegates();
     virtual void FlushPendingUpdates() = 0;
     virtual void NotifyComponentChanged(SceneComponent* Component) = 0;
 };
@@ -303,6 +306,10 @@ public:
 - 通过 `SceneInterface` 统一触发场景变更、更新和同步
 
 从设计上看，它起到了“场景管理协议”的作用，属于引擎模块的中间枢纽。
+
+### 场景登记与数据变化通知
+
+[SceneInterface](../../src/Framework/Engine/Private/SceneInterface.cpp) 维护每个场景自己的组件登记 ID 和非拥有引用。组件由调用者持有。单个与批量入口在登记成功后通知订阅者，渲染代理创建和移除仍由 [Renderer 的 Scene](../../src/Framework/Renderer/Private/Scene.cpp) 提交原有命令。登记完成不表示 GPU 已完成工作。对象属性事件集中在场景上，材质与资产驻留变化分别由 MaterialInterface 和 AssetManager 发出。线程、批量和生命周期见 [Delegate](../key_implemetion/performance/Delegate.md)。
 
 ### SceneSetting 场景提示设置
 

@@ -306,21 +306,13 @@ namespace Renderer {
     }
 
 
-    void Scene::AddPrimitive(Engine::PrimitiveComponent* component)
+    bool Scene::AddPrimitiveInternal(Engine::PrimitiveComponent* component)
     {
-        if (!component)
-        {
-            return;
-        }
-        if (m_PrimitiveInfos.find(component) != m_PrimitiveInfos.end()) {
-            return;
-        }
-        component->SetSceneOwner(this);
         auto proxy = std::unique_ptr<Engine::PrimitiveSceneProxy>(component->CreateSceneProxy());
 
         if (!proxy)
         {
-            return;
+            return false;
         }
 
         SceneCommand command;
@@ -331,14 +323,11 @@ namespace Renderer {
         std::scoped_lock lock(m_PendingCommandMutex);
 
         m_PendingCommands.push_back(std::move(command));
+        return true;
     }
 
-    void Scene::RemovePrimitive(Engine::PrimitiveComponent* component)
+    void Scene::RemovePrimitiveInternal(Engine::PrimitiveComponent* component)
     {
-        if (m_PrimitiveInfos.find(component) == m_PrimitiveInfos.end()) {
-            return;
-        }
-        component->SetSceneOwner(nullptr);
         SceneCommand command;
         command.Type = ESceneCommandType::RemovePrimitive;
         command.PrimitiveComponent = component;
@@ -348,16 +337,9 @@ namespace Renderer {
         m_PendingCommands.push_back(std::move(command));
     }
 
-    void Scene::AddLight(Engine::LightComponent* component)
+    bool Scene::AddLightInternal(Engine::LightComponent* component, bool bBatch)
     {
-        if (!component)
-        {
-            return;
-        }
         std::scoped_lock lock(m_PendingCommandMutex);
-        if (m_LightInfos.find(component) != m_LightInfos.end()) {
-            return;
-        }
         if (component->GetLightType() == ELightType::Sky)
         {
             // Registration enables a light. Include queued removals/additions so
@@ -372,15 +354,17 @@ namespace Renderer {
                 else if (pending.Type == ESceneCommandType::AddLight && pending.LightComponent->GetLightType() == ELightType::Sky)
                     sky = pending.LightComponent;
             }
-            if (sky == component) return;
+            if (sky == component || (sky && bBatch))
+            {
+                return false;
+            }
             if (sky) throw std::invalid_argument("A scene can only have one enabled sky light; remove the current sky light before adding another");
         }
-        component->SetSceneOwner(this);
         auto proxy = std::unique_ptr<Engine::LightSceneProxy>(component->CreateSceneProxy());
 
         if (!proxy)
         {
-            return;
+            return false;
         }
 
         SceneCommand command;
@@ -389,17 +373,14 @@ namespace Renderer {
         command.LightProxy = std::move(proxy);
 
         m_PendingCommands.push_back(std::move(command));
+        return true;
     }
 
-    void Scene::RemoveLight(Engine::LightComponent* component)
+    void Scene::RemoveLightInternal(Engine::LightComponent* component)
     {
         if (GetSceneSetting().LightHintTarget == component) {
             GetSceneSetting().LightHintTarget = nullptr;
         }
-        if (m_LightInfos.find(component) == m_LightInfos.end()) {
-            return;
-        }
-        component->SetSceneOwner(nullptr);
         SceneCommand command;
         command.Type = ESceneCommandType::RemoveLight;
         command.LightComponent = component;

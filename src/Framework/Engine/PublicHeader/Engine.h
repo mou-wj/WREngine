@@ -15,6 +15,7 @@ namespace Engine {
     };
 
     ENGINE_API Engine* GetEngineInstance();
+    ENGINE_API bool IsInEngineThread();
 
 
 

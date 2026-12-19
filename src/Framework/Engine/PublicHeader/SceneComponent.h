@@ -1,6 +1,8 @@
 #pragma once
 
 #include <vector>
+#include <string>
+#include <cstdint>
 #include "Math.hpp"
 #include "EngineExport.h"
 #include "TypeIDCast.h"
@@ -17,6 +19,9 @@ namespace Engine
         virtual ~SceneComponent();
         DECLARE_TYPE_ID_BASE_TYPE(SceneComponent)
     public:
+        uint64_t GetSceneObjectId() const { return m_SceneObjectId; }
+        const std::string& GetName() const { return m_Name; }
+        void SetName(const std::string& name);
         bool IsVisible() const { return _bVisible; }
         void SetVisible(bool visible);
         // Append typed property descriptions. Derived components extend or filter
@@ -33,6 +38,7 @@ namespace Engine
 
         void SetSceneOwner(SceneInterface* owner);
         SceneInterface* GetSceneOwner() const;
+        void SetLocalTransform(const Core::Float3& location, const Core::Float3& rotation, const Core::Float3& scale);
         void SetLocalLocation(const Core::Float3& location);
 
         void SetLocalRotation(const Core::Float3& rotation);
@@ -75,6 +81,7 @@ namespace Engine
         virtual void OnTransformChanged();
 
         void MarkTransformDirty();
+        void NotifyPropertyChanged();
 
         void UpdateTransformIfDirty() const;
 
@@ -98,5 +105,11 @@ namespace Engine
         std::vector<SceneComponent*>
             _children;
         SceneInterface* _sceneOwner = nullptr;
+
+    private:
+        friend class SceneInterface;
+        bool ApplyLocalTransform(const Core::Float3& location, const Core::Float3& rotation, const Core::Float3& scale);
+        uint64_t m_SceneObjectId = 0;
+        std::string m_Name;
     };
 }

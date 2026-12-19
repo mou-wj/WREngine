@@ -58,3 +58,6 @@ if(MSVC)
 else()
     target_compile_options(${TARGET_NAME} PRIVATE -Wall -Wextra -Wpedantic)
 endif()
+
+add_executable(DelegateTests EXCLUDE_FROM_ALL Tests/DelegateTests.cpp)
+target_link_libraries(DelegateTests PRIVATE Engine)

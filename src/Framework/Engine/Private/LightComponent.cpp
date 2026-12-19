@@ -32,7 +32,7 @@ namespace Engine
     void LightComponent::SetEnabled(bool enabled)
     {
         if (_bEnabled==enabled) return;
-        _bEnabled=enabled; MarkRenderStateDirty();
+        _bEnabled=enabled; NotifyPropertyChanged();
     }
 
     void LightComponent::DescribeProperties(std::vector<ComponentProperty>& properties)
@@ -116,23 +116,35 @@ namespace Engine
 
     void LightComponent::SetColor(const Core::Float3& color)
     {
+        if (_color == color)
+        {
+            return;
+        }
         _color = color;
 
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     void LightComponent::SetIntensity(float intensity)
     {
+        if (_intensity == intensity)
+        {
+            return;
+        }
         _intensity = intensity;
 
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     void LightComponent::SetCastShadow(bool castShadow)
     {
+        if (_bCastShadow == castShadow)
+        {
+            return;
+        }
         _bCastShadow = castShadow;
 
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     const Core::Float3&
@@ -191,9 +203,13 @@ namespace Engine
     void LocalLightComponent::
         SetAttenuationRadius(float radius)
     {
+        if (_attenuationRadius == radius)
+        {
+            return;
+        }
         _attenuationRadius = radius;
 
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     float LocalLightComponent::
@@ -241,17 +257,25 @@ namespace Engine
     void SpotLightComponent::
         SetInnerConeAngle(float angle)
     {
+        if (_innerConeAngle == Core::DegToRad(angle))
+        {
+            return;
+        }
         _innerConeAngle = Core::DegToRad(angle);
 
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     void SpotLightComponent::
         SetOuterConeAngle(float angle)
     {
+        if (_outerConeAngle == Core::DegToRad(angle))
+        {
+            return;
+        }
         _outerConeAngle = Core::DegToRad(angle);
 
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     float SpotLightComponent::
@@ -292,8 +316,12 @@ namespace Engine
 
     void SkyLightComponent::SetEnvironmentResource(std::shared_ptr<const EnvironmentLightResource> environment)
     {
+        if (_environmentResource == environment)
+        {
+            return;
+        }
         _environmentResource = std::move(environment);
-        MarkRenderStateDirty();
+        NotifyPropertyChanged();
     }
 
     RenderCore::RenderTexture* SkyLightComponent::GetDiffuseIrradiance() const
