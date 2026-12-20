@@ -204,6 +204,10 @@ namespace Renderer {
         // Append view-local overlays to the same graph after all scene passes.
         // Each extension must declare its texture access in its pass parameters.
         for (const auto& view : views->GetViews()) {
+            if (sceneSetting.HighlightedObject && !bNativeOverlays)
+            {
+                sceneRenderer->AddSelectionHighlightPass(builder, view, sceneColorTexture, sceneSetting);
+            }
             if (sceneSetting.bDrawLightHints && sceneSetting.LightHintTarget) {
                 HintRender::AddLightPass(builder, view,
                     sceneRenderer->SceneTextures.SceneColor,
@@ -251,6 +255,11 @@ namespace Renderer {
         if (bNativeOverlays)
         {
             const auto& nativeView = sourceViews->GetViews().front();
+            // Keep selection changes out of temporal histories. Compare depths in the jittered render view.
+            if (sceneSetting.HighlightedObject)
+            {
+                sceneRenderer->AddSelectionHighlightPass(builder, views->GetViews().front(), output, sceneSetting);
+            }
             for (const auto& extension : nativeView.DrawExtensions)
             {
                 if (extension.Callback && extension.bColorOnlyAtOutputResolution)

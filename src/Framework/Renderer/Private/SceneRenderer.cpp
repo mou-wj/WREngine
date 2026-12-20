@@ -507,7 +507,9 @@ namespace Renderer {
         return indirectDraws;
     }
 
-    void SceneRenderer::AddPreDepthPass(RenderCore::RenderGraphBuilder& graphBuilder, const MeshBatchList& meshBatchList, const Core::Mat4& viewProj, RenderCore::RenderGraphTextureRef depth, std::optional<RHI::ERHICullMode> cullModeOverride)
+    void SceneRenderer::AddPreDepthPass(RenderCore::RenderGraphBuilder& graphBuilder, const MeshBatchList& meshBatchList,
+        const Core::Mat4& viewProj, RenderCore::RenderGraphTextureRef depth,
+        std::optional<RHI::ERHICullMode> cullModeOverride, bool bIncludeTransparent)
     {
         // 创建深度模板状态
         RHI::RHIDepthStencilStateDesc depthStencilDesc;
@@ -542,7 +544,7 @@ namespace Renderer {
                 flags.SupportsInstanceData = true;
                 vfFlags = flags.PackedFlags;
             }
-            if (!IsTransparentBlend(meshBatch.MaterialProxy->GetBlendMode())) {
+            if (bIncludeTransparent || !IsTransparentBlend(meshBatch.MaterialProxy->GetBlendMode())) {
                 const bool bMasked = meshBatch.MaterialProxy->GetBlendMode() == EBlendMode::Masked;
                 // 创建光栅化状态
                 RHI::RHIRasterizerStateDesc rasterizerDesc;

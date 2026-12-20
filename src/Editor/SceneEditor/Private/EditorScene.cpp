@@ -565,7 +565,9 @@ namespace Editor
         m_SelectedIndex = id ? projectIndex : -1;
         if (m_Scene)
         {
-            m_Scene->GetSceneSetting().LightHintTarget = dynamic_cast<Engine::LightComponent*>(component);
+            auto& settings = m_Scene->GetSceneSetting();
+            settings.LightHintTarget = dynamic_cast<Engine::LightComponent*>(component);
+            settings.HighlightedObject = dynamic_cast<Engine::StaticMeshComponent*>(component) ? id : 0;
         }
     }
     void EditorScene::SetTranslationTarget(Engine::SceneComponent* component)

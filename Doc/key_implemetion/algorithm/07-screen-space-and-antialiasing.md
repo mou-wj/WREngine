@@ -52,6 +52,23 @@ specular 分支计算了 roughness/Fresnel 权重，但当前返回的是原始 
 
 主视口以内部尺寸绘制 GBuffer、SSGI、场景深度、HDR 颜色和透明表面。超分输出到原有 RGBA8 视口，彩色交互叠加与 ImGui 保持原尺寸。GI 和 Virtual Geometry Viewer 使用各自的独立图。设备深度阈值在远处的世界距离意义会变宽，透明面没有单独运动向量。 [开关与验证](../../specification/renderer_spec.md#场景视口超分辨率)
 
+## 选中网格的轮廓和填充
+
+[EditorScene::SetSelection](../../../src/Editor/SceneEditor/Private/EditorScene.cpp) 写入选中网格的场景 ID。[RenderModule::RenderScene](../../../src/Framework/Renderer/Private/RenderModule.cpp) 在同步渲染命令中读取设置快照。常规视口在透明合成后、视图扩展前绘制高亮。启用超分或插帧预览时，在重建和插帧后、原分辨率交互轴之前合成，避免历史保留旧选择。无选中 ID 时不构建这两个步骤。
+
+1. [AddSelectionHighlightPass](../../../src/Framework/Renderer/Private/PostProcess/SelectionHighlight.cpp) 通过 FindObject 查询当前场景，跳过无效、不可见和无可用几何的目标。按 LOD0 的 Section 构建单实例批次，复制组件矩阵，不带入共用同一网格的其他实例。复用 [AddPreDepthPass](../../../src/Framework/Renderer/Private/SceneRenderer.cpp) 在当前视图大小的临时 D32 纹理 Selection.Depth 写入选中表面最近深度。首个批次清为 1，其他批次加载并继续深度测试。仅这次调用包含透明几何，原 HZB 遮挡体集合不变。
+2. [Selection.Highlight](../../../shaders/tools/SelectionHighlightPS.sf) 声明选中深度与场景深度为 SRV，以 Load/Store 加载并混合已有颜色，仅写 RGB。RDG 管理附件写入到读取的转换和临时纹理回收，无 CPU 读回、跨帧持有或额外等待。选中深度额外占用约 4 × 视图宽 × 视图高字节。绘制开销包括选中几何的一次深度绘制及按输出像素数线性增长的全屏合成。
+
+像素中心乘 OutputToDepth（内部尺寸除以输出尺寸），取整后减去视图原点得到选中深度局部坐标。场景深度使用加回原点的坐标。超分只在单个完整视图启用，此时原点为零。两张深度使用同一视图投影。标准深度区间为 [0,1]，选中深度等于 1 表示无覆盖。非负 D32 的位模式单调递增，选中深度最多比场景深度多两个浮点间隔仍判为可见，容纳两条顶点路径的舍入差异。该容差不适用于反转深度。
+
+轮廓只检测选中深度自身的孔洞和背景，越界样本忽略。可见像素沿四个方向检查一、二像素邻域，边缘输出亮黄。遮挡像素只检查一像素邻域，沿边缘切向每四像素绘制两像素，暗黄色混合权重 0.55。遮挡分界不会凭空切出一条新边。填充直接计算 `结果 = 原色 × (1 − 权重) + 高亮色 × 权重`。可见用 (1, 1, 0) 和 0.55，遮挡用 (0.86, 0.74, 0.36) 和 0.18。透明面不提供遮挡深度，具体边界见[功能约定](../../specification/renderer_spec.md#选中网格高亮)。
+
+### 高亮验证
+
+2026-12-21 Windows x64 Debug 配置与 Tests、Langcher 编译通过。运行 [SelectionHighlightTest](../../../src/Tests/MaterialShadingModelTest.cpp)，命令为 `Tests.exe -test=SelectionHighlightTest -rhi=Vulkan`，另用 DirectX12 和 OpenGL 重复。三后端均输出 SELECTION_HIGHLIGHT_TEST_OK 并正常退出。384 × 128 浮点颜色读回覆盖共享平面实例、裁剪孔洞、可见轮廓宽度、遮挡虚线间隔、填充、透明合成后高亮、取消选择、隐藏和删除。可见填充 RGB 约 (0.91, 0.638, 0.18)，改选后墙时同一像素为 (0.811, 0.294, 0.393)，Alpha 保持不变。
+
+Langcher.exe -app=Editor 确认首帧与正常关闭，未手动操作菜单或对超分和插帧下的动态画面做对照。全局 Shader 初始化仍报告 ScreenSpaceReflectionDepthPyramidCS 编译失败。DirectX12 记录清屏值与优化值不一致、深度绘制丢弃颜色输出的警告。原 Vulkan MaterialTransparencyTest 在修改前和修改后均未通过聚光阴影断言，详见[独立复现](../../dev/optimize/优化点-2026-11-22.md#trans-opt-03-alpha-mask-深度和阴影)。
+
 ## 如何复查
 
 先固定投影/深度与 normal 编码，再用已知平面和运动矢量检查每个中间结果；分别观察 depth mip、命中 UV、步数、diffuse/specular 项和 history。窗口有图不能证明算法正确，Shader 注册也不能证明缺失依赖已补齐。本轮没有执行这些新验证。

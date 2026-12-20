@@ -35,6 +35,8 @@ namespace Engine {
         High = 2
     };
 
+    enum class ESelectionHighlight : uint8_t { Outline, Fill };
+
     enum class ETransparencyView : uint32_t { Composite, Classification, SortOrder, Refraction };
 
     enum class ETransparencyMethod : uint8_t { Sorted, Weighted, LayeredRefraction };
@@ -71,6 +73,8 @@ namespace Engine {
         EFrameInterpolationView FrameInterpolationView = EFrameInterpolationView::Generated;
         bool bPreviewFrameInterpolation = false;
         bool bEnableGlobalIllumination = true;
+        SceneObjectId HighlightedObject = 0;
+        ESelectionHighlight SelectionHighlight = ESelectionHighlight::Outline;
         bool bDrawGrid = false;
         bool bDrawLightHints = false;
         // Borrowed light to visualize; nullptr draws no light hint. Remove the

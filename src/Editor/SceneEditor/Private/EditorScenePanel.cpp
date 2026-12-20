@@ -217,6 +217,14 @@ namespace Editor
                 auto& settings = scene->GetSceneSetting();
                 ImGui::PushItemWidth(245);
 
+                ImGui::SeparatorText("Selection");
+                const char* highlightModes[]{"Outline", "Fill"};
+                int highlight = static_cast<int>(settings.SelectionHighlight);
+                if (ImGui::Combo("Highlight", &highlight, highlightModes, IM_ARRAYSIZE(highlightModes)))
+                {
+                    settings.SelectionHighlight = static_cast<Engine::ESelectionHighlight>(highlight);
+                }
+
                 ImGui::SeparatorText("Transparency");
                 const char* transparencyViews[]{"Composite", "Classification", "Sort order", "Refraction"};
                 int transparencyView = static_cast<int>(settings.TransparencyView);

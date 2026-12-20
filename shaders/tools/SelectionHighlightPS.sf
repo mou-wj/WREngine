@@ -1,0 +1,42 @@
+#include "/Generated/ShaderParameters/SelectionHighlightParameters.sf"
+
+bool OutsideSilhouette(int2 coord)
+{
+    // Clipping at the viewport boundary is not an object edge.
+    if (any(coord < 0) || any(coord >= int2(SelectionViewport.zw)))
+    {
+        return false;
+    }
+    return SelectedDepth.Load(int3(coord, 0)).r >= 1.0;
+}
+
+float4 MainPS(float4 pixel : SV_Position) : SV_Target0
+{
+    int2 coord = int2(pixel.xy * OutputToDepth) - int2(SelectionViewport.xy);
+    float selected = SelectedDepth.Load(int3(coord, 0)).r;
+    if (selected >= 1.0)
+    {
+        return 0.0;
+    }
+    float scene = OpaqueDepth.Load(int3(coord + int2(SelectionViewport.xy), 0)).r;
+    // D32 in [0,1]. Allow two ULPs for differences between the depth and material vertex shaders.
+    bool visible = asuint(selected) <= asuint(scene) + 2u;
+    float3 tint = visible ? float3(1.0, 1.0, 0.0) : float3(0.86, 0.74, 0.36);
+    if (FillSelection != 0)
+    {
+        return float4(tint, visible ? 0.55 : 0.18);
+    }
+
+    // Find the silhouette independently of visibility so an occluder never creates an extra contour.
+    bool edgeX = OutsideSilhouette(coord + int2(1, 0)) || OutsideSilhouette(coord - int2(1, 0));
+    bool edgeY = OutsideSilhouette(coord + int2(0, 1)) || OutsideSilhouette(coord - int2(0, 1));
+    if (!visible)
+    {
+        // Alternate along the edge tangent, including horizontal and vertical silhouettes.
+        int along = edgeX ? coord.y : coord.x;
+        return (edgeX || edgeY) && (along & 3) < 2 ? float4(tint, 0.55) : 0.0;
+    }
+    bool edge = edgeX || edgeY || OutsideSilhouette(coord + int2(2, 0)) || OutsideSilhouette(coord - int2(2, 0)) ||
+        OutsideSilhouette(coord + int2(0, 2)) || OutsideSilhouette(coord - int2(0, 2));
+    return edge ? float4(tint, 1.0) : 0.0;
+}

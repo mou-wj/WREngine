@@ -70,7 +70,11 @@ namespace Renderer {
         static RENDERER_API void UploadShadowMapInfo(Renderer::Scene* scene, RenderCore::RenderGraphBuilder& graphBuilder);
         // Shared parameter preparation for independent deferred consumers as well as scene renderers.
         static void UpdateCascadeShadowInfo(Renderer::Scene* scene, RenderCore::RenderGraphBuilder& graphBuilder, const Engine::SceneView& view);
-        static void AddPreDepthPass(RenderCore::RenderGraphBuilder& graphBuilder,const MeshBatchList& meshBatchList,const Core::Mat4& viewProj, RenderCore::RenderGraphTextureRef depth, std::optional<RHI::ERHICullMode> cullModeOverride = std::nullopt);
+        void AddSelectionHighlightPass(RenderCore::RenderGraphBuilder& builder, const Engine::SceneView& view,
+            RenderCore::RenderGraphTextureRef color, const Engine::SceneSetting& settings);
+        static void AddPreDepthPass(RenderCore::RenderGraphBuilder& graphBuilder, const MeshBatchList& meshBatchList,
+            const Core::Mat4& viewProj, RenderCore::RenderGraphTextureRef depth,
+            std::optional<RHI::ERHICullMode> cullModeOverride = std::nullopt, bool bIncludeTransparent = false);
     protected:
         IndirectStaticMeshDraws BuildStaticMeshDraws(RenderCore::RenderGraphBuilder& builder,
             const Engine::SceneView& view, MeshBatchList& batches);

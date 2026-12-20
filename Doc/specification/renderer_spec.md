@@ -32,6 +32,12 @@ Masked 比较 `OpacityMask` 与 Opacity 纹理采样的乘积和 `AlphaCutoff`�
 
 `MaterialTransparencyTest` 读回线性场景颜色，分别检查排序、相交 Alpha 区段的累积、分层透射、遮罩孔洞与深度、Alpha 保留、吸收与水面遮挡，以及三类直接光源和 IBL。 [验证入口](../../src/Tests/MaterialShadingModelTest.cpp)
 
+## 选中网格高亮
+
+在 **Settings → Viewport Rendering → Selection → Highlight** 切换显示方式。场景树选中或鼠标拾取静态网格后立即生效。默认 Outline 用亮黄色实线描出可见轮廓，被不透明几何遮挡的轮廓用细暗黄虚线显示。Fill 对可见区域混入 55% 亮黄，对被遮挡区域混入 18% 柔和暗黄。切换模式不修改材质或工程数据。
+
+程序调用方可将 `SceneSetting::HighlightedObject` 设为当前场景中网格的 `GetSceneObjectId()`，设为 0 清除。通过 `SelectionHighlight` 指定模式。隐藏、已删除或未加载的对象不绘制。光源仍显示原有的范围提示。Masked 表面保留材质孔洞，透明表面按整个几何形状标记。透明前景不写场景深度，不会把后方轮廓变成虚线。详见[算法与验证](../key_implemetion/algorithm/07-screen-space-and-antialiasing.md#选中网格的轮廓和填充)。
+
 ## 场景视口超分辨率
 
 **Viewport Rendering** 窗口的 **Super Resolution** 分组控制主视口超分。默认关闭，启用后可在 Native 100%、Quality 67%、Balanced 59%、Performance 50% 和 Custom 25%–100% 间切换。比例作用于宽和高，50% 对应四分之一场景像素。可单独关闭时域历史来查看单帧重建，或检查低分辨率源、重建颜色、重投影颜色、历史权重、反遮挡和反应因子。

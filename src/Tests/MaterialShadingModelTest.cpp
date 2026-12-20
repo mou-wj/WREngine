@@ -737,6 +737,144 @@ namespace Test
     };
     REGISTER_RENDER_TEST("SceneGlobalIlluminationTest", SceneGlobalIlluminationTest);
 
+    class SelectionHighlightTest final : public MaterialSceneTestBase
+    {
+    public:
+        void Run() override
+        {
+            constexpr auto center = Height / 2 * Width + Width / 2;
+            auto front = MakeMaterial(EShadingModel::Unlit);
+            front->GetMaterial()->SetBlendMode(EBlendMode::Masked);
+            front->GetMaterial()->SetParameter("BaseColor", std::array<float, 4>{0.4f, 0.1f, 0.2f, 1});
+            RHITextureDesc maskDesc{};
+            maskDesc.Width = 2;
+            maskDesc.Height = 1;
+            maskDesc.Format = ERHIFormat::R8G8B8A8_UNorm;
+            maskDesc.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferDest;
+            auto maskTexture = std::make_shared<RenderTexture>(maskDesc);
+            maskTexture->InitRHIResource();
+            const std::array<uint8_t, 8> cutoutPixels{0, 0, 0, 255, 255, 255, 255, 255};
+            maskTexture->UploadData(cutoutPixels.data(), 0, 0);
+            front->GetMaterial()->SetParameter("Opacity", TextureAsset::Create("SelectionTestMask", maskTexture));
+
+            // Both objects share geometry. The mask has a hole on the left and blocks the wall on the right.
+            const auto background = MakeMaterial(EShadingModel::Unlit);
+            const auto plane = StaticMeshAsset::CreateShape(EBasicMeshShape::Plane);
+            StaticMeshComponent wall, cutout;
+            for (auto* component : {&wall, &cutout})
+            {
+                component->SetStaticMesh(plane->GetMesh());
+                component->SetWorldRotation({90, 0, 0});
+            }
+            wall.SetMaterial(0, background->GetMaterial());
+            wall.SetWorldScale({5, 5, 5});
+            cutout.SetWorldLocation({0, 0, 2});
+            cutout.SetMaterial(0, front->GetMaterial());
+
+            Camera camera;
+            camera.SetPosition({0, 0, 5});
+            camera.SetTarget({0, 0, 0});
+            camera.SetUp({0, 1, 0});
+            camera.SetPerspective(Core::DegToRad(39.0f), float(Width) / Height, 0.1f, 40);
+            SceneView view;
+            view.Viewport = {0, 0, Width, Height};
+            view.RenderTargetWidth = float(Width);
+            view.RenderTargetHeight = float(Height);
+            view.CameraWorldPos = camera.GetPosition();
+            view.CameraWorldDir = {0, 0, -1};
+            view.NearClip = camera.GetNearPlane();
+            view.FarClip = camera.GetFarPlane();
+            view.ViewMatrix = camera.GetViewMatrix();
+            view.ProjectionMatrix = camera.GetProjectionMatrix();
+            view.ViewProjectionMatrix = camera.GetViewProjectionMatrix();
+            view.InvViewProjectionMatrix = camera.GetInverseViewProjectionMatrix();
+            view.Flags = VF_EnableShadows;
+
+            MaterialTestTarget target;
+            std::unique_ptr<SceneInterface> scene(m_Renderer->AllocateScene());
+            scene->AddPrimitive(&wall);
+            scene->AddPrimitive(&cutout);
+            auto& settings = scene->GetSceneSetting();
+            settings.bEnableGlobalIllumination = false;
+            const auto render = [&]()
+            {
+                scene->FlushPendingUpdates();
+                SceneViewFamily family;
+                family.Scene = scene.get();
+                family.RenderTarget = &target;
+                family.AddView(view);
+                family.BuildAllViews();
+                m_Renderer->BeginRender(&family);
+                Pixels pixels(Width * Height);
+                target.GetRenderTarget()->ReadData(pixels.data(), 0, 0);
+                return pixels;
+            };
+
+            const auto baseline = render();
+            const Core::Float3 occludedTint{0.86f, 0.74f, 0.36f};
+            const auto check = [](Core::Float4 actual, Core::Float4 before, float weight, const char* label,
+                Core::Float3 tint = {1, 1, 0})
+            {
+                std::cout << label << " actual rgb=" << actual.X << "," << actual.Y << "," << actual.Z << std::endl;
+                const float keep = 1.0f - weight;
+                Require(std::abs(actual.X - before.X * keep - tint.X * weight) < 0.008f &&
+                    std::abs(actual.Y - before.Y * keep - tint.Y * weight) < 0.008f &&
+                    std::abs(actual.Z - before.Z * keep - tint.Z * weight) < 0.008f &&
+                    std::abs(actual.W - before.W) < 0.001f, label);
+            };
+            settings.HighlightedObject = cutout.GetSceneObjectId();
+            const auto outline = render();
+            check(outline[center + 35], baseline[center + 35], 0, "Outline preserves the interior");
+            const auto row = outline.begin() + Height / 2 * Width;
+            const auto yellow = [](const Core::Float4& pixel)
+            {
+                return pixel.X > 0.99f && pixel.Y > 0.99f && pixel.Z < 0.01f;
+            };
+            Require(std::count_if(row, row + Width, yellow) == 4, "Expected two inner outline pixels on each edge");
+            settings.SelectionHighlight = ESelectionHighlight::Fill;
+            const auto fill = render();
+            check(fill[center - 35], baseline[center - 35], 0, "Selected mask preserves the hole");
+            check(fill[center + 35], baseline[center + 35], 0.55f, "Yellow fill");
+            settings.HighlightedObject = wall.GetSceneObjectId();
+            const auto behind = render();
+            check(behind[center + 35], baseline[center + 35], 0.18f, "Occluded wall", occludedTint);
+            check(behind[center - 35], baseline[center - 35], 0.55f, "Wall through hole");
+            settings.SelectionHighlight = ESelectionHighlight::Outline;
+            Require(CenterDifference(baseline, render()) < 0.001f, "Occluder created an extra outline");
+            settings.HighlightedObject = 0;
+            Require(CenterDifference(baseline, render()) < 0.001f, "Selection remained after clearing");
+
+            auto glass = MakeMaterial(EShadingModel::Unlit);
+            glass->GetMaterial()->SetBlendMode(EBlendMode::Translucent);
+            glass->GetMaterial()->SetParameter("Opacity", 0.5f);
+            cutout.SetMaterial(0, glass->GetMaterial());
+            const auto transparent = render();
+            settings.HighlightedObject = cutout.GetSceneObjectId();
+            settings.SelectionHighlight = ESelectionHighlight::Fill;
+            check(render()[center], transparent[center], 0.55f, "Transparent selection after composition");
+
+            cutout.SetWorldLocation({0, 0, -1});
+            settings.SelectionHighlight = ESelectionHighlight::Outline;
+            const auto dashed = render();
+            const auto wallColor = baseline[center - 35];
+            for (int y = 0; y < 4; ++y)
+            {
+                const auto start = center + y * Width;
+                const auto changed = std::count_if(dashed.begin() + start, dashed.begin() + start + Width / 4,
+                    [&](const Core::Float4& pixel) { return std::abs(pixel.Z - wallColor.Z) > 0.02f; });
+                Require(changed == (y < 2 ? 1 : 0), "Expected a one-pixel dashed outline behind the wall");
+            }
+            cutout.SetVisible(false);
+            const auto hidden = render();
+            scene->RemovePrimitive(&cutout);
+            Require(CenterDifference(hidden, render()) < 0.001f, "Hidden or removed object was highlighted");
+            scene->RemovePrimitive(&wall);
+            scene->FlushPendingUpdates();
+            std::cout << "SELECTION_HIGHLIGHT_TEST_OK" << std::endl;
+        }
+    };
+    REGISTER_RENDER_TEST("SelectionHighlightTest", SelectionHighlightTest);
+
     class MaterialTransparencyTest final : public MaterialSceneTestBase
     {
     public:
