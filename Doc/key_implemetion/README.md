@@ -16,7 +16,7 @@
 
 同日移除 SkyLightAsset，将环境光生成结果交给 Engine 的 [EnvironmentLightResourceManager](performance/05-assets-materials-and-instance-data.md#环境光计算产物管理)；默认环境无文件依赖，通用 TextureAsset 属性支持应用资源面板输入，工程保存输入基础层并在加载时重新生成。界面、所有权和实际验证见 [编辑器架构](../architecture/app/editor.md)、[开发记录](../dev/bugfix/故障与修复记录-2026-11-04.md#环境光计算产物改由-engine-管理)。
 
-同日增加独立 TextureViewer：多来源二维画布、中心/拖动/滚轮锚点、红蓝主轴、中键平移和网格分级见 [画布算法](algorithm/09-texture-viewer-canvas.md)，来源引用、预览图与实际访问完成点见 [生命周期](performance/08-ui-rendering-and-window-lifetime.md#textureviewer-来源与资源生命周期)。来源覆盖 TextureAsset 及已生成环境光贴图，材质来源仅保留 TODO；实际验证范围见 [开发记录](../dev/bugfix/故障与修复记录-2026-11-04.md#textureviewer-多纹理画布与来源选择)。场景网格世界原点的红 X/绿 Z 轴和坐标重定位补偿见 [提示几何](algorithm/03-transforms-frustum-and-depth.md#xz-地面网格与光源提示几何)，中键/主轴续验见 [同日记录](../dev/bugfix/故障与修复记录-2026-11-04.md#纹理画布主轴中键平移与场景坐标主轴)。
+同日增加独立 TextureViewer：多来源二维画布、中心/拖动/滚轮锚点、红蓝主轴、中键平移和网格分级见 [画布算法](algorithm/09-texture-viewer-canvas.md)，来源引用、预览图与实际访问完成点见 [生命周期](performance/08-ui-rendering-and-window-lifetime.md#textureviewer-来源与资源生命周期)。初版覆盖 TextureAsset 及已生成环境光贴图，实际验证范围见 [开发记录](../dev/bugfix/故障与修复记录-2026-11-04.md#textureviewer-多纹理画布与来源选择)。场景网格世界原点的红 X/绿 Z 轴和坐标重定位补偿见 [提示几何](algorithm/03-transforms-frustum-and-depth.md#xz-地面网格与光源提示几何)，中键/主轴续验见 [同日记录](../dev/bugfix/故障与修复记录-2026-11-04.md#纹理画布主轴中键平移与场景坐标主轴)。
 
 同日补充资源目录创建/删除、文件与目录拖放、重命名、材质/glTF 本地依赖重写及路径缓存迁移；图片和自包含文件不再保留额外包目录。执行时序、所有权和失败边界见 [资源文件操作](performance/05-assets-materials-and-instance-data.md#资源文件移动重命名与删除)，实际 UI、资产复用和源删除后的 GPU 像素验证见 [开发记录](../dev/bugfix/故障与修复记录-2026-11-04.md#资源目录操作与单文件导入)。
 
@@ -69,7 +69,7 @@
 | [阴影与级联](algorithm/06-shadow-mapping-and-cascades.md) | 光源投影、CSM 分割、Atlas 与 PCF 怎样衔接？ |
 | [屏幕空间与抗锯齿](algorithm/07-screen-space-and-antialiasing.md) | HZB、SSR、SSGI、FXAA、TAA 当前做到哪一步？ |
 | [网格导入与几何生成](algorithm/08-mesh-import-and-geometry.md) | 顶点访问、法线切线、实例索引和程序化网格怎样组织？ |
-| [TextureViewer 画布与预览](algorithm/09-texture-viewer-canvas.md) | 多图片如何居中、选中、拖动和围绕鼠标缩放，网格如何分级，Cube/Mip/数组层如何显示？ |
+| [TextureViewer 画布与预览](algorithm/09-texture-viewer-canvas.md) | 多图片如何居中、选中、拖动和围绕鼠标缩放，网格如何分级，Cube/Mip/数组层如何显示？怎样查看[材质虚拟纹理图集](performance/08-ui-rendering-and-window-lifetime.md#材质虚拟纹理图集)？ |
 | [CPU 虚拟几何构建](algorithm/10-virtual-geometry-cpu-build.md) | 拓扑分簇、组内 QEM、边界合法性、多对多 DAG、几何误差和有限终止怎样实现？ |
 | [Virtual Geometry CPU / GPU 动态 LOD](algorithm/13-virtual-geometry-lod-selection.md) | 如何投影误差、并行求值多对多 DAG Cut、视锥剔除并生成间接参数，怎样与 CPU 和 Raster/Resolve 对照？ |
 | [Virtual Geometry GPU 软件光栅化](algorithm/14-virtual-geometry-software-rasterization.md) | 如何按投影大小分流、用两阶段原子维持深度与 ID 一致，并合并硬件结果、统计和验证？ |

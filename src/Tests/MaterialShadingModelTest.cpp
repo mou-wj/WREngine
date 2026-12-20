@@ -337,6 +337,7 @@ namespace Test
                 RenderGraphBuilder discarded;
                 MaterialTableParameters binding{};
                 manager.Bind(recycled.GetRenderProxy(), discarded, binding);
+                Require(manager.GetVirtualTextureAtlases().empty(), "Unrecorded imports cannot be previewed");
             }
             for (int frame = 0; frame < 3; ++frame)
             {
@@ -358,6 +359,10 @@ namespace Test
                 Require((value.BaseColorAddress.Y == otherValue.BaseColorAddress.Y) == (frame == 2), "Stale or aliased base color");
                 const auto stats = manager.GetStatistics();
                 Require(stats.VirtualTextureCount == 2 && stats.VirtualTextureEntries == 3, "Unexpected physical/logical texture count");
+                const auto atlases = manager.GetVirtualTextureAtlases();
+                Require(atlases.size() == 2 && std::string_view(atlases[0].Name) == "Material.BaseColor" &&
+                    std::string_view(atlases[1].Name) == "Material.Normal" && atlases[0].Texture != atlases[1].Texture &&
+                    atlases[0].TextureCount == 2 && atlases[1].TextureCount == 1, "Material atlas sources are not grouped by channel");
                 if (frame == 1)
                 {
                     Require(!stats.UploadedBytes, "Unchanged virtual texture parameters were uploaded again");
@@ -368,6 +373,8 @@ namespace Test
                 MaterialTableParameters binding{};
                 manager.Bind(second.GetRenderProxy(), graph, binding);
                 Require(manager.GetStatistics().VirtualTextureEntries == 2, "Unused texture pages were not released");
+                const auto atlases = manager.GetVirtualTextureAtlases();
+                Require(atlases.size() == 2 && atlases.front().TextureCount == 1, "Viewer reported released material pages");
                 ReadSlot(graph, binding);
             }
             std::cout << "MATERIAL_TABLE_TEST_OK" << std::endl;

@@ -4,6 +4,9 @@
 #include "AssetManager.h"
 #include "EnvironmentLightResourceManager.h"
 #include "RenderResource.h"
+#include "MaterialShaderParameter.h"
+#include "VirtualTexture/VirtualTexture.h"
+#include "RenderThread.h"
 #include "Widgets/ImCommonWidgets.h"
 #include "imgui.h"
 #include <algorithm>
@@ -43,6 +46,27 @@ namespace Editor
         bool Contains(const SlateCore::WidgetGeometry& g,float x,float y)
         { return x>=g.X && y>=g.Y && x<g.X+g.Width && y<g.Y+g.Height; }
     }
+    void TextureViewerSource::SetAtlasInfo(RenderCore::RenderTexture* texture, uint32_t count)
+    {
+        AtlasInfo = TextureInfo(texture) + " | " + std::to_string(count) + (count == 1 ? " texture" : " textures");
+    }
+
+    void TextureViewerSource::AppendMaterialAtlases(std::vector<TextureViewerSource>& sources)
+    {
+        RenderCore::ExecuteSync("Inspect material virtual textures", [&sources]
+        {
+            for (const auto& atlas : Engine::MaterialShaderParameterManager::Get().GetVirtualTextureAtlases())
+            {
+                TextureViewerSource source;
+                source.Kind = ETextureViewerSource::MaterialVirtualTexture;
+                source.Name = atlas.Name;
+                source.Id = "material-vt:" + source.Name;
+                source.SetAtlasInfo(atlas.Texture->GetPhysicalTexture(), atlas.TextureCount);
+                sources.push_back(std::move(source));
+            }
+        });
+    }
+
     EditorTextureViewer::EditorTextureViewer(std::function<std::vector<TextureViewerSource>()> getSources)
         : m_GetSources(std::move(getSources)) {}
     EditorTextureViewer::~EditorTextureViewer() { Reset(); }
@@ -52,7 +76,7 @@ namespace Editor
         // Preview destruction waits its exact GUI/source fences before owners go.
         m_Images.clear(); m_Sources.clear(); m_PendingAdd.clear(); m_PendingRemove.clear(); m_PickerSelection.clear();
         m_Selected=m_DragImage=0; m_NextId=1; m_PanX=m_PanY=0; m_Zoom=1;
-        m_bOpen=m_bVisible=m_bPickerOpen=m_bRequestPicker=m_bPanning=false; m_Status.clear(); m_Search.clear();
+        m_bOpen=m_bVisible=m_bPickerOpen=m_bRequestPicker=m_bPanning=m_bFitAtlas=false; m_Status.clear(); m_Search.clear();
         Engine::EnvironmentLightResourceManager::Get().ReleaseUnused();
     }
     EditorTextureViewer::Image* EditorTextureViewer::GetSelected()
@@ -72,8 +96,13 @@ namespace Editor
                     source.Asset=Engine::AssetManager::Get().LoadSync<Engine::TextureAsset>(source.Path.generic_string());
                     if (!source.Asset) throw std::runtime_error("Cannot load "+source.Name);
                 }
-                const auto reason=TextureViewerPreview::UnsupportedReason(source.GetTexture());
-                if (!reason.empty()) throw std::runtime_error(source.Name+": "+reason);
+                const bool atlas = source.Kind == ETextureViewerSource::MaterialVirtualTexture;
+                if (!atlas)
+                {
+                    const auto reason = TextureViewerPreview::UnsupportedReason(source.GetTexture());
+                    if (!reason.empty()) throw std::runtime_error(source.Name + ": " + reason);
+                }
+                m_bFitAtlas = atlas;
                 auto image=std::make_unique<Image>(); image->Id=m_NextId++; image->Source=std::move(source);
                 // The canvas center is world=-pan/zoom, independent of window size.
                 image->CenterX=-m_PanX/m_Zoom; image->CenterY=-m_PanY/m_Zoom;
@@ -106,7 +135,8 @@ namespace Editor
                     if (ImGui::MenuItem("Remove")) m_PendingRemove.push_back(image->Id);
                     ImGui::EndPopup();
                 }
-                ImGui::TextDisabled("%s",TextureInfo(image->Source.GetTexture()).c_str());
+                const auto& source = image->Source;
+                ImGui::TextDisabled("%s", source.AtlasInfo.empty() ? TextureInfo(source.GetTexture()).c_str() : source.AtlasInfo.c_str());
                 ImGui::PopID();
             }
             if (m_Images.empty()) ImGui::TextDisabled("Right-click empty space to add textures.");
@@ -118,15 +148,28 @@ namespace Editor
         ImGui::EndChild();
         if (auto* image=GetSelected()) {
             ImGui::SeparatorText("Selected texture"); ImGui::TextWrapped("%s",image->Source.Name.c_str());
-            ImGui::TextWrapped("%s",TextureInfo(image->Source.GetTexture()).c_str());
-            const auto& desc=image->Source.GetTexture()->GetRHI()->GetDesc();
-            if (ImGui::SliderInt("Mip",&image->Mip,0,int(desc.MipLevels)-1)) image->bDirty=true;
-            if (desc.Type==RHI::ERHITextureType::TextureCube) {
-                const char* faces[]={"+X","-X","+Y","-Y","+Z","-Z"};
-                if (ImGui::Combo("Face",&image->Slice,faces,6)) image->bDirty=true;
-            } else if (desc.ArraySize>1 && ImGui::SliderInt("Layer",&image->Slice,0,int(desc.ArraySize)-1)) image->bDirty=true;
+            if (image->Source.Kind == ETextureViewerSource::MaterialVirtualTexture)
+            {
+                ImGui::TextWrapped("%s", image->Source.AtlasInfo.c_str());
+                ImGui::TextWrapped("Physical pages of all resident mips. Empty pages are dark.");
+            }
+            else
+            {
+                ImGui::TextWrapped("%s",TextureInfo(image->Source.GetTexture()).c_str());
+                const auto& desc=image->Source.GetTexture()->GetRHI()->GetDesc();
+                if (ImGui::SliderInt("Mip",&image->Mip,0,int(desc.MipLevels)-1)) image->bDirty=true;
+                if (desc.Type==RHI::ERHITextureType::TextureCube) {
+                    const char* faces[]={"+X","-X","+Y","-Y","+Z","-Z"};
+                    if (ImGui::Combo("Face",&image->Slice,faces,6)) image->bDirty=true;
+                } else if (desc.ArraySize>1 && ImGui::SliderInt("Layer",&image->Slice,0,int(desc.ArraySize)-1)) image->bDirty=true;
+            }
             if (ImGui::Button("Refresh image")) image->bDirty=true;
-            if (ImGui::Button("Frame selected")) { m_PanX=-image->CenterX*m_Zoom; m_PanY=-image->CenterY*m_Zoom; }
+            if (ImGui::Button("Frame selected"))
+            {
+                m_bFitAtlas = image->Source.Kind == ETextureViewerSource::MaterialVirtualTexture;
+                m_PanX = -image->CenterX * m_Zoom;
+                m_PanY = -image->CenterY * m_Zoom;
+            }
         }
     }
     void EditorTextureViewer::DrawPicker()
@@ -137,19 +180,24 @@ namespace Editor
         ImGui::SetNextWindowSize({650,470},ImGuiCond_FirstUseEver);
         if (ImGui::BeginPopupModal("Add textures",nullptr,ImGuiWindowFlags_NoSavedSettings)) {
             const auto p=ImGui::GetWindowPos(),s=ImGui::GetWindowSize(); m_PickerGeometry={p.x,p.y,s.x,s.y};
-            const char* filters[]={"All sources","Assets","Environment lighting"};
-            ImGui::SetNextItemWidth(190); ImGui::Combo("Source",&m_SourceFilter,filters,3);
+            const char* filters[] = {"All sources", "Assets", "Environment lighting", "Material virtual textures"};
+            ImGui::SetNextItemWidth(250);
+            ImGui::Combo("Source", &m_SourceFilter, filters, IM_ARRAYSIZE(filters));
             ImGUISlate::ImPropertyControls::Text("Search",m_Search,"Filter textures");
             if (ImGui::Button("Refresh sources")) RefreshSources();
             if (ImGui::BeginChild("TextureSources",{0,-44},ImGuiChildFlags_Borders)) {
                 const auto search=Lower(m_Search); size_t shown=0;
                 for (const auto& source:m_Sources) {
-                    const bool asset=source.Kind==ETextureViewerSource::Asset;
-                    if ((m_SourceFilter==1 && !asset) || (m_SourceFilter==2 && asset) || Lower(source.Name).find(search)==std::string::npos) continue;
+                    const bool atlas = source.Kind == ETextureViewerSource::MaterialVirtualTexture;
+                    const int filter = source.Kind == ETextureViewerSource::Asset ? 1 : atlas ? 3 : 2;
+                    if ((m_SourceFilter && m_SourceFilter != filter) || Lower(source.Name).find(search) == std::string::npos)
+                    {
+                        continue;
+                    }
                     ++shown; ImGui::PushID(source.Id.c_str());
                     auto selected=std::find(m_PickerSelection.begin(),m_PickerSelection.end(),source.Id);
                     auto* texture=source.GetTexture();
-                    const auto reason=texture ? TextureViewerPreview::UnsupportedReason(texture) : source.Path.empty() ? "Unavailable texture" : "";
+                    const auto reason=texture ? TextureViewerPreview::UnsupportedReason(texture) : !atlas && source.Path.empty() ? "Unavailable texture" : "";
                     ImGui::BeginDisabled(!reason.empty());
                     if (ImGui::Selectable(source.Name.c_str(),selected!=m_PickerSelection.end())) {
                         if (selected==m_PickerSelection.end()) m_PickerSelection.push_back(source.Id);
@@ -157,10 +205,15 @@ namespace Editor
                     }
                     ImGui::EndDisabled();
                     if (!reason.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s",reason.c_str());
-                    ImGui::TextDisabled("%s | %s",asset ? "Asset" : "Environment",TextureInfo(texture).c_str());
+                    ImGui::TextDisabled("%s | %s", filters[filter], atlas ? source.AtlasInfo.c_str() : TextureInfo(texture).c_str());
                     ImGui::PopID();
                 }
-                if (!shown) ImGui::TextDisabled("No textures match this source and search.");
+                if (!shown)
+                {
+                    ImGui::TextDisabled(m_SourceFilter == 3 && search.empty()
+                        ? "No resident material atlases. Render a textured material, then refresh sources."
+                        : "No textures match this source and search.");
+                }
             }
             ImGui::EndChild();
             ImGui::BeginDisabled(m_PickerSelection.empty());
@@ -180,6 +233,18 @@ namespace Editor
         const auto origin=ImGui::GetCursorScreenPos(),available=ImGui::GetContentRegionAvail();
         const ImVec2 size{std::max(1.0f,available.x),std::max(1.0f,available.y)};
         const ImVec2 end{origin.x+size.x,origin.y+size.y}, center{origin.x+size.x*0.5f,origin.y+size.y*0.5f};
+        if (m_bFitAtlas)
+        {
+            auto* selected = GetSelected();
+            if (selected && selected->Preview.GetTexture())
+            {
+                const auto& desc = selected->Preview.GetTexture()->GetRHI()->GetDesc();
+                m_Zoom = std::clamp(0.95 * std::min(size.x / desc.Width, size.y / desc.Height), 1.0 / 128, 1.0);
+                m_PanX = -selected->CenterX * m_Zoom;
+                m_PanY = -selected->CenterY * m_Zoom;
+            }
+            m_bFitAtlas = false;
+        }
         ImGui::InvisibleButton("TextureCanvas",size,ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
         const bool hovered=ImGui::IsItemHovered(), active=ImGui::IsItemActive(); const auto& io=ImGui::GetIO();
         if (hovered && io.MouseWheel!=0) {
@@ -188,8 +253,10 @@ namespace Editor
             m_PanX=io.MousePos.x-center.x-worldX*m_Zoom; m_PanY=io.MousePos.y-center.y-worldY*m_Zoom;
         }
         const auto bounds=[&](const Image& image) {
-            const auto& d=image.Source.GetTexture()->GetRHI()->GetDesc();
-            const double w=std::max(1u,d.Width>>image.Mip)*m_Zoom, h=std::max(1u,d.Height>>image.Mip)*m_Zoom;
+            auto* preview = image.Preview.GetTexture();
+            if (!preview) return SlateCore::WidgetGeometry{};
+            const auto& d = preview->GetRHI()->GetDesc();
+            const double w = d.Width * m_Zoom, h = d.Height * m_Zoom;
             const double x=center.x+m_PanX+image.CenterX*m_Zoom, y=center.y+m_PanY+image.CenterY*m_Zoom;
             return SlateCore::WidgetGeometry{float(x-w*0.5),float(y-h*0.5),float(w),float(h)};
         };

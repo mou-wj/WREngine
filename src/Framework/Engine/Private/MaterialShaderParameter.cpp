@@ -747,6 +747,30 @@ namespace Engine
         return stats;
     }
 
+    std::vector<MaterialVirtualTextureAtlas> MaterialShaderParameterManager::GetVirtualTextureAtlases() const
+    {
+        std::vector<MaterialVirtualTextureAtlas> result;
+        if (!m_State)
+        {
+            return result;
+        }
+
+        for (size_t i = 0; i < m_State->Atlases.size(); ++i)
+        {
+            auto& atlas = m_State->Atlases[i];
+            // Resident imports record the complete mip chain together. A discarded graph leaves it uploading.
+            const auto count = std::ranges::count_if(atlas.Entries, [&](const auto& pair)
+            {
+                return atlas.Texture.GetPageState({pair.second.Handle}) == VirtualTexturePageState::Resident;
+            });
+            if (count)
+            {
+                result.push_back({AtlasNames[i], &atlas.Texture, static_cast<uint32_t>(count), TileSize + 2 * Border});
+            }
+        }
+        return result;
+    }
+
     MaterialSlotInfo MaterialShaderParameterManager::Inspect(const MaterialRenderProxy* proxy) const
     {
         if (!proxy || !m_State)

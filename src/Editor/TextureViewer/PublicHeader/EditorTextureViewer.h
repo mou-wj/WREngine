@@ -11,7 +11,7 @@ namespace Engine { class TextureAsset; class EnvironmentLightResource; }
 namespace RenderCore { class RenderTexture; }
 namespace Editor
 {
-    enum class ETextureViewerSource { Asset, EnvironmentDiffuse, EnvironmentSpecular };
+    enum class ETextureViewerSource { Asset, EnvironmentDiffuse, EnvironmentSpecular, MaterialVirtualTexture };
     // Keep the actual owner while inspecting a texture; the path is only for a
     // not-yet-loaded file candidate, consumed on confirmation in Tick.
     struct TEXTUREVIEWER_API TextureViewerSource
@@ -22,6 +22,10 @@ namespace Editor
         std::filesystem::path Path;
         std::shared_ptr<Engine::TextureAsset> Asset;
         std::shared_ptr<const Engine::EnvironmentLightResource> Environment;
+        // Material atlases are resolved again by name on the render thread. Keep no borrowed GPU pointers here.
+        std::string AtlasInfo;
+        void SetAtlasInfo(RenderCore::RenderTexture* texture, uint32_t count);
+        static void AppendMaterialAtlases(std::vector<TextureViewerSource>& sources);
         RenderCore::RenderTexture* GetTexture() const;
     };
 
@@ -68,5 +72,6 @@ namespace Editor
         bool m_bRequestPicker=false;
         bool m_bPickerOpen=false;
         bool m_bPanning=false;
+        bool m_bFitAtlas=false;
     };
 }

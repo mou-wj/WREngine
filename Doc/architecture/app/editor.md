@@ -214,7 +214,7 @@ View Ribbon 通过回调打开 VirtualGeometryViewer，Editor 提供网格资产
 
 View ribbon 的 Texture viewer 打开同一 ImGuiContext 中的浮窗，没有新的原生窗口、交换链或图形环境。左侧上方是已查看图片列表；空白处右键 Add textures 打开来源页，支持来源类别、名称筛选、多选和确认。列表条目右键 Remove 仅移除这一次显示，不删除源资源。同一纹理可重复加入，以便同时比较不同 Mip、立方体面或数组层。
 
-EditorApplication 提供来源回调：当前工程 Content 下的纹理资产，以及 EnvironmentLightResourceManager 已生成的 diffuse 和 specular 贴图。文件候选优先复用已加载的 TextureAsset，否则在用户确认后才加载；来源页不预加载整个资源库。没有工程时仍可打开，现存环境光输出也可查看。材质来源适配在 CollectTextureViewerSources 中保留 TODO，当前不实现材质纹理枚举。
+EditorApplication 通过来源回调列出当前工程 Content 下的纹理资产、EnvironmentLightResourceManager 已生成的 diffuse 和 specular 贴图，以及材质参数管理器中已有驻留纹理的物理图集。文件候选优先复用已加载的 TextureAsset，否则在用户确认后才加载；来源页不预加载整个资源库。没有工程时仍可打开，现存环境光输出也可查看。TextureViewer 在渲染线程按用途查询[材质虚拟纹理图集](../../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md#材质虚拟纹理图集)，界面不持有图集的资源指针。
 
 来源页不再遍历场景引用、选中对象和环境光输入中的运行时副本，也不额外列出无路径的工程快照纹理。文件按规范路径去重，显示 Content 相对路径；环境光输出按真实生成结果分别列出，以输入名称和 Diffuse IBL / Specular IBL 标识，不附加 Runtime 前缀。这个来源范围不改变资产缓存、工程保存数据或同一来源可多次加入画布的功能；细节见 [来源与所有者](../../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md#来源与所有者)。
 

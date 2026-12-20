@@ -299,17 +299,30 @@ Wireframe 开启时，Preview 按实际选中三角形生成临时 LineList 索�
 
 ### 来源与所有者
 
-宿主回调返回 TextureViewerSource 值快照；每项明确携带 TextureAsset 或 shared_ptr<const EnvironmentLightResource>，GetTexture 只借用其真实 RenderTexture。文件候选可只有 Path，在用户确认后通过既有 AssetManager::LoadSync 加载；来源页只扫描元数据，不为整个工程预加载 GPU 资源。单个来源仍可重复添加为不同显示项。Id 只用于当前会话 UI，不是持久资源标识。
+宿主回调返回 TextureViewerSource 值快照。资产和环境光来源通过 TextureAsset 或 shared_ptr<const EnvironmentLightResource> 保有资源，GetTexture 只借用其真实 RenderTexture。材质图集只保存名称、来源标识和描述，GetTexture 对这类来源返回空。文件候选可只有 Path，在用户确认后通过既有 AssetManager::LoadSync 加载；来源页只扫描元数据，不为整个工程预加载 GPU 资源。单个来源仍可重复添加为不同显示项。Id 只用于当前会话 UI，不是持久资源标识。
 
-CollectTextureViewerSources 只枚举两类来源：当前工程 Content 中的图片资产，以及环境光管理器已经生成的 diffuse/specular 输出。它不调用 CollectProjectAssets，不遍历当前选择或环境光输入，不把同一数据在场景、快照和管理器中的运行时副本追加为候选。无路径工程快照仍由工程/组件持有并正常保存，只是不在这个查看入口中列出；仅有快照、没有 Content 源文件的纹理不会回退成 Runtime 行。材质来源仍为 TODO。
+CollectTextureViewerSources 枚举当前工程 Content 中的图片资产、环境光管理器已经生成的 diffuse/specular 输出和材质参数管理器的驻留图集。它不调用 CollectProjectAssets，不遍历当前选择或环境光输入，不把同一数据在场景、快照和管理器中的运行时副本追加为候选。无路径工程快照仍由工程/组件持有并正常保存，只是不在这个查看入口中列出；仅有快照、没有 Content 源文件的纹理不会回退成 Runtime 行。
 
 文件枚举使用单个局部路径集合去重：键为 weakly_canonical(absolute(path))，Windows 下按字符做大小写归一化，覆盖常见 ASCII 大小写别名，不承诺完整 Unicode 折叠、硬链接或内容去重。file:规范路径是候选和加载后同一文件的 UI Id，显示名为 Content 相对路径，区分不同子目录下的同名文件。每个路径仅查询已有 AssetManager 缓存，未加载时保留 Path；不为补足尺寸信息而解码整库，也没有额外 Asset/RenderTexture 指针索引或全局缓存。
 
 环境光输出按环境结果与 diffuse/specular 类别形成独立 Id，显示输入资产名加 Diffuse IBL / Specular IBL；管理器默认结果显示 Default environment。输入名只是输出标签，不会因此添加输入行。多个真实不同但同名的输出用不与已有名称冲突的 [序号] 区分；序号不作为资源身份，也不保证跨次枚举顺序。即使输入源文件已不存在，生成输出仍由原 EnvironmentLightResource 所有者保证可查看。当前来源规则及验证见 [修正记录](../../dev/bugfix/故障与修复记录-2026-11-05.md#来源列表仅保留资产与环境光输出)。
 
-EnvironmentLightResourceManager::GetResources 仅复制已构建结果的强引用，包括已存在的默认结果，不触发构建、预计算或 GPU 等待。枚举、Build、ReleaseUnused 与场景修改均在现有控制线程串行，未增加锁或异步访问承诺。来源页打开/Refresh 时才刷新快照；页关闭后下一 Tick 清空候选引用，未添加的环境结果可在后续显式清理时回收。材质枚举只保留 TODO，不访问材质内部私有缓存。
+EnvironmentLightResourceManager::GetResources 仅复制已构建结果的强引用，包括已存在的默认结果，不触发构建、预计算或 GPU 等待。枚举、Build、ReleaseUnused 与场景修改均在现有控制线程串行，未增加锁或异步访问承诺。来源页打开/Refresh 时才刷新快照；页关闭后下一 Tick 清空候选引用，未添加的环境结果可在后续显式清理时回收。
 
-每个 Image 独有自己的 RGBA8 预览输出、中心位置、Mip/Slice 和源引用；源实际纹理不复制到新的资产。预览包装另持同一源的类型化引用，以保证异步图提交期间有效，没有全局保活列表、Frame 管理或独立窗口渲染环境。
+每个 Image 独有自己的 RGBA8 预览输出、中心位置、Mip/Slice 和源引用；源实际纹理不复制到新的资产。资产和环境光的预览包装另持同一源的类型化引用，以保证异步图提交期间有效，没有全局保活列表、Frame 管理或独立窗口渲染环境。
+
+### 材质虚拟纹理图集
+
+在 Texture Viewer 的列表空白处右键打开 Add textures，选择 Material virtual textures。打开来源页或点击 Refresh sources 时，TextureViewerSource::AppendMaterialAtlases 通过 ExecuteSync 在渲染线程调用 [MaterialShaderParameterManager::GetVirtualTextureAtlases](../../../src/Framework/Engine/Private/MaterialShaderParameter.cpp)。只读取已有图集，不触发材质绑定或纹理导入。每个用途最多一项，Id 为 `material-vt:` 加图集名。BaseColor、Opacity、Normal、ORM、Emissive 共用同一套枚举规则。数量按已驻留的逻辑纹理条目计算，同一纹理被多个材质共用只计一次。没有驻留条目时该用途不显示。
+
+确认添加或点击 Refresh image 时，RenderPreview 在渲染线程按名称重新查询，避免来源页打开后资源释放或重建造成悬空引用。VirtualTexture::BindResidentTexture 将物理纹理交给预览图并沿用队列同步和访问记录。查看器只持有独立的预览输出，源页何时回收由材质表和访问 Fence 决定。图集已消失时提示刷新来源，已有快照仍保留。材质更新不会触发每帧重绘，Refresh sources 只更新候选，更新画布上的内容用 Refresh image。物理页排列和显示范围见[图集预览](../algorithm/09-texture-viewer-canvas.md#材质图集预览)。
+
+#### 图集验证（2026-12-19）
+
+- Windows x64 Debug 重新配置并编译 Tests 和 Langcher。Vulkan、OpenGL、DirectX12 分别运行 `Tests.exe -test=MaterialTableTest -rhi=<后端>`，均输出 MATERIAL_TABLE_TEST_OK 并正常退出。[测试代码](../../../src/Tests/MaterialShadingModelTest.cpp)覆盖未执行导入不出现在来源中、两种用途分组、共享纹理和页回收。
+- 独立验证程序使用真实 TextureViewer 控件和预览代码。两个材质实例的五种用途分别绑定同名、红通道为 64 和 192 的 1×1 RGBA8 纹理，执行材质绑定图后，通过 ImGui 输入打开添加窗口、筛选图集并添加 BaseColor。五个用途各有一项，每项两张纹理。逐张读回预览，三后端像素 (30,30)、(170,30)、(30,160) 红通道均为 64、192、0。首个实例改用第二张基础色纹理后，下次 Collect 回收旧页，再刷新得到 0、192、0 和一张纹理。切回普通来源也能生成 1×1 预览，程序均正常退出。
+- 首次验证误以为替换绑定时即回收旧页。实际 Collect 在登记新绑定前执行，首次验证程序断言失败后退出卡住，主动终止，隔离构建目录的旧 DLL 占用曾导致 LNK1168。移开占用副本、重新链接并按两次绑定分别核对后得到上述结果。初版预览清屏颜色与 D3D12 创建时指定的优化清屏值不一致，改用不透明黑色后复测未见 820 警告。
+- `Langcher.exe -app=Editor` 确认编辑器窗口、场景及 GUI 首帧提交、正常关闭。主窗口未手工操作工程，图集交互和像素来自独立验证。全局 Shader 初始化仍有[已记录的 ScreenSpaceReflectionDepthPyramidCS 错误](../../dev/bugfix/故障与修复记录-2026-12-15.md)，未修改 SSR。多张预览的显存成本见[优化记录](../../dev/optimize/优化点-2026-12-19.md)。
 
 ### 输入、构图与实际完成点
 
@@ -317,6 +330,6 @@ Draw 收集增加/删除请求及子资源修改，下一 Tick 在 Window::Draw/
 
 TextureViewerPreview::Render 先等待原预览/源纹理各自 Tracker 的具体 QueueType/Value，再替换输出或源引用。RenderGraphBuilder 注册两者为 external texture，以普通 RDG 纹理参数声明完整源的 SRV 读取，以颜色附件声明输出写入，实际提交处继续由 Builder 更新访问 Fence。GUI 采样预览时，imgui_impl_rhi 在原提交位置转换状态并记录预览的最新 Fence，因此下次替换能覆盖最后 GUI 采样。输出来源的访问控制没有迁移到宿主，也没有 WaitIdle、ImageLayoutManager 或 RHI/RenderCore 接口修改。
 
-Reset/析构等待预览和源各自最后访问 Fence 后才释放，再解除类型化所有者。源若还被场景使用，等待值也覆盖其已记录访问；此协议仍要求修改/构图/销毁在既有控制线程串行，不意味着任意并发销毁安全。源引用移除后显式 ReleaseUnused 清理管理器无使用引用的结果，该方法本身不等待 GPU。
+Reset/析构等待预览和持有的资产或环境光源各自最后访问 Fence 后才释放，再解除类型化所有者。源若还被场景使用，等待值也覆盖其已记录访问；此协议仍要求修改/构图/销毁在既有控制线程串行，不意味着任意并发销毁安全。源引用移除后显式 ReleaseUnused 清理管理器无使用引用的结果，该方法本身不等待 GPU。
 
 浮窗关闭后下一 Tick 清空列表；工程切换/关闭在原窗口完成点之后 Reset，随后才清空场景和 AssetManager。应用 Shutdown 先销毁窗口完成 GUI，再销毁 Viewer，Engine/RHI 仍由模块依赖保证存活。来源刷新/文件加载/Shader 缺失的标准异常显示在窗口状态中；失败不伪装成成功图像，已有源引用和合法预览保持正常所有权。主目录完整 Loop 的正常关闭及实际 Launcher 首帧范围见 [2026-11-04 验证](../../dev/bugfix/故障与修复记录-2026-11-04.md#textureviewer-多纹理画布与来源选择)。

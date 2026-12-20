@@ -660,7 +660,7 @@ namespace Editor
             }
         }
         distinguishNames(environmentBegin);
-        // TODO: Add a material-texture source provider when that inspection API is available.
+        TextureViewerSource::AppendMaterialAtlases(result);
         std::stable_sort(result.begin(),result.end(),[](const auto& a,const auto& b) { return a.Kind==b.Kind ? a.Name<b.Name : a.Kind<b.Kind; });
         return result;
     }

@@ -4,6 +4,8 @@
 #include "ShaderParameter.h"
 #include "RenderGraphBuilder.h"
 #include "RenderThread.h"
+#include "MaterialShaderParameter.h"
+#include "VirtualTexture/VirtualTexture.h"
 #include "RHIPipelineStateCache.h"
 #include <algorithm>
 #include <stdexcept>
@@ -84,14 +86,60 @@ namespace Editor
             });
         }
     }
-    void TextureViewerPreview::Render(const TextureViewerSource& source,int mip,int slice)
+    void TextureViewerPreview::Render(TextureViewerSource& source,int mip,int slice)
     {
         ExecuteSync("Draw texture preview", [&] { RenderPreview(source, mip, slice); });
     }
 
-    void TextureViewerPreview::RenderPreview(const TextureViewerSource& source, int mip, int slice)
+    // An idle page may still contain an evicted texture. Draw only contiguous resident spans in each row.
+    static std::vector<RHIRect> ResidentRegions(const VirtualTexture& texture, uint32_t side)
     {
-        auto* texture=source.GetTexture(); const auto error=UnsupportedReason(texture);
+        std::vector<RHIRect> regions;
+        for (uint32_t index = 0; const auto* page = texture.GetPhysicalPageInfo(index); ++index)
+        {
+            if (page->State != VirtualTexturePageState::Resident)
+            {
+                continue;
+            }
+            const int32_t x = static_cast<int32_t>(page->PixelX);
+            const int32_t y = static_cast<int32_t>(page->PixelY);
+            if (!regions.empty() && regions.back().Y == y && regions.back().X + int32_t(regions.back().Width) == x)
+            {
+                regions.back().Width += side;
+            }
+            else
+            {
+                regions.emplace_back(x, y, side, side);
+            }
+        }
+        return regions;
+    }
+
+    void TextureViewerPreview::RenderPreview(TextureViewerSource& source, int mip, int slice)
+    {
+        auto* texture = source.GetTexture();
+        VirtualTexture* atlas = nullptr;
+        std::vector<RHIRect> regions;
+        if (source.Kind == ETextureViewerSource::MaterialVirtualTexture)
+        {
+            // Re-resolve on refresh. Allocations can change after the picker has closed.
+            for (const auto& candidate : Engine::MaterialShaderParameterManager::Get().GetVirtualTextureAtlases())
+            {
+                if (source.Name == candidate.Name)
+                {
+                    atlas = candidate.Texture;
+                    texture = atlas->GetPhysicalTexture();
+                    source.SetAtlasInfo(texture, candidate.TextureCount);
+                    regions = ResidentRegions(*atlas, candidate.PageSize);
+                    break;
+                }
+            }
+            if (!atlas || regions.empty())
+            {
+                throw std::runtime_error(source.Name + " has no resident pages. Refresh sources.");
+            }
+        }
+        const auto error = UnsupportedReason(texture);
         if (!error.empty()) throw std::runtime_error(error);
         const auto& input=texture->GetRHI()->GetDesc();
         if (mip<0 || uint32_t(mip)>=input.MipLevels || slice<0 || uint32_t(slice)>=input.ArraySize)
@@ -107,7 +155,8 @@ namespace Editor
         auto* vs=GShaderMap.GetShader<TextureViewerVS>(0); auto* ps=GShaderMap.GetShader<TextureViewerPS>(kind);
         if (!vs || !ps) throw std::runtime_error("TextureViewer shaders are unavailable");
         RenderGraphBuilder builder;
-        auto* sourceTexture=builder.RegisterExternalTexture("TextureViewer.Input",texture);
+        auto* sourceTexture = atlas ? atlas->BindResidentTexture(builder, EQueueType::Graphics)
+                                    : builder.RegisterExternalTexture("TextureViewer.Input", texture);
         auto* color=builder.RegisterExternalTexture("TextureViewer.Color",m_Color.get());
         auto* params=builder.AllocateParameter<TextureViewerPixelParameters>();
         params->Input2D=nullptr; params->InputCube=nullptr; params->InputArray=nullptr;
@@ -118,7 +167,15 @@ namespace Editor
         else if (kind==1) params->InputCube=sourceTexture;
         else params->InputArray=sourceTexture;
         params->Targets.NumColorRenderTargets=1; params->Targets[0].Texture=color;
-        params->Targets[0].Action=ERenderTargetActions::DontCare_Store;
+        params->Targets[0].Action = atlas ? ERenderTargetActions::Clear_Store : ERenderTargetActions::DontCare_Store;
+        if (atlas)
+        {
+            params->Targets[0].ClearValue = {0, 0, 0, 1};
+        }
+        else
+        {
+            regions.emplace_back(0, 0, width, height);
+        }
         RHIGraphicsPipelineStateDesc desc;
         desc.ShaderStages.VertexShader=static_cast<RHIVertexShader*>(vs->GetRHIShader());
         desc.ShaderStages.FragmentShader=static_cast<RHIFragmentShader*>(ps->GetRHIShader());
@@ -138,8 +195,14 @@ namespace Editor
                 auto& cmd=static_cast<RHIGraphicCommandList&>(commands);
                 RHIRenderPassInfo pass; pass.RenderTargets=params->Targets.GetBoundRenderTarget(); pass.RenderArea={0,0,width,height};
                 cmd.BeginRenderPass(pass); cmd.SetGraphicPipelineState(pipeline);
-                cmd.SetViewport(0,0,float(width),float(height),0,1); cmd.SetScissor(0,0,width,height);
-                SetShaderParameters(cmd,ps,params); cmd.Draw(3); cmd.EndRenderPass();
+                cmd.SetViewport(0,0,float(width),float(height),0,1);
+                SetShaderParameters(cmd,ps,params);
+                for (const auto& region : regions)
+                {
+                    cmd.SetScissor(region.X, region.Y, region.Width, region.Height);
+                    cmd.Draw(3);
+                }
+                cmd.EndRenderPass();
             });
         builder.Execute();
     }

@@ -2,8 +2,11 @@
 #include "ShaderParameter.h"
 #include "RenderGraphResource.h"
 #include "EngineExport.h"
+#include <vector>
+
 namespace RenderCore {
-	class RenderGraphBuilder;
+    class RenderGraphBuilder;
+    class VirtualTexture;
 }
 
 namespace Engine
@@ -190,6 +193,15 @@ namespace Engine
         bool bDirty = false;
     };
 
+    // Borrowed for inspection on the render thread only. The manager owns the physical allocation.
+    struct MaterialVirtualTextureAtlas
+    {
+        const char* Name;
+        RenderCore::VirtualTexture* Texture;
+        uint32_t TextureCount;
+        uint32_t PageSize;
+    };
+
     // Render thread only. The first reference in a graph schedules its pending uploads.
     class ENGINE_API MaterialShaderParameterManager
     {
@@ -202,6 +214,7 @@ namespace Engine
         void Bind(const MaterialRenderProxy* proxy, RenderCore::RenderGraphBuilder& builder, MaterialTableParameters& out,
                   RHI::EQueueType reader = RHI::EQueueType::Graphics);
         MaterialTableStats GetStatistics() const;
+        std::vector<MaterialVirtualTextureAtlas> GetVirtualTextureAtlases() const;
         MaterialSlotInfo Inspect(const MaterialRenderProxy* proxy) const;
 
     private:

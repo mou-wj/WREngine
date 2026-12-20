@@ -45,10 +45,16 @@ Render 注册源/输出为 external texture，通过现有 SHADER_PARAMETER_RDG_
 
 预览 pass 不启用混合，直接保存采样 RGBA，因此源 Alpha 保留；画布随后沿既有 ImGui Alpha 混合显示。2D 的读回用不对称且含透明度的测试图片逐字节验证，包括上下方向。RGBA8 不是完整数值检查：浮点 HDR 超出 [0,1] 会截断，未增加曝光、色调映射、单通道选择、精确浮点探针或额外 sRGB 显示管理，采样遵循源 SRV 自身格式语义。
 
+## 材质图集预览
+
+[ResidentRegions](../../../src/Editor/TextureViewer/Private/TextureViewerPreview.cpp) 按物理页索引扫描，使用页的 PixelX、PixelY 和含边框的边长。当前每页为 128 + 2 × 1 = 130 像素。只保留 Resident 页，同一行相接的矩形合并成一段，遇到空洞或换行就另起一段。扫描时间与物理页数成正比，每段设置一次剪裁矩形并绘制全屏三角形。预览目标先清成不透明黑色，避免回收页残留旧像素。显示的是所有已导入 Mip 的实际物理排布，包括边框，因此没有单独的逻辑 Mip 选择器。
+
+首次添加或点击 Frame selected 时，DrawCanvas 将选中图的中心对准画布中心，缩放为 `clamp(0.95 × min(画布宽 / 预览宽, 画布高 / 预览高), 1/128, 1)`。之后仍可滚轮放大检查页边界。当前 32 × 32 页的图集对应 4160 × 4160 的 RGBA8 预览，每张约 66 MiB，即使只有一页驻留也分配整张预览。来源与刷新见[材质虚拟纹理图集](../performance/08-ui-rendering-and-window-lifetime.md#材质虚拟纹理图集)。
+
 ## 支持边界及验证
 
-当前仅支持有 ShaderResource 用途的单采样彩色 2D、Cube、2DArray，格式须在 GFormatInfoMap 中具有合法彩色像素描述。当前表没有整数 R16_UInt/R32_UInt，Viewer 按不支持格式拒绝，不将其错误绑定到浮点采样 Shader。未加载、深度/模板、多重采样或其他维度在来源页给出不能添加的原因。文件候选在确认时调用既有 TextureAsset 加载器，实际解码格式沿用原实现。尚未建立材质来源适配，仅在宿主保留 TODO；不把来源列表当成任意 GPU 中间资源捕获器。
+当前仅支持有 ShaderResource 用途的单采样彩色 2D、Cube、2DArray，格式须在 GFormatInfoMap 中具有合法彩色像素描述。当前表没有整数 R16_UInt/R32_UInt，Viewer 按不支持格式拒绝，不将其错误绑定到浮点采样 Shader。未加载、深度/模板、多重采样或其他维度在来源页给出不能添加的原因。文件候选在确认时调用既有 TextureAsset 加载器，实际解码格式沿用原实现。材质图集只支持上节所述的驻留物理页。
 
-每张图分配所选 Mip 原尺寸的 RGBA8 输出，没有额外分辨率上限、虚拟纹理或分块流送；同时打开许多大纹理会占用显存。切换 Mip 会调整画布中这张图的实际尺寸，几何中心保持原位置；Frame selected 只居中，不自动缩放适配。
+每张图分配所选 Mip 原尺寸的 RGBA8 输出，没有额外分辨率上限或预览分块流送；同时打开许多大纹理会占用显存。切换 Mip 会调整画布中这张图的实际尺寸，几何中心保持原位置；普通纹理使用 Frame selected 只居中，材质图集同时适配缩放。
 
 真实 Loop 输入与 GPU 像素、数组层、生成环境 Cube 面和 Mip，以及三个后端 Shader/native pipeline 检查见 [验证记录](../../dev/bugfix/故障与修复记录-2026-11-04.md#textureviewer-多纹理画布与来源选择)。后者只说明 Shader/管线创建，不能代替另外两个后端的完整 GUI 像素验证。
