@@ -79,7 +79,7 @@ namespace Renderer {
             auto* proxy = pair.second->GetProxy();
             if (proxy)
             {
-                m_Primitives.push_back(proxy);
+                m_Primitives.push_back(pair.second.get());
             }
         }
 
@@ -94,9 +94,9 @@ namespace Renderer {
 
     int SceneAccelerationStructure::Partition(int start, int count, int axis)
     {
-        auto compare = [axis](Engine::PrimitiveSceneProxy* a, Engine::PrimitiveSceneProxy* b) {
-            const Core::AABB& aBox = a->GetBounds().Box;
-            const Core::AABB& bBox = b->GetBounds().Box;
+        auto compare = [axis](const PrimitiveSceneInfo* a, const PrimitiveSceneInfo* b) {
+            const Core::AABB& aBox = a->GetProxy()->GetBounds().Box;
+            const Core::AABB& bBox = b->GetProxy()->GetBounds().Box;
             float aCenter = (axis == 0 ? (aBox.Min.X + aBox.Max.X) : (axis == 1 ? (aBox.Min.Y + aBox.Max.Y) : (aBox.Min.Z + aBox.Max.Z)));
             float bCenter = (axis == 0 ? (bBox.Min.X + bBox.Max.X) : (axis == 1 ? (bBox.Min.Y + bBox.Max.Y) : (bBox.Min.Z + bBox.Max.Z)));
             return aCenter < bCenter;
@@ -121,11 +121,12 @@ namespace Renderer {
 
         for (int index = start; index < start + count; ++index)
         {
-            current.Bounds.Merge(m_Primitives[index]->GetBounds());
+            current.Bounds.Merge(m_Primitives[index]->GetProxy()->GetBounds());
         }
 
-        if (count <= 1)
+        if (count == 1)
         {
+            m_Primitives[start]->LeafIndex = nodeIndex;
             current.bLeaf = true;
             return nodeIndex;
         }
@@ -136,15 +137,29 @@ namespace Renderer {
         if (extent.Z > ((axis == 0) ? extent.X : extent.Y)) axis = 2;
 
         int mid = Partition(start, count, axis);
-        if (mid <= start || mid >= start + count)
-        {
-            current.bLeaf = true;
-            return nodeIndex;
-        }
-
         current.LeftChild = BuildNode(start, mid - start);
         current.RightChild = BuildNode(mid, start + count - mid);
+        m_Nodes[current.LeftChild].Parent = nodeIndex;
+        m_Nodes[current.RightChild].Parent = nodeIndex;
         return nodeIndex;
+    }
+
+    void SceneAccelerationStructure::Refit(const PrimitiveSceneInfo& primitive)
+    {
+        // Partition has one primitive per leaf. An unchanged ancestor also leaves its parents unchanged.
+        auto& leaf = m_Nodes[primitive.LeafIndex];
+        leaf.Bounds = primitive.GetProxy()->GetBounds();
+        for (int index = leaf.Parent; index >= 0; index = m_Nodes[index].Parent)
+        {
+            auto& node = m_Nodes[index];
+            auto box = m_Nodes[node.LeftChild].Bounds.Box;
+            box.Merge(m_Nodes[node.RightChild].Bounds.Box);
+            if (box.Min == node.Bounds.Box.Min && box.Max == node.Bounds.Box.Max)
+            {
+                break;
+            }
+            node.Bounds.UpdateFromAABB(box);
+        }
     }
 
     void SceneAccelerationStructure::Query(const Engine::SceneView& view, std::vector<Engine::PrimitiveSceneProxy*>& outPrimitives) const
@@ -165,7 +180,7 @@ namespace Renderer {
             {
                 for (int index = current.Start; index < current.Start + current.Count; ++index)
                 {
-                    outPrimitives.push_back(m_Primitives[index]);
+                    outPrimitives.push_back(m_Primitives[index]->GetProxy());
                 }
                 return;
             }
@@ -192,7 +207,7 @@ namespace Renderer {
             const auto& node = m_Nodes[index];
             if (!ray.RayIntersectAABB(node.Bounds.Box,maxDistance)) return;
             if (node.bLeaf)
-                for (int i=node.Start; i<node.Start+node.Count; ++i) outPrimitives.push_back(m_Primitives[i]);
+                for (int i=node.Start; i<node.Start+node.Count; ++i) outPrimitives.push_back(m_Primitives[i]->GetProxy());
             else
             {
                 if (node.LeftChild>=0) self(self,node.LeftChild);
@@ -408,40 +423,75 @@ namespace Renderer {
         {
             m_SuperResolution->Invalidate();
         }
-        Engine::LightSceneProxy* lightProxy = nullptr;
-        auto markLightDiry = [this](Engine::LightSceneProxy* lightProxy) {
-            // Adding/removing a light changes the flattened shadow-table indices
-            // of later light types, so refresh all light arrays together.
-            if (lightProxy) m_GPUResourceInfo.DirtyFlags |= SceneLightResourceDirtyMask;
-        };
+        Core::AABB changedCasters;
+        bool transformsChanged = false;
+        auto& dirty = m_GPUResourceInfo.DirtyFlags;
         for (auto& command : commands)
         {
             switch (command.Type)
             {
                 case ESceneCommandType::AddPrimitive:
                 {
-                    m_PrimitiveInfos[command.PrimitiveComponent] = std::make_unique<PrimitiveSceneInfo>(
-                        std::move(command.PrimitiveProxy));
+                    auto& info = m_PrimitiveInfos[command.PrimitiveComponent];
+                    auto* snapshot = command.PrimitiveProxy.get();
+                    if (info && info->bVisible) changedCasters.Merge(info->GetProxy()->GetBounds().Box);
+                    if (snapshot->IsVisible()) changedCasters.Merge(snapshot->GetBounds().Box);
 
-                    PrimitiveSceneInfo* addedInfo = m_PrimitiveInfos[command.PrimitiveComponent].get();
-                    m_GPUResourceInfo.DirtyFlags |= ESceneGPUResourceDirty::Primitive;
+                    // Material bindings come from the component. Only spatial changes need a BVH or instance update.
+                    auto* mesh = info ? info->GetProxy()->Cast<Engine::StaticMeshProxy>() : nullptr;
+                    auto* next = snapshot->Cast<Engine::StaticMeshProxy>();
+                    if (mesh && next && info->bVisible == next->IsVisible())
+                    {
+                        const bool moved = mesh->GetLocalToWorld() != next->GetLocalToWorld();
+                        const auto& before = mesh->GetBounds().Box;
+                        const auto& after = next->GetBounds().Box;
+                        const bool boundsChanged = before.Min != after.Min || before.Max != after.Max;
+                        mesh->UpdateTransformFrom(*next);
+                        if (!info->bVisible || dirty.HasAny(ESceneGPUResourceDirty::Primitive)) break;
+
+                        if (boundsChanged)
+                        {
+                            m_AccelerationStructure.Refit(*info);
+                            m_SceneBounds = m_AccelerationStructure.GetBounds();
+                        }
+                        if (moved)
+                        {
+                            Engine::LocalVertexFactoryInstanceSubParameters transform{};
+                            transform.LocalToWorld = mesh->GetLocalToWorld();
+                            const auto id = m_StaticMeshInstances.IDs.at(mesh);
+                            m_StaticMeshInstances.TransformBlock->UpdateSubParameters(id, {transform});
+                            transformsChanged = true;
+                        }
+                        break;
+                    }
+
+                    if ((info && info->bVisible) || snapshot->IsVisible())
+                    {
+                        dirty |= ESceneGPUResourceDirty::Primitive;
+                    }
+                    info = std::make_unique<PrimitiveSceneInfo>(std::move(command.PrimitiveProxy));
                     break;
                 }
 
                 case ESceneCommandType::RemovePrimitive:
                 {
-                    auto existingIt = m_PrimitiveInfos.find(command.PrimitiveComponent);
-
-                    m_PrimitiveInfos.erase(command.PrimitiveComponent);
-
-                    m_GPUResourceInfo.DirtyFlags |= ESceneGPUResourceDirty::Primitive;
-
+                    auto it = m_PrimitiveInfos.find(command.PrimitiveComponent);
+                    if (it == m_PrimitiveInfos.end()) break;
+                    if (it->second->bVisible)
+                    {
+                        changedCasters.Merge(it->second->GetProxy()->GetBounds().Box);
+                        dirty |= ESceneGPUResourceDirty::Primitive;
+                    }
+                    m_PrimitiveInfos.erase(it);
                     break;
                 }
 
                 case ESceneCommandType::AddLight:
                 {
-                    markLightDiry(command.LightProxy.get());
+                    // Membership changes shift the flattened light indices used by the shadow table.
+                    dirty |= SceneLightResourceDirtyMask;
+                    command.LightProxy->UpdateFromComponent();
+                    command.LightProxy->bUpdateCastShadow = true;
                     m_LightInfos[command.LightComponent] = std::make_unique<LightSceneInfo>(
                         std::move(command.LightProxy));
                     m_LightInfos[command.LightComponent]->bEnabled=command.LightComponent->IsEnabled();
@@ -454,7 +504,7 @@ namespace Renderer {
                     // Removal commands borrow the component, not a new proxy.
                     if (auto it = m_LightInfos.find(command.LightComponent); it != m_LightInfos.end())
                     {
-                        markLightDiry(it->second->GetProxy());
+                        dirty |= SceneLightResourceDirtyMask;
                         auto* proxy = it->second->GetProxy();
                         auto& shadows = m_GPUResourceInfo.ShadowResourceInfo.LightShadowInfos;
                         if (auto shadow = shadows.find(proxy); shadow != shadows.end())
@@ -473,14 +523,29 @@ namespace Renderer {
                     break;
             }
         }
-        //update scene bounds
-        m_SceneBounds.SetEmpty();
-        for (auto& primitive : m_PrimitiveInfos) {
-            if (!primitive.second->bVisible) continue;
-            m_SceneBounds.Merge(primitive.second->GetProxy()->GetBounds());
+        // A caster can leave a light's influence. Include both the old and new bounds.
+        if (!changedCasters.IsEmpty())
+        {
+            const auto sphere = Core::BoundingSphere::FromAABB(changedCasters);
+            ForEachLight([&](Engine::LightSceneProxy* proxy)
+            {
+                auto* local = dynamic_cast<Engine::LocalLightSceneProxy*>(proxy);
+                if (local && local->IsCastShadow() && sphere.Intersects({local->GetPosition(), local->GetAttenuationRadius()}))
+                {
+                    local->bUpdateCastShadow = true;
+                }
+            });
         }
-        m_AccelerationStructure.Build(m_PrimitiveInfos);
-		//build GPU resource info
+
+        if (dirty.HasAny(ESceneGPUResourceDirty::Primitive))
+        {
+            m_AccelerationStructure.Build(m_PrimitiveInfos);
+            m_SceneBounds = m_AccelerationStructure.GetBounds();
+        }
+        else if (transformsChanged)
+        {
+            Engine::LocalVertexFactoryInstanceManager::Get().UpdateGPUResources();
+        }
         UpdateGPUResourceIfNeeded();
     }
 
@@ -523,18 +588,11 @@ namespace Renderer {
 
         if (auto* primitive = dynamic_cast<Engine::PrimitiveComponent*>(component))
         {
-            // Replacing the keyed proxy at FlushPendingUpdates refreshes its cached
-            // transform/bounds; setting the GPU dirty bit alone leaves the old proxy.
-            SceneCommand command;
-            command.Type = ESceneCommandType::AddPrimitive;
-            command.PrimitiveComponent = primitive;
-            command.PrimitiveProxy.reset(primitive->CreateSceneProxy());
-            if (command.PrimitiveProxy)
+            if (!AddPrimitiveInternal(primitive))
             {
-                std::scoped_lock lock(m_PendingCommandMutex);
-                m_PendingCommands.push_back(std::move(command));
+                // A registered component may lose its mesh and regain it later.
+                RemovePrimitiveInternal(primitive);
             }
-            m_GPUResourceInfo.DirtyFlags |= ESceneGPUResourceDirty::Primitive;
         }
     }
 
@@ -730,7 +788,7 @@ namespace Renderer {
 
     void Scene::UpdateGPUResourceIfNeeded()
     {
-        auto dirty = m_GPUResourceInfo.DirtyFlags;
+        const auto dirty = m_GPUResourceInfo.DirtyFlags & (SceneLightResourceDirtyMask | ESceneGPUResourceDirty::Primitive);
         uint32_t lightIndex = 0;
         if (dirty == ESceneGPUResourceDirty::None)
         {
@@ -903,6 +961,7 @@ namespace Renderer {
                 lightRes.IBLDiffuseTexture = skyLightProxy->GetDiffuseIrradiance();
             }
         }
+        m_GPUResourceInfo.DirtyFlags &= ~dirty;
     }
 
 } // namespace Renderer

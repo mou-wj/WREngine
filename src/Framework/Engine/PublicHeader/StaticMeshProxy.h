@@ -16,6 +16,14 @@ public:
     ~StaticMeshProxy() override;
 
     
+    // Preserve the proxy identity held by the scene BVH and the instance table.
+    void UpdateTransformFrom(const StaticMeshProxy& snapshot)
+    {
+        _localToWorld = snapshot._localToWorld;
+        _worldToLocal = snapshot._worldToLocal;
+        _proxyBounds = snapshot._proxyBounds;
+    }
+
     bool HasStaticGeometry() const override { return true; }
     bool IsDynamic() const override { return false; }
     const StaticMeshComponent* GetStaticMeshComponent() const { return m_MeshComponent; }

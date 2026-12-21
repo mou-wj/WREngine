@@ -161,7 +161,11 @@ BeginUpdateGPUResources 清空本次可见实例 ID 并置 dirty；参数数组�
 
 ### 场景实例剔除与间接绘制
 
-`Scene::UpdatePrimitiveGPUResource` 在处理场景变更时维护可见静态网格代理、连续实例 ID 及 Local VF 变换块。场景持有代理及实例块，场景更新或销毁时注销旧块。剔除、GI、虚拟几何与 Local VF 共享场景实例 ID。 [Scene.cpp](../../../src/Framework/Renderer/Private/Scene.cpp)
+[Scene::ApplyPendingUpdates](../../../src/Framework/Renderer/Private/Scene.cpp) 经 FlushPendingUpdates 同步进入渲染线程，在命令锁内交换队列，解锁后消费快照。只在可见集合变化或无法复用代理时重建空间树和实例块。场景持有代理与变换块，旧块在重建或析构时注销，剔除、GI、虚拟几何与 Local VF 共用连续实例 ID。更新完成只清本次消费的图元和灯光标记，保留全局距离场等独立标记。灯光增删或启停会改变扁平索引，需重建各类光源表。单类参数编辑不重建几何。
+
+同一可见静态网格保留 [StaticMeshProxy](../../../src/Framework/Engine/PublicHeader/StaticMeshProxy.h) 地址，复制新快照的正逆变换与世界包围体。材质从组件获取。空间树按中位数划分，单图元叶记录在 PrimitiveSceneInfo，节点保存父索引。边界变化时从叶到根取两个子 AABB 并集，逐轴 min/max 与旧值完全相等即可停止。单次 O(log N)，不重排。空树返回空包围体。结构变化后旧叶不再访问，整批结束统一重建。创建代理失败时从绘制集合移除，组件恢复网格可重新加入。
+
+矩阵改变才按 ID 调用 [UpdateSubParameters](../../../src/Framework/Engine/PublicHeader/InstanceDataMgr.inl)。管理器锁保护 CPU 数组和半开脏区间，取首次至最后一次修改的并集范围，一次上传偏移和字节数为 begin × stride 和 (end − begin) × stride，新分配时全传。沿用 RenderBuffer::UploadData 的队列 Fence 等待及转回 SRV。灯光或仅材质变化时不写实例变换。[测试与测量](../../dev/optimize/优化点-2026-12-21.md#场景更新与脏标记)
 
 - `CullInstancesCPU(scene, view)` 使用场景 BVH 做 CPU 视锥查询，返回每个可见实例的代理和 ID。构造时给出与该场景、视图匹配的已完成最远深度金字塔时，仅上传候选包围盒，执行 GPU HZB 查询。RenderGraph 将结果转为 TransferSrc，独立图形队列提交拷贝，并等待该提交返回的 Fence 后再筛选 CPU 列表。调用者提供该视图对应的深度，管理器核验纹理格式、尺寸与视口，缺少可用 HZB 时保留 CPU 视锥结果。
 - `CullInstancesGPU(scene, view)` 使用构造时绑定的 RenderGraph 注册 GPU 视锥 Pass。若图内已安排为该视图生成 HZB，再注册 GPU 遮挡 Pass。返回实例数及按场景 ID 索引的可见性缓冲，缓存寿命与当前图一致。执行该查询无需等待或读回 GPU。 [InstanceCullingManager.cpp](../../../src/Framework/Renderer/Private/InstanceCullingManager.cpp)

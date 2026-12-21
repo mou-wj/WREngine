@@ -41,7 +41,8 @@ namespace Engine
         std::lock_guard<std::mutex> lock(m_Owner->m_Mutex);
         const uint32_t logicalOffset = static_cast<uint32_t>(m_SubParameters.size());
         m_SubParameters.insert(m_SubParameters.end(), inSubParameters.begin(), inSubParameters.end());
-        m_bSubParametersDirty = true;
+        m_DirtyBegin = m_DirtyEnd ? std::min(m_DirtyBegin, logicalOffset) : logicalOffset;
+        m_DirtyEnd = static_cast<uint32_t>(m_SubParameters.size());
         return logicalOffset;
     }
 
@@ -80,14 +81,15 @@ namespace Engine
         }
 
         std::copy(inSubParameters.begin(), inSubParameters.end(), m_SubParameters.begin() + logicalOffset);
-        m_bSubParametersDirty = true;
+        m_DirtyBegin = m_DirtyEnd ? std::min(m_DirtyBegin, logicalOffset) : logicalOffset;
+        m_DirtyEnd = std::max(m_DirtyEnd, requiredSize);
         return true;
     }
 
     template<typename InstanceDataType, typename InstanceIdType>
     void InstanceDataBlock<InstanceDataType, InstanceIdType>::UpdateGPUResources()
     {
-        if (m_bSubParametersDirty)
+        if (m_DirtyEnd > m_DirtyBegin)
         {
             if (m_SubParameters.empty())
             {
@@ -104,9 +106,13 @@ namespace Engine
                             sizeof(InstanceDataType),
                             "InstanceDataBuffer"));
                     m_InstanceDataBuffer->InitRHIResource();
+                    m_DirtyBegin = 0;
+                    m_DirtyEnd = static_cast<uint32_t>(m_SubParameters.size());
                 }
 
-                m_InstanceDataBuffer->UploadData(m_SubParameters.data(), static_cast<uint32_t>(sizeInBytes));
+                const uint32_t stride = sizeof(InstanceDataType);
+                m_InstanceDataBuffer->UploadData(m_SubParameters.data() + m_DirtyBegin,
+                    (m_DirtyEnd - m_DirtyBegin) * stride, m_DirtyBegin * stride);
                 RenderCore::TransitionBufferImmediate(
                     RHI::GRHIApi,
                     m_InstanceDataBuffer.get(),
@@ -114,7 +120,7 @@ namespace Engine
                     RHI::EQueueType::Graphics);
             }
 
-            m_bSubParametersDirty = false;
+            m_DirtyBegin = m_DirtyEnd = 0;
         }
 
         if (m_bInstanceIdsDirty)
@@ -155,7 +161,7 @@ namespace Engine
         m_InstanceIds.clear();
         m_InstanceDataBuffer.reset();
         m_InstanceIdBuffer.reset();
-        m_bSubParametersDirty = false;
+        m_DirtyBegin = m_DirtyEnd = 0;
         m_bInstanceIdsDirty = false;
     }
 

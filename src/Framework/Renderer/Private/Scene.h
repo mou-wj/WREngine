@@ -61,6 +61,7 @@ namespace Renderer {
         bool bDynamic = true;
 
         uint32_t VisibilityFrame = 0;
+        int LeafIndex = -1;
 
     private:
 
@@ -217,7 +218,9 @@ namespace Renderer {
         void Query(const Engine::SceneView& view, std::vector<Engine::PrimitiveSceneProxy*>& outPrimitives) const;
         void Query(const Core::Ray& ray, float maxDistance, std::vector<Engine::PrimitiveSceneProxy*>& outPrimitives) const;
         void Clear();
+        void Refit(const PrimitiveSceneInfo& primitive);
         bool IsValid() const { return !m_Nodes.empty(); }
+        Core::BoxSphereBounds GetBounds() const { return IsValid() ? m_Nodes.front().Bounds : Core::BoxSphereBounds{}; }
 
     private:
         struct Node
@@ -225,13 +228,14 @@ namespace Renderer {
             Core::BoxSphereBounds Bounds;
             int Start = 0;
             int Count = 0;
+            int Parent = -1;
             int LeftChild = -1;
             int RightChild = -1;
             bool bLeaf = false;
         };
 
         std::vector<Node> m_Nodes;
-        std::vector<Engine::PrimitiveSceneProxy*> m_Primitives;
+        std::vector<PrimitiveSceneInfo*> m_Primitives;
 
         int BuildNode(int start, int count);
         int Partition(int start, int count, int axis);

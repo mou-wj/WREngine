@@ -57,7 +57,9 @@ namespace Engine
         std::vector<InstanceIdType> m_InstanceIds;
         std::shared_ptr<RenderCore::RenderBuffer> m_InstanceDataBuffer;
         std::shared_ptr<RenderCore::RenderBuffer> m_InstanceIdBuffer;
-        bool m_bSubParametersDirty = false;
+        // Half-open range of edits since the last upload. A new buffer needs the full block.
+        uint32_t m_DirtyBegin = 0;
+        uint32_t m_DirtyEnd = 0;
         bool m_bInstanceIdsDirty = false;
     };
 

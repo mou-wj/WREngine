@@ -3,6 +3,7 @@
 #include "../Framework/Renderer/Private/InstanceCullingManager.h"
 #include "../Framework/Renderer/Private/Scene.h"
 #include "SceneView.h"
+#include "LightComponent.h"
 #include "StaticMeshComponent.h"
 #include "StaticMeshProxy.h"
 #include "RHIApi.h"
@@ -10,6 +11,7 @@
 #include "Transform.hpp"
 
 #include <array>
+#include <chrono>
 #include <iostream>
 #include <stdexcept>
 
@@ -30,6 +32,11 @@ namespace Test
             }
 
             const Core::BoxSphereBounds& GetBounds() const override { return m_Bounds; }
+            void OnTransformChanged() override
+            {
+                m_Bounds = Core::BoxSphereBounds(Core::AABB{{-0.1f, -0.1f, 0.2f}, {0.1f, 0.1f, 0.4f}});
+                m_Bounds.Transform(GetComponentTransform());
+            }
             Engine::PrimitiveSceneProxy* CreateSceneProxy() const override { return new Engine::StaticMeshProxy(this); }
 
         private:
@@ -173,7 +180,107 @@ namespace Test
                 throw std::runtime_error("GPU visibility flags differ from the expected frustum and occlusion results");
             }
             VerifySceneQueries(depth, bounds[0], bounds[1], bounds[5]);
+            for (uint32_t count : {1u, 1000u, 10000u})
+            {
+                VerifySceneUpdates(count);
+            }
             std::cout << "INSTANCE_CULLING_TEST_OK" << std::endl;
+        }
+
+        void VerifySceneUpdates(uint32_t count)
+        {
+            std::vector<std::unique_ptr<CullTestMesh>> objects;
+            Engine::PointLightComponent point;
+            Engine::SpotLightComponent spot;
+            Renderer::Scene scene;
+            scene.AddLight(&point);
+            scene.AddLight(&spot);
+            for (uint32_t i = 0; i < count; ++i)
+            {
+                auto& mesh = objects.emplace_back(std::make_unique<CullTestMesh>(Renderer::InstanceCullBounds{}));
+                mesh->SetWorldLocation({float(i + 2), 0, 0});
+                scene.AddPrimitive(mesh.get());
+            }
+
+            auto flush = [&scene]
+            {
+                const auto start = std::chrono::steady_clock::now();
+                scene.FlushPendingUpdates();
+                return std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+            };
+            const auto addTime = flush();
+            const auto& gpu = scene.GetGPUResourceInfo();
+            const auto& meshes = scene.GetStaticMeshInstances();
+            const auto block = meshes.TransformBlock;
+            if (!block || meshes.Instances.size() != count || !gpu.DirtyFlags.IsEmpty())
+            {
+                throw std::runtime_error("Initial scene update did not publish a clean instance table");
+            }
+
+            auto* buffer = block->GetInstanceDataBuffer();
+            const auto upload = buffer->GetTracker().GetLastAccessFence().Value;
+            const auto pointBuffer = gpu.LightResourceInfo.PointLightBuffer;
+            const auto spotBuffer = gpu.LightResourceInfo.SpotLightBuffer;
+            const auto emptyTime = flush();
+            if (pointBuffer != gpu.LightResourceInfo.PointLightBuffer)
+            {
+                throw std::runtime_error("Empty scene flush replaced light data");
+            }
+
+            point.SetIntensity(point.GetIntensity() + 1.0f);
+            const auto lightTime = flush();
+            if (pointBuffer == gpu.LightResourceInfo.PointLightBuffer || spotBuffer != gpu.LightResourceInfo.SpotLightBuffer ||
+                !gpu.DirtyFlags.IsEmpty() || block != meshes.TransformBlock || buffer != block->GetInstanceDataBuffer() ||
+                upload != buffer->GetTracker().GetLastAccessFence().Value)
+            {
+                throw std::runtime_error("Point light edit updated unrelated scene resources");
+            }
+
+            Engine::SceneView view;
+            view.ViewProjectionMatrix = Core::Mat4::Identity();
+            view.BuildFrustum();
+            const auto instance = meshes.Instances.back();
+            auto moved = std::find_if(objects.begin(), objects.end(), [&](const auto& mesh)
+            {
+                return mesh.get() == instance.Mesh->GetStaticMeshComponent();
+            });
+            if (moved == objects.end()) throw std::runtime_error("Unknown scene instance");
+            (*moved)->SetWorldLocation({0, 0, 0});
+            const auto moveTime = flush();
+            const auto visible = scene.GatherVisiblePrimitives(view);
+            if (block != meshes.TransformBlock || buffer != block->GetInstanceDataBuffer() ||
+                meshes.IDs.at(instance.Mesh) != instance.InstanceID || visible.size() != 1 || visible.front() != instance.Mesh ||
+                instance.Mesh->GetLocalToWorld() != (*moved)->GetComponentTransform() || scene.GetSceneBounds().Box.Min.X != -0.1f)
+            {
+                throw std::runtime_error("Mesh move lost its instance, transform or BVH bounds");
+            }
+
+            (*moved)->SetVisible(false);
+            flush();
+            if (meshes.Instances.size() != count - 1 || !scene.GatherVisiblePrimitives(view).empty())
+            {
+                throw std::runtime_error("Hidden mesh stayed in scene queries");
+            }
+            (*moved)->SetVisible(true);
+            flush();
+            if (meshes.Instances.size() != count || scene.GatherVisiblePrimitives(view).size() != 1)
+            {
+                throw std::runtime_error("Visible mesh missing after structural rebuild");
+            }
+            for (auto& mesh : objects)
+            {
+                scene.RemovePrimitive(mesh.get());
+            }
+            const auto removeTime = flush();
+            if (meshes.TransformBlock || !meshes.Instances.empty() || !meshes.IDs.empty() || !scene.GetSceneBounds().Box.IsEmpty())
+            {
+                throw std::runtime_error("Scene kept removed instances");
+            }
+            scene.RemoveLight(&point);
+            scene.RemoveLight(&spot);
+            flush();
+            std::cout << "SCENE_UPDATES_OK count=" << count << " flush_us add=" << addTime << " empty=" << emptyTime
+                << " point=" << lightTime << " move=" << moveTime << " remove=" << removeTime << std::endl;
         }
 
         void VerifySceneQueries(RenderTexture& depth, const Renderer::InstanceCullBounds& occluded,

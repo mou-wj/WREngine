@@ -26,6 +26,8 @@ LightShadowInfoBuffer 和 AtlasAccessInfoBuffer 只在容量不足时重新分�
 
 [EvaluateSceneLighting](../../../shaders/core/SceneParametersHelper.sf) 使用既有 ComputeShadowVisibility 按访问记录的 ShadowType 分派；无投影的记录保持 NONE，返回 visibility=1，照明继续计算。关闭 Cast shadow 不能继续采样旧分配或未初始化的 Atlas 项。关闭 Enabled 则从光源数组退出，Shader 不再遍历该光源；两种开关作用不同，范围 Visible 不参与此判断。工程时序与资源所有权见 [状态链路](../performance/08-ui-rendering-and-window-lifetime.md#visibleenabled-与-renderer)。
 
+[Scene::ApplyPendingUpdates](../../../src/Framework/Renderer/Private/Scene.cpp) 合并本批次投影物变化前、后的可见世界 AABB，用外接球和启用投影的局部灯衰减球相交判断是否置 bUpdateCastShadow。中心距平方不超过半径和平方时保守刷新。旧位置用于清除移走、隐藏和删除留下的阴影。仅更换材质也可能改变镂空覆盖，需要同样通知。批次跨度大或聚光锥较窄时可能多刷新。没有收到组件通知的材质内部直接写入不在此机制内。[验证](../../dev/bugfix/故障与修复记录-2026-12-21.md)
+
 ## CSM 分段为什么混合线性和对数
 
 近处分配更多阴影精度，对数划分 `n·(f/n)^p`；线性划分 `n+(f-n)p` 提供更均匀的远处覆盖。混合 `split=(1-λ)linear+λlog`，当前 λ=0.7。

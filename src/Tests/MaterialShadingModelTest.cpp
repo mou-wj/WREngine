@@ -13,6 +13,7 @@
 #include "RenderResource.h"
 #include "RHIApi.h"
 #include "RHIPipelineStateCache.h"
+#include "BVH.hpp"
 #include "SceneInterface.h"
 #include "SceneView.h"
 #include "Shape.h"
@@ -1178,25 +1179,31 @@ namespace Test
             spot.SetCastShadow(true);
             const auto unshadowed = render();
             scene->AddPrimitive(&occluder);
-            spot.SetCastShadow(true); // Refresh the shadow atlas for the new caster.
             const float cutoutShadow = CenterDifference(unshadowed, render());
             std::cout << "Alpha-cut hole shadow difference=" << cutoutShadow << std::endl;
             Require(cutoutShadow < 0.01f, "Alpha-cut hole casts a shadow");
             occluder.SetMaterial(0, background->GetMaterial());
-            spot.SetCastShadow(true);
             const auto opaqueShadow = render();
             const float opaqueDifference = CenterDifference(unshadowed, opaqueShadow);
             std::cout << "Opaque control shadow difference=" << opaqueDifference << std::endl;
             Require(opaqueDifference > 0.01f, "Opaque control did not shadow the transparent surface");
             maskedCaster->GetMaterial()->SetParameter("OpacityMask", 1.0f);
             occluder.SetMaterial(0, maskedCaster->GetMaterial());
-            spot.SetCastShadow(true);
             const auto solid = render();
             const float solidShadow = CenterDifference(unshadowed, solid);
             std::cout << "Solid alpha-cut shadow difference=" << solidShadow << std::endl;
             Require(solidShadow > 0.01f, "Solid alpha-cut caster did not shadow the transparent surface");
             Require(CenterDifference(opaqueShadow, solid) < 0.015f, "Solid cutout and opaque caster have different shadows");
+            ScenePickResult pick;
+            const Core::Ray ray{{1.1f, 0.55f, 4.1f}, {0, 0, -1}};
+            Require(scene->Raycast(ray, 3, pick) && pick.Component == &occluder, "Caster missing from scene picking");
+            occluder.SetWorldLocation({30, 0.55f, 2.1f});
+            Require(CenterDifference(unshadowed, render()) < 0.01f, "Moved caster left a stale shadow");
+            Require(!scene->Raycast(ray, 3, pick), "Moved caster remained at the old position");
+            occluder.SetWorldLocation({1.1f, 0.55f, 2.1f});
+            Require(CenterDifference(opaqueShadow, render()) < 0.015f, "Returning caster did not restore its shadow");
             scene->RemovePrimitive(&occluder);
+            Require(CenterDifference(unshadowed, render()) < 0.01f, "Removed caster left a stale shadow");
             for (auto* light : lights)
             {
                 scene->RemoveLight(light);
