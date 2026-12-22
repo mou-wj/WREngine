@@ -1,5 +1,7 @@
 #include "AssetManager.h"
 #include "Engine.h"
+#include "TaskPool.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -41,39 +43,46 @@ AssetSP AssetManager::FindLoaded(const std::string& path) const
     return it == m_LoadedAssets.end() ? nullptr : it->second.lock();
 }
 
-AssetSP AssetManager::LoadSyncInternal(const std::string& path, std::type_index type, const AssetFactory& factory)
+AssetSP AssetManager::LoadSyncInternal(const std::string& path, std::type_index type, const AssetFactory& factory,
+    std::shared_ptr<LoadRequest> queued)
 {
-    const auto key = NormalizePath(path);
-    std::shared_ptr<LoadRequest> request;
-    uint64_t generation = 0;
+    const auto key = queued ? path : NormalizePath(path);
+    std::shared_ptr<LoadRequest> request = queued;
     bool ownsRequest = false;
     {
         std::unique_lock lock(m_Mutex);
-        if (m_bStopping) throw std::runtime_error("AssetManager is shutting down");
-        if (auto asset = m_LoadedAssets[key].lock())
+        if (!queued)
         {
-            if (std::type_index(typeid(*asset)) != type)
-                throw std::invalid_argument("Asset type mismatch: " + key);
-            if (m_ResidentAssets.emplace(key, asset).second)
+            if (m_bStopping) throw std::runtime_error("AssetManager is shutting down");
+            if (auto asset = m_LoadedAssets[key].lock())
             {
-                Publish(lock, {{EAssetChange::Added, key}});
+                if (std::type_index(typeid(*asset)) != type)
+                {
+                    throw std::invalid_argument("Asset type mismatch: " + key);
+                }
+                if (m_ResidentAssets.emplace(key, asset).second)
+                {
+                    Publish(lock, {{EAssetChange::Added, key}});
+                }
+                return asset;
             }
-            return asset;
+            auto& entry = m_Loading[key];
+            if (!entry)
+            {
+                entry = std::make_shared<LoadRequest>(type);
+                entry->Generation = m_ResidencyGeneration;
+            }
+            request = entry;
         }
-        const auto it = m_Loading.find(key);
-        if (it != m_Loading.end())
+        if (request->Type != type) throw std::invalid_argument("Asset type mismatch: " + key);
+        if (!queued && request->Owner == std::this_thread::get_id())
         {
-            request = it->second;
-            if (request->Type != type) throw std::invalid_argument("Asset type mismatch: " + key);
-            if (request->Owner == std::this_thread::get_id())
-                throw std::runtime_error("Cyclic asset dependency: " + key);
+            throw std::runtime_error("Cyclic asset dependency: " + key);
         }
-        else
+        // A synchronous dependency can claim an enqueued job instead of waiting for a free worker.
+        if (request->Owner == std::thread::id{})
         {
-            request = std::make_shared<LoadRequest>(type);
             request->Owner = std::this_thread::get_id();
-            m_Loading.emplace(key, request);
-            generation = m_ResidencyGeneration;
             ownsRequest = true;
         }
     }
@@ -95,7 +104,7 @@ AssetSP AssetManager::LoadSyncInternal(const std::string& path, std::type_index 
         if (asset)
         {
             m_LoadedAssets[key] = asset;
-            if (generation == m_ResidencyGeneration && request->bKeepResident && !m_bStopping)
+            if (request->Generation == m_ResidencyGeneration && request->bKeepResident && !m_bStopping)
             {
                 added = m_ResidentAssets.emplace(key, asset).second;
             }
@@ -120,27 +129,88 @@ AssetSP AssetManager::LoadSyncInternal(const std::string& path, std::type_index 
     return asset;
 }
 
-void AssetManager::QueueLoad(std::function<void()> task)
+void AssetManager::QueueLoad(const std::string& path, std::type_index type, AssetFactory factory, LoadCallback callback)
 {
-    std::vector<std::future<void>> finished;
+    const auto key = NormalizePath(path);
+    std::lock_guard lock(m_Mutex);
+    if (m_bStopping) throw std::runtime_error("AssetManager is shutting down");
+    if (!m_LoadPool)
     {
-        std::lock_guard lock(m_Mutex);
-        if (m_bStopping) throw std::runtime_error("AssetManager is shutting down");
-        for (auto it = m_Tasks.begin(); it != m_Tasks.end();)
-        {
-            if (it->wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-            {
-                finished.push_back(std::move(*it));
-                it = m_Tasks.erase(it);
-            }
-            else ++it;
-        }
-        m_Tasks.push_back(std::async(std::launch::async, std::move(task)));
+        // Keep blocking file work separate from distance-field jobs awaited by a mesh loader.
+        const auto workers = std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
+        m_LoadPool = std::make_unique<Core::TaskPool>(workers);
     }
-    for (auto& result : finished)
-        try { result.get(); }
-        catch (const std::exception& ex) { LOG_ERROR("Asset load task failed: %s", ex.what()); }
-        catch (...) { LOG_ERROR("Asset load task failed with an unknown exception"); }
+
+    std::shared_ptr<LoadRequest> request;
+    if (auto it = m_Loading.find(key); it != m_Loading.end() && it->second->Type == type)
+    {
+        request = it->second;
+        if (!request->Callbacks.empty())
+        {
+            request->Callbacks.push_back(std::move(callback));
+            return;
+        }
+    }
+    else if (!m_Loading.contains(key) && m_LoadedAssets[key].expired())
+    {
+        request = std::make_shared<LoadRequest>(type);
+        request->Generation = m_ResidencyGeneration;
+        m_Loading.emplace(key, request);
+    }
+    if (request)
+    {
+        request->Callbacks.push_back(std::move(callback));
+    }
+
+    while (!m_Tasks.empty() && m_Tasks.front().wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    {
+        m_Tasks.pop_front();
+    }
+    auto handle = m_LoadPool->AddTask([this, key, type, request, factory = std::move(factory), callback = std::move(callback)]() mutable
+    {
+        AssetSP asset;
+        try
+        {
+            asset = LoadSyncInternal(key, type, factory, request);
+        }
+        catch (const std::exception& error)
+        {
+            LOG_ERROR("Asset load failed for %s: %s", key.c_str(), error.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("Asset load failed for %s", key.c_str());
+        }
+
+        // The promise is signalled while the entry is being removed. Detach callbacks under the same lock.
+        std::vector<LoadCallback> callbacks;
+        if (request)
+        {
+            std::lock_guard lock(m_Mutex);
+            callbacks.swap(request->Callbacks);
+        }
+        else
+        {
+            callbacks.push_back(std::move(callback));
+        }
+        request.reset();
+        for (auto& complete : callbacks)
+        {
+            try
+            {
+                complete(asset);
+            }
+            catch (const std::exception& error)
+            {
+                LOG_ERROR("Asset callback failed for %s: %s", key.c_str(), error.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("Asset callback failed for %s", key.c_str());
+            }
+        }
+    });
+    m_Tasks.push_back(std::move(handle.Future));
 }
 
 void AssetManager::Publish(std::unique_lock<std::mutex>& lock, std::vector<AssetChange> changes)
@@ -245,7 +315,7 @@ void AssetManager::WaitForLoads()
     // Called by the controlling thread, never from a load callback.
     for (;;)
     {
-        std::vector<std::future<void>> tasks;
+        std::deque<std::shared_future<void>> tasks;
         std::vector<std::shared_future<AssetSP>> requests;
         {
             std::lock_guard lock(m_Mutex);
@@ -269,6 +339,7 @@ void AssetManager::Shutdown()
         m_bStopping = true;
     }
     WaitForLoads();
+    m_LoadPool.reset();
     Clear();
 }
 

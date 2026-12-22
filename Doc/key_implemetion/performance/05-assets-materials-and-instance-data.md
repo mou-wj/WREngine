@@ -14,7 +14,7 @@ Registry 只保存名字、规范化路径和类型，不拥有实际资源。No
 
 ## 文件资产与运行时资源
 
-`AssetManager::AllocateResourceKey` 分配进程内递增 Key。文件加载由原有 `AssetManager::LoadSync` 合并同一路径的请求，实际加载者在调用具体资产的 `Load` 时，将新 Key 传给 `AssetResourceMgr` 的内部加载接口。纹理复用 `RenderCore::CreateTexture`，网格复用 glTF 导入、LOD 上传及距离场构建，材质复用 JSON 解析和纹理依赖加载。成功登记后，资产才公布 Key。基础形状、嵌入材质与工程恢复也登记独立 Key，文件路径可以为空。快照编号仍只在一次保存或加载中有效。 [管理器接口](../../../src/Framework/Engine/PublicHeader/AssetResourceMgr.h) [实现](../../../src/Framework/Engine/Private/AssetResourceMgr.cpp)
+`AssetManager::AllocateResourceKey` 分配进程内递增 Key。文件加载由原有 `AssetManager::LoadSync` 合并同一路径的请求，实际加载者在调用具体资产的 `Load` 时，将新 Key 传给 `AssetResourceMgr` 的内部加载接口。文件纹理解码后复用 `RenderCore::CreateTextureRGBA8`，网格复用 glTF 导入、LOD 上传及距离场构建，材质复用 JSON 解析和纹理依赖加载。成功登记后，资产才公布 Key。基础形状、嵌入材质与工程恢复也登记独立 Key，文件路径可以为空。快照编号仍只在一次保存或加载中有效。 [管理器接口](../../../src/Framework/Engine/PublicHeader/AssetResourceMgr.h) [实现](../../../src/Framework/Engine/Private/AssetResourceMgr.cpp)
 
 三种资源表都在 `AssetResourceMgr.cpp` 内部。每个条目保留来源资产弱引用、资源驻留强引用和用于退役后查找的资源弱引用。资产的 `GetTexture`、`GetMesh`、`GetMaterial` 在持有对应资产期间提供借用指针。需要独立持有实际对象时，通过 `AssetResourceMgr` 的 `FindTexture`、`FindStaticMesh` 或 `FindMaterial` 取得共享引用。无效、过期或类型不匹配的 Key 返回空引用。网格组件与材质实例在绑定时取得实际对象的引用，同时保留界面和保存所需的元数据。材质纹理参数继续使用 TextureAsset 提供来源及 Key。
 
@@ -42,7 +42,7 @@ ReleaseResources 清理各缓冲的 ViewCache、调用 ReleaseRHIResource 并销
 
 1. 锁内检查 stopping，查 weak loaded；命中后验证动态类型并重新驻留。
 2. 若已有 request，检查类型及 Owner 线程；同线程再次加载同一在途路径直接报依赖环。
-3. 否则登记 request，保存当前 ResidencyGeneration，成为该路径的实际加载者。
+3. 新请求保存 ResidencyGeneration。Owner 为空的排队请求由首个进入的同步调用或工作线程认领。
 4. **锁外**创建对象并执行完整 asset->Load，允许依赖资产继续递归加载。
 5. 成功注册 Registry；锁内公布 loaded、按 generation/bKeepResident 决定驻留，完成 promise，移除在途项。
 6. 其他请求者在锁外 Future.get，拿到同一对象或异常。
@@ -51,11 +51,13 @@ ReleaseResources 清理各缓冲的 ViewCache、调用 ReleaseRHIResource 并销
 
 ## 异步、清理和关闭
 
-LoadAsync 经 std::async(launch::async) 执行 LoadSync，缓存命中回调也在异步 worker，且在 manager 锁外执行。它不是“后台只解码 CPU、主线程再创建 GPU”的分阶段导入器。具体 Load 可能同步调用 RHI；后端 context 限制仍然适用。
+[AssetManager::QueueLoad](../../../src/Framework/Engine/Private/AssetManager.cpp) 在首次异步请求时创建独立的 [Core::TaskPool](../../../src/Framework/Core/Private/TaskPool.cpp)，工作线程数为硬件并发数限制到 1 至 4。它与距离场切片池分开，避免导入工作占满自己要等待的计算池。首次未命中在锁内登记 LoadRequest，同键同类型的后续请求把回调追加到已有列表。缓存命中仍异步交付。任务入队数与解码总字节数没有硬上限。
+
+所有工作线程都在加载父资产时，其同步依赖可能还排在队尾。LoadSyncInternal 在锁内检查 Owner，空值允许当前线程接手。原任务稍后通过 Future 获得同一结果，即使接手者和后续执行任务的是同一线程也不会误报递归。实际同步递归仍检查同线程环。完成 promise 并移除在途记录后，工作线程在锁内取出回调，在锁外逐个执行，异常逐个记录。请求失败时交付空指针。
 
 Clear 增加 generation 并移走驻留强引用，离开锁后析构，防止旧加载把清理前的请求重新驻留。Unload 标记该路径在途 request 的 bKeepResident=false，并移除驻留，但不会强制销毁其他对象仍持有的资源。
 
-WaitForLoads 锁外等待 task/request，反复收集直至无任务；Shutdown 先拒绝新请求，再等待、清驻留。**控制线程调用，不可从加载回调调用**，否则可能等待包含自身的 future。已完成 task 的 get 才会观察并记录异常。
+WaitForLoads 锁外等待 task/request，反复收集直至无任务；Shutdown 先拒绝新请求，再等待、清驻留。**控制线程调用，不可从加载回调调用**，否则可能等待包含自身的 future。已完成的队首句柄在下次提交时弹出。Shutdown 等待剩余任务后释放线程池，再清理驻留。
 
 ## 所有权和材质编辑
 

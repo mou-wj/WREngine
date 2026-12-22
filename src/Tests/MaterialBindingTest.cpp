@@ -106,7 +106,24 @@ private:
             if (!file) throw std::runtime_error("Cannot write the texture lifetime fixture");
         }
         auto& assets = AssetManager::Get();
+        std::array<std::shared_ptr<TextureAsset>, 8> pending;
+        for (size_t i = 0; i < pending.size(); ++i)
+        {
+            assets.LoadAsync<TextureAsset>(path.generic_string(), [&, i](std::shared_ptr<TextureAsset> value)
+            {
+                pending[i] = std::move(value);
+            });
+        }
+        assets.WaitForLoads();
         auto asset = assets.LoadSync<TextureAsset>(path.generic_string());
+        for (auto& loaded : pending)
+        {
+            if (loaded != asset)
+            {
+                throw std::runtime_error("Concurrent texture requests did not share the loaded resource");
+            }
+            loaded.reset();
+        }
         if (!asset) throw std::runtime_error("Cannot load the texture lifetime fixture");
         const auto key = asset->GetResourceKey();
         auto texture = AssetResourceMgr::FindTexture(key);

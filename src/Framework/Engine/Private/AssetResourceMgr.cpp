@@ -1,4 +1,5 @@
 #include "AssetResourceMgr.h"
+#include "Log.h"
 #include "Asset.h"
 #include "Material.h"
 #include "MaterialAsset.h"
@@ -7,6 +8,7 @@
 #include "StaticMesh.h"
 #include "StaticMeshAsset.h"
 #include "TextureAsset.h"
+#include "stb_image.h"
 #include <mutex>
 #include <stdexcept>
 #include <unordered_map>
@@ -110,8 +112,21 @@ namespace Engine
 
     bool AssetResourceMgr::LoadTexture(AssetResourceKey key, const std::shared_ptr<TextureAsset>& asset)
     {
+        const auto& path = asset->GetPath();
+        int width, height;
+        std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+            stbi_load(path.c_str(), &width, &height, nullptr, STBI_rgb_alpha), stbi_image_free);
+        if (!pixels)
+        {
+            LOG_ERROR("Cannot decode texture %s", path.c_str());
+            return false;
+        }
+
         RenderCore::RenderTextureSP texture;
-        RenderCore::ExecuteSync("Load asset texture", [&] { texture = RenderCore::CreateTexture(asset->GetPath()); });
+        RenderCore::ExecuteSync("Upload asset texture", [&]
+        {
+            texture = RenderCore::CreateTextureRGBA8(path, width, height, pixels.get());
+        });
         if (!texture)
         {
             return false;

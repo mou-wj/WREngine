@@ -7,12 +7,15 @@
 #include "TextureAsset.h"
 #include "MaterialAsset.h"
 #include "StaticMeshAsset.h"
+#include <deque>
 #include <functional>
 #include <future>
 #include <mutex>
 #include <thread>
 #include <unordered_map>
 #include <vector>
+
+namespace Core { class TaskPool; }
 
 namespace Engine {
 
@@ -34,16 +37,15 @@ public:
     template<typename AssetType>
     void LoadAsync(const std::string& path, std::function<void(std::shared_ptr<AssetType>)> callback)
     {
-        QueueLoad([this, path, callback = std::move(callback)] {
-            std::shared_ptr<AssetType> asset;
-            try { asset = LoadSync<AssetType>(path); }
-            catch (...)
+        QueueLoad(path, typeid(AssetType),
+            [](const std::string& key) { return std::make_shared<AssetType>(key); },
+            [callback = std::move(callback)](AssetSP asset)
             {
-                if (callback) callback(nullptr);
-                throw;
-            }
-            if (callback) callback(std::move(asset));
-        });
+                if (callback)
+                {
+                    callback(std::dynamic_pointer_cast<AssetType>(std::move(asset)));
+                }
+            });
     }
 
     template<typename AssetType>
@@ -95,6 +97,8 @@ private:
         std::thread::id Owner;
         std::promise<AssetSP> Promise;
         std::shared_future<AssetSP> Future;
+        uint64_t Generation = 0;
+        std::vector<LoadCallback> Callbacks;
         bool bKeepResident = true;
     };
 
@@ -102,9 +106,10 @@ private:
     ~AssetManager();
     AssetManager(const AssetManager&) = delete;
     AssetManager& operator=(const AssetManager&) = delete;
-    AssetSP LoadSyncInternal(const std::string& path, std::type_index type, const AssetFactory& factory);
+    AssetSP LoadSyncInternal(const std::string& path, std::type_index type, const AssetFactory& factory,
+        std::shared_ptr<LoadRequest> queued = nullptr);
     AssetSP FindLoaded(const std::string& path) const;
-    void QueueLoad(std::function<void()> task);
+    void QueueLoad(const std::string& path, std::type_index type, AssetFactory factory, LoadCallback callback);
 
     void Publish(std::unique_lock<std::mutex>& lock, std::vector<AssetChange> changes);
     AssetDelegates m_Delegates;
@@ -113,7 +118,8 @@ private:
     std::unordered_map<std::string, AssetSP> m_ResidentAssets;
     std::unordered_map<std::string, std::weak_ptr<IAsset>> m_LoadedAssets;
     std::unordered_map<std::string, std::shared_ptr<LoadRequest>> m_Loading;
-    std::vector<std::future<void>> m_Tasks;
+    std::unique_ptr<Core::TaskPool> m_LoadPool;
+    std::deque<std::shared_future<void>> m_Tasks;
     uint64_t m_ResidencyGeneration = 0;
     bool m_bStopping = false;
 };

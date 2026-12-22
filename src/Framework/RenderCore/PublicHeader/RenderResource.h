@@ -533,6 +533,7 @@ RENDERCORE_API bool InitGlobalRenderResource();
 RENDERCORE_API void ReleaseGlobalRenderResource();
 
 RENDERCORE_API RenderTextureSP CreateTexture(const std::string& path);
+RENDERCORE_API RenderTextureSP CreateTextureRGBA8(const std::string& name, uint32_t width, uint32_t height, const uint8_t* pixels);
 RENDERCORE_API void SaveTexture(RenderTexture* texture,const std::string& path,uint32_t array,uint32_t mip);
 
 RENDERCORE_API RenderTextureSP Create3DTexture(uint32_t width, uint32_t height, uint32_t depth, RHI::ERHIFormat format, RHI::ERHITextureCreateFlags usage, const char* debugName);

@@ -67,7 +67,7 @@ sequenceDiagram
 
 控制线程在命令返回前保持视图、组件、ImDrawData 和输出纹理的生存期。现有路径没有跨帧队列。RDG 内部仍由任务池录制 Pass，录制回调应使用构图准备好的资源，避免同步派发回等待该录制任务的渲染线程。 [场景入口](../../../src/Framework/Renderer/Private/RenderModule.cpp) · [窗口线程](08-ui-rendering-and-window-lifetime.md)
 
-资产任务可能等待渲染线程执行资源操作，因此 `AssetManager::WaitForLoads` 和 `Shutdown` 由控制线程调用，再派发资源清理。文件纹理沿用包含解码和上传的 `CreateTexture(path)`，由 `AssetResourceMgr` 统一派发。保存和恢复工程时，磁盘读写仍由调用线程负责，每个纹理子资源的读回或上传与状态恢复合在一个命令里。距离场图集沿用现有分配表，分配、写入和释放共用渲染队列。 [资产调用边界](../../../src/Framework/Engine/Private/AssetResourceMgr.cpp) · [工程纹理调用边界](../../../src/Framework/Engine/Private/ProjectArchive.cpp) · [距离场图集调用](../../../src/Framework/Engine/Private/DistanceFieldMgr.cpp)
+资产任务可能等待渲染线程执行资源操作，因此 `AssetManager::WaitForLoads` 和 `Shutdown` 由控制线程调用，再派发资源清理。[AssetResourceMgr](../../../src/Framework/Engine/Private/AssetResourceMgr.cpp) 在加载线程用 stb_image 解码，像素由局部智能指针持有到同步命令返回。[CreateTextureRGBA8](../../../src/Framework/RenderCore/Private/RenderResource.cpp) 创建资源并显式提交一次上传，记录 Graphics Fence 与 TransferDest，不把像素指针保存在描述符。命令返回只表示提交完成，后续访问仍须遵循资源跟踪。全局默认纹理继续使用 CreateTexture(path)。保存和恢复工程时，磁盘读写仍由调用线程负责，每个纹理子资源的读回或上传与状态恢复合在一个命令里。距离场图集沿用现有分配表，分配、写入和释放共用渲染队列。 [资产调用边界](../../../src/Framework/Engine/Private/AssetResourceMgr.cpp) · [工程纹理调用边界](../../../src/Framework/Engine/Private/ProjectArchive.cpp) · [距离场图集调用](../../../src/Framework/Engine/Private/DistanceFieldMgr.cpp)
 
 视口和场景的异步销毁命令独占被移交的对象，不捕获正在析构的界面实例。组件仍需等 `Remove` 对应的 `FlushPendingUpdates` 完成才释放。默认环境输入上传与 IBL 生成合为一次派发，无引用的环境贴图合批释放并在返回时释放对输入资产的引用，使紧接着的资产回收能看到正确的引用计数。 [Editor 关闭顺序](../../../src/Editor/Editor/Private/EditorApplication.cpp) · [场景交付](../../../src/Editor/SceneEditor/Private/EditorScene.cpp) · [环境光资源](../../../src/Framework/Engine/Private/EnvironmentLightResourceManager.cpp)
 

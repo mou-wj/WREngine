@@ -575,47 +575,34 @@ void ReleaseGlobalRenderResource() {
 
 RenderTextureSP CreateTexture(const std::string& path)
 {
-	int width, height, channels;
+    int width, height;
+    std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+        stbi_load(path.c_str(), &width, &height, nullptr, STBI_rgb_alpha), stbi_image_free);
+    return pixels ? CreateTextureRGBA8(path, width, height, pixels.get()) : nullptr;
+}
 
-	// 1. 使用 stb_image 加载数据
-	// 强制加载为 4 通道 (RGBA)，因为大多数 GPU 对 RGBA 的兼容性比 RGB 更好
-	stbi_uc* pixels = stbi_load(path.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+RenderTextureSP CreateTextureRGBA8(const std::string& name, uint32_t width, uint32_t height, const uint8_t* pixels)
+{
+    if (!pixels || !width || !height)
+    {
+        return nullptr;
+    }
+    RHITextureDesc desc;
+    desc.Width = width;
+    desc.Height = height;
+    desc.Depth = 1;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = ERHIFormat::R8G8B8A8_UNorm;
+    desc.Type = ERHITextureType::Texture2D;
+    desc.SampleCount = 1;
+    desc.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferSrc | ERHITextureCreateFlag::TransferDest;
+    desc.bGenerateMips = false;
+    desc.DebugName = name.c_str();
 
-	if (!pixels)
-	{
-
-		return nullptr;
-	}
-	// 2. 配置纹理描述符
-	RHITextureDesc desc;
-	desc.Width = static_cast<uint32_t>(width);
-	desc.Height = static_cast<uint32_t>(height);
-	desc.Depth = 1;
-	desc.MipLevels = 1; // 0 通常在 RHI 中表示自动计算全链层级
-	desc.ArraySize = 1;
-
-	// 映射格式：因为强制了 STBI_rgb_alpha，这里使用 RGBA8
-	// 注意：如果是 UI 图片建议用 RGBA8_UNORM，如果是照片建议用 sRGB
-	desc.Format = ERHIFormat::R8G8B8A8_UNorm;
-
-	desc.Type = ERHITextureType::Texture2D;
-	desc.SampleCount = 1;
-	desc.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferSrc | ERHITextureCreateFlag::TransferDest;
-
-	// 如果需要生成 Mips，确保 Usage 包含相应的 Flag (如 RenderTarget 或 UAV，取决于 RHI 实现)
-	desc.bGenerateMips = false;
-
-	// 如果后续需要组合更多Usage，请通过 ERHITextureCreateFlagsFlags 组合后再 ToEnum() 赋值。
-
-
-	desc.InitialData = pixels; // 传入 stbi 的内存指针
-	desc.DebugName = path.c_str();
-
-	RenderCore::RenderTextureSP outTexture = nullptr;
-
-	// 3. 调用 RHI 创建纹理
-	outTexture = std::make_shared<RenderCore::RenderTexture>(desc);
-	outTexture->InitRHIResource();
+    // The explicit upload below owns the transfer. Never retain the decoder's pointer in the descriptor.
+    auto outTexture = std::make_shared<RenderTexture>(desc);
+    outTexture->InitRHIResource();
 	auto graphphicContex = GRHIApi->GetQueue(EQueueType::Graphics)->AcquireCastedCommandContext<RHIGraphicContex>();
 
 	RHIGraphicCommandList cmd(graphphicContex);
@@ -630,10 +617,6 @@ RenderTextureSP CreateTexture(const std::string& path)
 	fence.Value  = GRHIApi->GetQueue(EQueueType::Graphics)->ExecuteContext({ graphphicContex }, {});
 	outTexture->GetTracker().UpdateLastAccessFence(fence);
 	outTexture->GetTracker().UpdateSubresourceAccess(RHI::RHISubresourceRange{}, ERHIResourceAccess::TransferDest);
-
-
-	// 4. 释放 stb_image 分配的 CPU 内存
-	stbi_image_free(pixels);
 	return outTexture;
 }
 void SaveTexture(RenderTexture* texture,const std::string& path, uint32_t array, uint32_t mip) {

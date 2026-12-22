@@ -6,6 +6,9 @@
 #include "StaticMeshComponent.h"
 #include "PathInfo.h"
 #include <atomic>
+#include <algorithm>
+#include <latch>
+#include <set>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -51,6 +54,26 @@ public:
 private:
     std::string m_Path;
     std::string m_Name = "CountingAsset";
+};
+
+const unsigned workerCount = std::clamp(std::thread::hardware_concurrency(), 1u, 4u);
+std::latch parentsReady(workerCount);
+std::latch dependenciesQueued(1);
+
+class NestedAsset : public CountingAsset
+{
+public:
+    using CountingAsset::CountingAsset;
+    bool Load() override
+    {
+        if (GetPath().ends_with(".parent"))
+        {
+            parentsReady.count_down();
+            dependenciesQueued.wait();
+            return Engine::AssetManager::Get().LoadSync<CountingAsset>(GetPath() + ".child") != nullptr;
+        }
+        return true;
+    }
 };
 
 class WrongTypeAsset : public CountingAsset
@@ -203,6 +226,45 @@ public:
         manager.WaitForLoads();
         Require(callbacks == 2 && Gate.Loads == 1 && results[0] == results[1],
                 "Concurrent requests were not coalesced or a callback was lost");
+        // Occupy all workers, then enqueue their dependencies behind them.
+        std::mutex workerMutex;
+        std::set<std::thread::id> workers;
+        std::atomic<unsigned> delivered = 0;
+        const auto record = [&](const auto& value)
+        {
+            if (value)
+            {
+                std::lock_guard lock(workerMutex);
+                workers.insert(std::this_thread::get_id());
+                ++delivered;
+            }
+        };
+        for (unsigned i = 0; i < workerCount; ++i)
+        {
+            manager.LoadAsync<NestedAsset>(countingPath + std::to_string(i) + ".parent", record);
+        }
+        parentsReady.wait();
+        for (unsigned i = 0; i < workerCount; ++i)
+        {
+            const auto path = countingPath + std::to_string(i) + ".parent.child";
+            for (int j = 0; j < 16; ++j)
+            {
+                manager.LoadAsync<CountingAsset>(path, record);
+            }
+        }
+        const auto unloadedPath = countingPath + ".unloaded";
+        std::shared_ptr<CountingAsset> unloaded;
+        manager.LoadAsync<CountingAsset>(unloadedPath, [&](auto value) { unloaded = std::move(value); });
+        manager.Unload(unloadedPath);
+        dependenciesQueued.count_down();
+        manager.WaitForLoads();
+        const auto resident = manager.GetResidentAssets();
+        Require(unloaded && std::find(resident.begin(), resident.end(), unloaded) == resident.end(),
+            "An unloaded queued request restored asset residency");
+        Require(delivered == workerCount * 17 && Gate.Loads == 2 + workerCount && workers.size() <= workerCount,
+            "Nested requests lost callbacks, repeated work or exceeded the worker budget");
+        std::cout << "ASSET_POOL_OK workers=" << workers.size() << " callbacks=" << delivered << std::endl;
+
         bool rejected = false;
         try { manager.LoadSync<WrongTypeAsset>(countingPath); }
         catch (const std::invalid_argument&) { rejected = true; }
