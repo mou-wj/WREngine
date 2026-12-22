@@ -115,7 +115,7 @@ SceneComponent
 `SceneComponent` 是场景节点的基础类型，提供：
 
 - 组件挂接关系：`AttachTo()` / `Detach()`
-- 局部/世界变换：位置、旋转、缩放
+- 管理局部和世界位置、旋转与缩放。保持世界变换的挂接先验证候选局部变换，无法用 TRS 表示时保留原层级。见[变换约定](../key_implemetion/algorithm/03-transforms-frustum-and-depth.md#trs父子层级和角度单位)。
 - 场景归属：`SetSceneOwner()` / `GetSceneOwner()`
 - 变换更新：`OnTransformChanged()`、`MarkTransformDirty()`
 - 本地 `Visible` 状态；网格用它控制绘制，光源用它控制范围/方向示意

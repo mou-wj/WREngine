@@ -1,11 +1,86 @@
 #include "SceneComponent.h"
 #include "Transform.hpp"
+#include "Log.h"
 #include <algorithm>
 #include <cmath>
 #include "SceneInterface.h"
 
 namespace Engine
 {
+    namespace
+    {
+        // A matrix alone cannot recover which axes were mirrored. Carry the authored signs along the hierarchy.
+        Core::Float3 ScaleSigns(const SceneComponent* node)
+        {
+            Core::Float3 signs(1, 1, 1);
+            for (; node; node = node->GetAttachParent())
+            {
+                const auto& scale = node->GetLocalScale();
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    if (scale[axis] < 0)
+                    {
+                        signs[axis] = -signs[axis];
+                    }
+                }
+            }
+            return signs;
+        }
+
+        bool HasInvertibleBasis(const Core::Mat4& world)
+        {
+            const auto scale = Core::GetScale(world);
+            const float det = Core::Determinant(world);
+            if (!std::isfinite(det) || std::abs(det) <= 1e-6f * scale.X * scale.Y * scale.Z)
+            {
+                LOG_WARN("Cannot invert singular parent transform");
+                return false;
+            }
+            return true;
+        }
+
+        bool InvertParent(const SceneComponent* parent, Core::Mat4& inverse)
+        {
+            const auto& world = parent->GetComponentTransform();
+            if (!HasInvertibleBasis(world))
+            {
+                return false;
+            }
+            inverse = Core::Inverse(world);
+            return true;
+        }
+
+        bool DecomposeLocal(const Core::Mat4& local, Core::Float3 signs, Core::Float3& rotation, Core::Float3& scale)
+        {
+            scale = Core::GetScale(local);
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                if (!std::isfinite(scale[axis]) || scale[axis] == 0)
+                {
+                    LOG_WARN("Cannot extract a unique rotation from a collapsed transform");
+                    return false;
+                }
+                scale[axis] *= signs[axis];
+            }
+            rotation = Core::GetEulerRotation(local * Core::MakeScaleMatrix(signs));
+
+            // Check each column against its own length before committing either TRS or parent links.
+            const auto rebuilt = Core::MakeRotationMatrix(rotation) * Core::MakeScaleMatrix(scale);
+            for (int col = 0; col < 3; ++col)
+            {
+                for (int row = 0; row < 3; ++row)
+                {
+                    if (std::abs(rebuilt(row, col) - local(row, col)) > 1e-4f * std::abs(scale[col]))
+                    {
+                        LOG_WARN("Requested transform requires shear and cannot be stored as local TRS");
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+
     SceneComponent::SceneComponent()
     {
     }
@@ -91,34 +166,43 @@ namespace Engine
                 return;
             }
         }
-        Core::Mat4 worldTransform = GetComponentTransform();
+        if (keepWorldTransform)
+        {
+            auto local = GetComponentTransform();
+            auto signs = ScaleSigns(this);
+            if (parent)
+            {
+                Core::Mat4 inverse;
+                if (!InvertParent(parent, inverse))
+                {
+                    return;
+                }
+                local = inverse * local;
+                const auto parentSigns = ScaleSigns(parent);
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    signs[axis] *= parentSigns[axis];
+                }
+            }
+
+            Core::Float3 rotation, scale;
+            if (!DecomposeLocal(local, signs, rotation, scale))
+            {
+                return;
+            }
+            _localLocation = Core::GetTranslation(local);
+            _localRotation = rotation;
+            _localScale = scale;
+        }
+
         if (_parent)
         {
             std::erase(_parent->_children, this);
         }
         _parent = parent;
-
         if (_parent)
         {
             _parent->_children.push_back(this);
-        }
-
-        if (keepWorldTransform)
-        {
-            Core::Mat4 localTransform = worldTransform;
-
-            if (_parent)
-            {
-                localTransform =
-                    Core::Inverse(_parent->GetComponentTransform())
-                    * worldTransform;
-            }
-
-            _localLocation = Core::GetTranslation(localTransform);
-
-            _localRotation = Core::GetEulerRotation(localTransform);
-
-            _localScale = Core::GetScale(localTransform);
         }
 
         MarkTransformDirty();
@@ -210,17 +294,66 @@ namespace Engine
 
     void SceneComponent::SetWorldLocation(const Core::Float3& location)
     {
-        SetLocalLocation(_parent ? Core::TransformPoint(Core::Inverse(_parent->GetComponentTransform()), location) : location);
+        Core::Mat4 inverse;
+        if (_parent && !InvertParent(_parent, inverse))
+        {
+            return;
+        }
+        SetLocalLocation(_parent ? Core::TransformPoint(inverse, location) : location);
     }
 
     void SceneComponent::SetWorldRotation(const Core::Float3& rotation)
     {
-        SetLocalRotation(rotation);
+        if (!_parent)
+        {
+            SetLocalRotation(rotation);
+            return;
+        }
+
+        Core::Mat4 inverse;
+        if (!InvertParent(_parent, inverse))
+        {
+            return;
+        }
+        const auto local = inverse * Core::MakeRotationMatrix(rotation) * Core::MakeScaleMatrix(GetWorldScale());
+        Core::Float3 signs, localRotation, localScale;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            signs[axis] = _localScale[axis] < 0 ? -1.0f : 1.0f;
+        }
+        if (DecomposeLocal(local, signs, localRotation, localScale))
+        {
+            SetLocalTransform(_localLocation, localRotation, localScale);
+        }
     }
 
     void SceneComponent::SetWorldScale(const Core::Float3& scale)
     {
-        SetLocalScale(scale);
+        if (!_parent)
+        {
+            SetLocalScale(scale);
+            return;
+        }
+
+        // Each local axis has its own stretch under a rotated, non-uniform parent.
+        const auto& parent = _parent->GetComponentTransform();
+        if (!HasInvertibleBasis(parent))
+        {
+            return;
+        }
+        const auto stretch = Core::GetScale(parent * Core::MakeRotationMatrix(_localRotation));
+        const auto signs = ScaleSigns(_parent);
+        Core::Float3 localScale;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            if (!std::isfinite(stretch[axis]) || stretch[axis] == 0)
+            {
+                LOG_WARN("Cannot set world scale along a collapsed parent axis");
+                return;
+            }
+            localScale[axis] = scale[axis] * signs[axis] / stretch[axis];
+        }
+        SetLocalScale(localScale);
     }
 
     const Core::Float3&
@@ -254,7 +387,7 @@ namespace Engine
     {
         UpdateTransformIfDirty();
 
-        return Core::GetEulerRotation(_worldTransform);
+        return Core::GetEulerRotation(_worldTransform * Core::MakeScaleMatrix(ScaleSigns(this)));
     }
 
     Core::Float3
@@ -262,7 +395,13 @@ namespace Engine
     {
         UpdateTransformIfDirty();
 
-        return Core::GetScale(_worldTransform);
+        const auto signs = ScaleSigns(this);
+        auto scale = Core::GetScale(_worldTransform);
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            scale[axis] *= signs[axis];
+        }
+        return scale;
     }
 
     const Core::Mat4&

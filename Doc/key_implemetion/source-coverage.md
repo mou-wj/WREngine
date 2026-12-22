@@ -1,6 +1,6 @@
 # 源码检索与文档覆盖清单
 
-更新日期：2026-12-22。本次核对资产加载、文件纹理上传、静态网格导入、场景增量更新及选中网格高亮涉及的源码、Shader 和测试。此前核对 TextureViewer 材质虚拟纹理图集、Delegate、场景注册与业务通知涉及的改动文件，其余条目沿用之前的统计。更新 RDG 子资源访问、虚拟纹理与材质图集相关条目。更新距离场管理器的切片任务与行数。补充[持久材质表与增量上传](performance/05-assets-materials-and-instance-data.md#全局材质参数表)涉及的实现、Shader、编辑器和测试条目，其他行数沿用原统计。本轮补充半透明混合、Alpha Mask、深度金字塔及 OpenGL 读回的相关源码。首次整理基线为 `04f910d`。本轮补充 GIViewer、Screen Probe、Surface Cache 光照、世界探针缓存、GI 时空滤波、混合反射、硬件光追、体素光照和相关测试。清单源于文件枚举、关键词检索与调用链核对，运行结果查相应开发记录。
+更新日期：2026-12-22。本次核对组件变换、资产加载、文件纹理上传、静态网格导入、场景增量更新及选中网格高亮涉及的源码、Shader 和测试。此前核对 TextureViewer 材质虚拟纹理图集、Delegate、场景注册与业务通知涉及的改动文件，其余条目沿用之前的统计。更新 RDG 子资源访问、虚拟纹理与材质图集相关条目。更新距离场管理器的切片任务与行数。补充[持久材质表与增量上传](performance/05-assets-materials-and-instance-data.md#全局材质参数表)涉及的实现、Shader、编辑器和测试条目，其他行数沿用原统计。本轮补充半透明混合、Alpha Mask、深度金字塔及 OpenGL 读回的相关源码。首次整理基线为 `04f910d`。本轮补充 GIViewer、Screen Probe、Surface Cache 光照、世界探针缓存、GI 时空滤波、混合反射、硬件光追、体素光照和相关测试。清单源于文件枚举、关键词检索与调用链核对，运行结果查相应开发记录。
 
 范围：自有 src、全部 Shader、CMake/BuildDeps、依赖元信息和 VS Code 配置。extern/glad 是外部生成 loader；deps、构建目录、生成文件、二进制资源、validation 产物、temp 实验不逐项展开。外部库的使用边界见工程专题，驱动和第三方算法不冒充自有实现。
 
@@ -343,7 +343,7 @@
 | [src/Framework/Core/PublicHeader/TaskPool.h](../../src/Framework/Core/PublicHeader/TaskPool.h) | 82 | 并发 | [01-task-and-render-threads](performance/01-task-and-render-threads.md) |
 | [src/Framework/Core/PublicHeader/ThreadInfo.h](../../src/Framework/Core/PublicHeader/ThreadInfo.h) | 10 | 接口/配置/基础辅助 | [01-task-and-render-threads](performance/01-task-and-render-threads.md) |
 | [src/Framework/Core/PublicHeader/Timer.h](../../src/Framework/Core/PublicHeader/Timer.h) | 15 | 接口/配置/基础辅助 | [架构：core](../architecture/core.md) |
-| [src/Framework/Core/PublicHeader/Transform.hpp](../../src/Framework/Core/PublicHeader/Transform.hpp) | 274 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
+| [src/Framework/Core/PublicHeader/Transform.hpp](../../src/Framework/Core/PublicHeader/Transform.hpp) | 281 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 | [src/Framework/Core/PublicHeader/TypeIDCast.h](../../src/Framework/Core/PublicHeader/TypeIDCast.h) | 115 | 接口/配置/基础辅助 | [架构：core](../architecture/core.md) |
 | [src/Framework/Core/PublicHeader/Vector.hpp](../../src/Framework/Core/PublicHeader/Vector.hpp) | 475 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md) |
 
@@ -377,7 +377,7 @@
 | [src/Framework/Engine/Private/PrimitiveComponent.cpp](../../src/Framework/Engine/Private/PrimitiveComponent.cpp) | 95 | 接口/配置/基础辅助 | [架构：engine](../architecture/engine.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Engine/Private/ProjectArchive.cpp](../../src/Framework/Engine/Private/ProjectArchive.cpp) | 653 | 并发、内存、算法、渲染 | [10-project-snapshots](performance/10-project-snapshots.md) / [05-pbr-ibl-and-sampling](algorithm/05-pbr-ibl-and-sampling.md) |
 | [src/Framework/Engine/Private/PrimitiveSceneProxy.cpp](../../src/Framework/Engine/Private/PrimitiveSceneProxy.cpp) | 22 | 接口/配置/基础辅助 | [架构：engine](../architecture/engine.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
-| [src/Framework/Engine/Private/SceneComponent.cpp](../../src/Framework/Engine/Private/SceneComponent.cpp) | 362 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) / [Delegate](performance/Delegate.md) |
+| [src/Framework/Engine/Private/SceneComponent.cpp](../../src/Framework/Engine/Private/SceneComponent.cpp) | 501 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md) / [Delegate](performance/Delegate.md) |
 | [src/Framework/Engine/Private/SceneInterface.cpp](../../src/Framework/Engine/Private/SceneInterface.cpp) | 154 | 业务通知与生命周期 | [Delegate](performance/Delegate.md) |
 | [src/Framework/Engine/Private/SceneObject.cpp](../../src/Framework/Engine/Private/SceneObject.cpp) | 33 | 接口/配置/基础辅助 | [架构：engine](../architecture/engine.md)；[05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |
 | [src/Framework/Engine/Private/SceneView.cpp](../../src/Framework/Engine/Private/SceneView.cpp) | 307 | 算法 | [03-transforms-frustum-and-depth](algorithm/03-transforms-frustum-and-depth.md)；[01-ray-triangle-and-distance](algorithm/01-ray-triangle-and-distance.md)；[08-ui-rendering-and-window-lifetime](performance/08-ui-rendering-and-window-lifetime.md)；[03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md) |
@@ -798,7 +798,7 @@
 | [src/Lancher/Loop.h](../../src/Lancher/Loop.h) | 8 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [src/Lancher/main.cpp](../../src/Lancher/main.cpp) | 16 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 
-## src/Tests（35 个文件）
+## src/Tests（37 个文件）
 
 | 源码/配置 | 行数 | 检索标记 | 阅读入口 |
 | --- | ---: | --- | --- |
@@ -815,6 +815,7 @@
 | [src/Tests/RHIRenderTriangleTest.cpp](../../src/Tests/RHIRenderTriangleTest.cpp) | 500 | 并发、内存、渲染 | [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Tests/RHIResolveTargetTest.cpp](../../src/Tests/RHIResolveTargetTest.cpp) | 262 | 多采样、GPU 读回 | [03-rdg-execution-and-state](performance/03-rdg-execution-and-state.md#颜色附件-resolve) |
 | [src/Tests/RHIShaderParameterTest.cpp](../../src/Tests/RHIShaderParameterTest.cpp) | 614 | 并发、内存、渲染 | [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
+| [src/Tests/SceneTransformTest.cpp](../../src/Tests/SceneTransformTest.cpp) | 114 | 组件变换与工程往返 | [TRS](algorithm/03-transforms-frustum-and-depth.md#trs父子层级和角度单位) |
 | [src/Tests/StaticMeshRenderTest.cpp](../../src/Tests/StaticMeshRenderTest.cpp) | 504 | 并发、内存、渲染 | [02-rhi-queues-and-sync](performance/02-rhi-queues-and-sync.md)；[06-shader-compilation-and-binding](performance/06-shader-compilation-and-binding.md) |
 | [src/Tests/TestBase.h](../../src/Tests/TestBase.h) | 83 | 接口/配置/基础辅助 | [09-module-build-and-startup](performance/09-module-build-and-startup.md) |
 | [src/Tests/VirtualGeometryBuildTest.cpp](../../src/Tests/VirtualGeometryBuildTest.cpp) | 719 | 并发、算法 | [10-virtual-geometry-cpu-build](algorithm/10-virtual-geometry-cpu-build.md) / [架构：engine](../architecture/engine.md) / [05-assets-materials-and-instance-data](performance/05-assets-materials-and-instance-data.md) |

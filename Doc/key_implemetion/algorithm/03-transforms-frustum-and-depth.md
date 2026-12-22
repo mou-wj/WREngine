@@ -14,9 +14,16 @@ Matrix 用 `(row,col)` 访问，行主存储只说明地址布局，不意味着
 
 MakeTransformMatrix 当前为 T×R×S，MakeRotationMatrix 接收角度制，rotation.X 为 pitch、Y 为 roll、Z 为 yaw，并返回 Rz×Ry×Rx。Perspective 的 fovy 则直接参与 tan(fovy/2)，使用弧度；不能把两个接口的角度单位混用。
 
-[SceneComponent.cpp](../../../src/Framework/Engine/Private/SceneComponent.cpp) 按 parentWorld×local 递推世界矩阵，dirty 后再更新。AttachTo(keepWorldTransform=true) 计算 newLocal=inverse(parentWorld)×oldWorld，再提取平移、欧拉角和缩放，意图保持世界变换。
+[SceneComponent.cpp](../../../src/Framework/Engine/Private/SceneComponent.cpp) 以局部 TRS 为输入，按 `W = P × T × R × S` 计算世界矩阵，P 为父节点世界矩阵。修改局部变换后向子树传播脏标志，读取时按需更新。组件职责见 [Engine](../../architecture/engine.md#scenecomponent)。
 
-矩阵列长度提取缩放会丢失负尺度符号，一般带 shear 的矩阵也不能无损表示为该 TRS；欧拉角存在奇异姿态。SetWorldLocation 使用父逆矩阵转换，而当前 SetWorldRotation/SetWorldScale 直接写入 local 字段，不能根据函数名声称有父节点时也完成了严格世界空间赋值。AttachTo 对层级环的防护也应单独核查，否则递归 dirty/更新可能无法终止。
+[GetEulerRotation](../../../src/Framework/Core/PublicHeader/Transform.hpp) 在消除尺度的旋转矩阵 M 上取 `y = atan2(-m20, hypot(m00, m10))`、`x = atan2(m21, m22)`、`z = atan2(m10, m00)`，按 XYZ 顺序转成度。Y 接近 ±90° 且 `cosY ≤ 4ε` 时，X、Z 无法独立确定，固定 Z 为零，用 `atan2(-m12, m11)` 恢复等价的 X。存在零长度列时返回零向量，不能据此推断原旋转。
+
+列长度只能给出缩放绝对值。组件的 `ScaleSigns` 从自身沿父链按轴累乘局部缩放符号。世界缩放取各列长度乘该符号，读取世界旋转前右乘对应符号对角矩阵。镜像分解不唯一，这一约定保留层级中写入的符号。父级非均匀缩放叠加子级旋转可能形成剪切，此时世界矩阵仍有效，分开读回的欧拉角和缩放无法完整还原它。
+
+- 世界位置用父矩阵的逆变换目标点。写世界缩放时，局部第 i 轴在父空间的实际拉伸量为 `stretch[i] = length((P × Rlocal) 的第 i 列前三项)`，所以局部缩放为 `目标世界缩放[i] × 父级符号[i] / stretch[i]`。
+- 写世界旋转时保留位置，求 `inverse(P) × R目标 × S当前世界` 的局部线性部分。保持世界变换的挂接先排除层级环，再求 `inverse(P新) × W旧`，脱离时直接使用 W旧。候选局部缩放符号等于原世界符号与新父级符号的逐轴乘积。
+- `HasInvertibleBasis` 拒绝非有限行列式或绝对值不超过三列长度乘积的 1e-6 倍的父矩阵。单看列长可能遗漏线性相关。`DecomposeLocal` 拒绝零尺度或非有限尺度，再重建局部 R×S，每个元素的偏差不得超过该列长度的 1e-4 倍。校验失败时保留原局部值和父子关系。
+- 固定大小的矩阵运算为 O(1)，符号查询和祖先检查为 O(层级深度)，脏标记传播最坏为 O(子树节点数)。[SceneTransformTest](../../../src/Tests/SceneTransformTest.cpp) 比较重建矩阵而非欧拉角字面值，覆盖镜像、奇异姿态、挂接、工程往返和多级更新。
 
 ## 四元数与旋转矩阵
 

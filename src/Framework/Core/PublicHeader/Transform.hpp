@@ -2,6 +2,7 @@
 #include "Matrix.hpp"
 #include "Math.hpp"
 #include "Quaternion.hpp"
+#include <limits>
 namespace Core{
 
     // LookAt (right-handed) 看向z轴负方向
@@ -216,21 +217,27 @@ namespace Core{
     template<typename T>
     Vec3<T> GetEulerRotation(const Matrix<T, 4, 4>& matrix)
     {
-        Vec3<T> scale = GetScale(matrix);
+        const auto scale = GetScale(matrix);
+        if (scale.X == 0 || scale.Y == 0 || scale.Z == 0)
+        {
+            return {};
+        }
 
-        T m00 = matrix(0, 0) / scale.X;
-        T m10 = matrix(1, 0) / scale.X;
-        T m20 = matrix(2, 0) / scale.X;
-        T m21 = matrix(2, 1) / scale.Y;
-        T m22 = matrix(2, 2) / scale.Z;
+        // MakeRotationMatrix builds Rz * Ry * Rx. At +/-90 degrees about Y only one X/Z combination is observable.
+        const T m00 = matrix(0, 0) / scale.X;
+        const T m10 = matrix(1, 0) / scale.X;
+        const T m20 = matrix(2, 0) / scale.X;
+        const T cosY = std::hypot(m00, m10);
+        const T y = std::atan2(-m20, cosY);
+        if (cosY <= T(4) * std::numeric_limits<T>::epsilon())
+        {
+            const T x = std::atan2(-matrix(1, 2) / scale.Z, matrix(1, 1) / scale.Y);
+            return {RadToDeg(x), RadToDeg(y), T(0)};
+        }
 
-        T pitch = std::atan2(m21, m22);
-        T yaw = std::atan2(-m20, std::sqrt(m21 * m21 + m22 * m22));
-        T roll = std::atan2(m10, m00);
-
-        constexpr T radToDeg = static_cast<T>(57.295779513082320876f);
-
-        return Vec3<T>(pitch * radToDeg, roll * radToDeg, yaw * radToDeg);
+        const T x = std::atan2(matrix(2, 1) / scale.Y, matrix(2, 2) / scale.Z);
+        const T z = std::atan2(m10, m00);
+        return {RadToDeg(x), RadToDeg(y), RadToDeg(z)};
     }
 
     template<typename T>
