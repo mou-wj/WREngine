@@ -137,6 +137,14 @@ Clear 由 EngineModule::ShutdownModule 在 AssetManager::Shutdown 之后、RHI �
 
 GetResources 为检查工具提供控制线程上的已构建结果快照，返回强引用而非管理器容器引用，包含已存在的默认结果和输入缓存项，不自动创建默认值。TextureViewer 通过宿主回调枚举输入资产及 diffuse/specular 输出；其打开的来源页/显示项保有结果引用，按既有 Fence 完成点解除引用后才调用 ReleaseUnused。该接口不新增资产类型、全局预览缓存或并发读取保证，完整顺序见 [TextureViewer 生命周期](08-ui-rendering-and-window-lifetime.md#textureviewer-来源与资源生命周期)。
 
+## glTF 静态网格合并
+
+[StaticMeshAsset.cpp](../../../src/Framework/Engine/Private/StaticMeshAsset.cpp) 在加载线程执行 ImportGeometry。默认场景缺省时使用首个场景，没有场景则取无父节点的根，连节点都没有时逐 mesh 使用单位矩阵。显式栈按根及子节点顺序展开，重复节点拒绝，多个节点引用同一 mesh 则分别烘焙。每个 primitive 对应一个 Section，FirstIndex 取追加前索引数，NumIndices 只计本段，局部索引加当前顶点基址，BaseVertexIndex 保持零。无索引时生成连续序列。只生成一个 LOD0，重复实例会增加存储。所有 CPU 校验通过后才派发一次 LOD 初始化，距离场仍以合并后数据构建。
+
+MeshAccessor 按视图偏移、属性偏移和字节步长取数，先用可用字节减元素宽度再除步长验证最后一个元素。位置经父矩阵乘节点矩阵变换。线性部分的三列 x、y、z 对应的余因子列为 y×z、z×x、x×y，乘法线后乘行列式符号并归一化，等价于逆转置方向。负行列式同时反转三角形绕序和切线手性。缺法线时在段内累加变换后三角形叉积，零向量回退到 +Y。缺 UV 或颜色的段与已有流对齐，分别补零和白色。工作量随展开后的顶点和索引数线性增长。仅处理静态三角形，拒绝稀疏访问器、奇异几何变换和越界数据，不对蒙皮及形变求值。
+
+[StaticMeshImportTest](../../../src/Tests/MaterialShadingModelTest.cpp) 使用两段、两个实例和一个未选场景，核对 14 顶点、18 索引、4 段、归一化 UV、镜像法线、包围盒和拾取，另加载项目 sphere.glb。[验证范围](../../dev/optimize/优化点-2026-12-21.md#gltf-网格区段与-lod)
+
 ## 基础几何资产的创建入口
 
 [StaticMeshAsset::CreateShape](../../../src/Framework/Engine/Private/Shape.cpp) 用 EBasicMeshShape 选择既有生成器，创建独立 StaticMesh/LOD、顶点和索引资源、默认白色材质依赖及局部距离场。资源登记到 AssetResourceMgr 后返回带 Key 的元数据。组件在 SetStaticMesh 时取得网格和元数据引用。

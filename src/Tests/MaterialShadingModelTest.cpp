@@ -18,6 +18,9 @@
 #include "SceneView.h"
 #include "Shape.h"
 #include "StaticMeshAsset.h"
+#include "StaticMesh.h"
+#include "PathInfo.h"
+#include <filesystem>
 #include "StaticMeshComponent.h"
 #include "TransparencyRender.h"
 #include "../Framework/Renderer/Private/Volume/AtmosphereRender.h"
@@ -159,6 +162,74 @@ namespace Test
     private:
         bool m_bReady = false;
     };
+
+    class StaticMeshImportTest final : public MaterialSceneTestBase
+    {
+    public:
+        void Run() override
+        {
+            const auto dir = std::filesystem::path(Core::GetProjectDir()) / "agent_workdir/mesh-import-test";
+            std::filesystem::create_directories(dir);
+            const auto file = (dir / "instances.gltf").string();
+            struct Vertex { float X, Y, Z; uint16_t U, V; };
+            const Vertex vertices[] = {{0,0,0,0,0}, {1,0,0,65535,0}, {0,1,0,0,65535}, {1,1,0,65535,65535}};
+            const uint16_t indices[] = {0,1,2, 2,1,3};
+            std::ofstream data(dir / "vertices.bin", std::ios::binary);
+            data.write(reinterpret_cast<const char*>(vertices), sizeof(vertices));
+            data.write(reinterpret_cast<const char*>(indices), sizeof(indices));
+            data.close();
+            std::ofstream(file) << R"({
+                "asset":{"version":"2.0"}, "buffers":[{"uri":"vertices.bin","byteLength":76}],
+                "bufferViews":[{"buffer":0,"byteLength":64,"byteStride":16},{"buffer":0,"byteOffset":64,"byteLength":12}],
+                "accessors":[
+                    {"bufferView":0,"componentType":5126,"count":4,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+                    {"bufferView":1,"componentType":5123,"count":6,"type":"SCALAR"},
+                    {"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]},
+                    {"bufferView":0,"byteOffset":12,"componentType":5123,"normalized":true,"count":3,"type":"VEC2"}],
+                "materials":[{"name":"a"},{"name":"b"}],
+                "meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":1,"material":0},
+                    {"attributes":{"POSITION":2,"TEXCOORD_0":3},"material":1}]}],
+                "nodes":[{"translation":[2,0,0],"children":[1,2]},{"mesh":0},
+                    {"mesh":0,"matrix":[-1,0,0,0, 0,1,0,0, 0,0,1,0, 4,0,1,1]},
+                    {"mesh":0,"translation":[100,0,0]}],
+                "scenes":[{"nodes":[3]},{"nodes":[0]}],"scene":1
+            })";
+
+            auto asset = AssetManager::Get().LoadSync<StaticMeshAsset>(file);
+            Require(asset && asset->GetMesh() && asset->GetMesh()->GetLODCount() == 1, "Scene nodes must share LOD0");
+            auto* mesh = asset->GetMesh();
+            const auto& lod = mesh->GetLODResource(0);
+            const auto& streams = lod.VertexBuffers;
+            Require(lod.Sections.size() == 4 && streams.PositionBuffer.GetNumVertices() == 14 &&
+                streams.NormalBuffer.GetNumVertices() == 14 && streams.UVBuffer.GetNumVertices() == 14, "Incomplete merged streams");
+            Require(streams.UVBuffer.Vertices[2] == 0 && streams.UVBuffer.Vertices[10] == 1 &&
+                streams.NormalBuffer.Vertices[23] == 1, "UV padding, normalized UV or mirrored normal incorrect");
+            const std::vector<uint32_t> expected{0,1,2,2,1,3,4,5,6,7,9,8,9,10,8,11,13,12};
+            Require(lod.IndexBuffer.Indices == expected, "Local indices, non-indexed triangles or mirror winding incorrect");
+            for (int i = 0; i < 4; ++i)
+            {
+                const auto& section = lod.Sections[i];
+                Require(section.FirstIndex == (i / 2) * 9 + (i % 2) * 6 && section.NumIndices == (i % 2 ? 3 : 6) &&
+                    section.BaseVertexIndex == 0 && section.MaterialIndex == i % 2, "Incorrect section interval or material");
+            }
+            Require(mesh->GetBounds().Box.Min == Core::Float3(2,0,0) && mesh->GetBounds().Box.Max == Core::Float3(6,1,1),
+                "Node transforms or scene selection incorrect");
+            StaticMeshComponent object;
+            object.SetStaticMesh(mesh);
+            std::unique_ptr<SceneInterface> scene(m_Renderer->AllocateScene());
+            scene->AddPrimitive(&object);
+            scene->FlushPendingUpdates();
+            ScenePickResult pick;
+            Require(scene->Raycast({{5.25f,0.75f,2},{0,0,-1}}, 2, pick) && pick.SectionIndex == 2 && pick.MaterialIndex == 0,
+                "Picking failed on the mirrored instance");
+            scene->RemovePrimitive(&object);
+            scene->FlushPendingUpdates();
+            auto sphere = AssetManager::Get().LoadSync<StaticMeshAsset>(Core::GetProjectDir() + "/resources/glb/sphere.glb");
+            Require(sphere && sphere->GetMesh() && sphere->GetMesh()->GetLODCount() == 1, "Existing sphere GLB import failed");
+            std::cout << "STATIC_MESH_IMPORT_OK" << std::endl;
+        }
+    };
+    REGISTER_RENDER_TEST("StaticMeshImportTest", StaticMeshImportTest);
 
     BEGIN_SHADER_PARAMETER_STRUCT(MaterialTableReadback)
         RDG_BUFFER_ACCESS(Buffer, ERHIResourceAccess::TransferSrc)
