@@ -11,28 +11,6 @@ namespace Renderer
     using namespace RenderCore;
     using namespace RHI;
 
-    BEGIN_SHADER_PARAMETER_STRUCT(ScreenProbeTemporalParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(GBufferInputParameters, GBuffer)
-        SHADER_PARAMETER(Core::Float4x4, CurrentInverseViewProjection)
-        SHADER_PARAMETER(Core::Float4x4, PreviousViewProjection)
-        SHADER_PARAMETER(Core::Float4x4, PreviousInverseViewProjection)
-        SHADER_PARAMETER(Core::UInt2, FilterSize)
-        SHADER_PARAMETER(Core::UInt2, GeometrySize)
-        SHADER_PARAMETER(uint32_t, bHistoryValid)
-        SHADER_PARAMETER(uint32_t, FilterView)
-        SHADER_PARAMETER(float, HistoryWeightLimit)
-        SHADER_PARAMETER(uint32_t, bUseVariance)
-        // Keep storage images in low automatic binding slots on GL 4.3.
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, CurrentLighting)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, CurrentGeometry)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, CurrentMoments)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, FilterOutput)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, RawGI)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousLighting)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousGeometry)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousMoments)
-    END_SHADER_PARAMETER_STRUCT(ScreenProbeTemporalParameters)
-
     BEGIN_SHADER_PARAMETER_STRUCT(ScreenProbeSpatialParameters)
         SHADER_PARAMETER(Core::Float4x4, CurrentInverseViewProjection)
         SHADER_PARAMETER(Core::UInt2, FilterSize)
@@ -109,7 +87,8 @@ namespace Renderer
         m_SamplePhase = 1;
     }
 
-    ScreenProbeFilterOutput ScreenProbeFilter::AddPasses(RenderGraphBuilder& builder, const ScreenProbeFilterInput& input)
+    ScreenProbeFilterOutput ScreenProbeFilter::PrepareTemporalPass(RenderGraphBuilder& builder, const ScreenProbeFilterInput& input,
+        ScreenProbeTemporalParameters& temporal)
     {
         if (!input.RawGI || !input.Output || input.RawGI == input.Output || !input.GBuffer.Depth ||
             !input.GBuffer.GBufferA || !input.GBuffer.GBufferB || !input.GBuffer.GBufferC)
@@ -178,69 +157,32 @@ namespace Renderer
         auto currentGeometry = builder.RegisterExternalTexture("ScreenProbe.CurrentGeometry", m_History[current].Geometry.get());
         auto currentMoments = builder.RegisterExternalTexture("ScreenProbe.CurrentMoments", m_History[current].Moments.get());
         const bool bHistoryValid = m_bHistoryValid && (input.CameraPosition - m_PreviousCamera).LengthSquared() <= 64.0f;
-        auto* temporal = builder.AllocateParameter<ScreenProbeTemporalParameters>();
-        temporal->GBuffer = input.GBuffer;
-        temporal->CurrentInverseViewProjection = input.InverseViewProjection;
-        temporal->PreviousViewProjection = m_PreviousViewProjection;
-        temporal->PreviousInverseViewProjection = m_PreviousInverseViewProjection;
-        temporal->FilterSize = size;
-        temporal->GeometrySize = geometrySize;
-        temporal->bHistoryValid = bHistoryValid ? 1u : 0u;
-        temporal->FilterView = static_cast<uint32_t>(input.View);
-        temporal->HistoryWeightLimit = input.HistoryWeightLimit;
-        temporal->bUseVariance = input.bUseVariance ? 1u : 0u;
-        temporal->RawGI = input.RawGI;
+        temporal.GBuffer = input.GBuffer;
+        temporal.CurrentInverseViewProjection = input.InverseViewProjection;
+        temporal.PreviousViewProjection = m_PreviousViewProjection;
+        temporal.PreviousInverseViewProjection = m_PreviousInverseViewProjection;
+        temporal.FilterSize = size;
+        temporal.GeometrySize = geometrySize;
+        temporal.bHistoryValid = bHistoryValid ? 1u : 0u;
+        temporal.HistoryWeightLimit = input.HistoryWeightLimit;
+        temporal.bUseVariance = input.bUseVariance ? 1u : 0u;
+        temporal.RawGI = input.RawGI;
         if (bHistoryValid)
         {
-            temporal->PreviousLighting = builder.RegisterExternalTexture("ScreenProbe.PreviousLighting", m_History[previous].Lighting.get());
-            temporal->PreviousGeometry = builder.RegisterExternalTexture("ScreenProbe.PreviousGeometry", m_History[previous].Geometry.get());
-            temporal->PreviousMoments = builder.RegisterExternalTexture("ScreenProbe.PreviousMoments", m_History[previous].Moments.get());
+            temporal.PreviousLighting = builder.RegisterExternalTexture("ScreenProbe.PreviousLighting", m_History[previous].Lighting.get());
+            temporal.PreviousGeometry = builder.RegisterExternalTexture("ScreenProbe.PreviousGeometry", m_History[previous].Geometry.get());
+            temporal.PreviousMoments = builder.RegisterExternalTexture("ScreenProbe.PreviousMoments", m_History[previous].Moments.get());
         }
         else
         {
             auto dummy = builder.RegisterExternalTexture("ScreenProbe.EmptyHistory", GlobalWhiteTexture.get());
-            temporal->PreviousLighting = dummy;
-            temporal->PreviousGeometry = dummy;
-            temporal->PreviousMoments = dummy;
+            temporal.PreviousLighting = dummy;
+            temporal.PreviousGeometry = dummy;
+            temporal.PreviousMoments = dummy;
         }
-        temporal->CurrentLighting = WriteTexture(builder, currentLighting);
-        temporal->CurrentGeometry = WriteTexture(builder, currentGeometry);
-        temporal->CurrentMoments = WriteTexture(builder, currentMoments);
-        temporal->FilterOutput = WriteTexture(builder, input.Output);
-        AddCompute<ScreenProbeTemporalCS>(builder, "ScreenProbeTemporal", temporal, size);
-
-        if (input.View == EScreenProbeFilterView::Spatial)
-        {
-            auto source = currentLighting;
-            const uint32_t iterations = input.bUseVariance ? std::clamp(input.SpatialIterations, 1u, 4u) : 1u;
-            for (uint32_t iteration = 0; iteration < iterations; ++iteration)
-            {
-                auto target = input.Output;
-                if (iteration + 1 < iterations)
-                {
-                    auto desc = output;
-                    desc.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::UAV;
-                    target = builder.CreateTexture("ScreenProbe.Spatial." + std::to_string(iteration), desc);
-                }
-                auto* spatial = builder.AllocateParameter<ScreenProbeSpatialParameters>();
-                spatial->CurrentInverseViewProjection = input.InverseViewProjection;
-                spatial->FilterSize = size;
-                spatial->GeometrySize = geometrySize;
-                spatial->StepSize = 1u << iteration;
-                const bool bComposite = target == input.Output && input.SceneColor;
-                spatial->bComposite = bComposite ? 1u : 0u;
-                spatial->bUseVariance = temporal->bUseVariance;
-                spatial->SpatialLighting = source;
-                spatial->TemporalLighting = currentLighting;
-                spatial->TemporalGeometry = currentGeometry;
-                spatial->TemporalMoments = currentMoments;
-                spatial->MaterialColor = input.GBuffer.GBufferA;
-                spatial->SceneColor = bComposite ? input.SceneColor : currentLighting;
-                spatial->FilterOutput = target == input.Output ? temporal->FilterOutput : WriteTexture(builder, target);
-                AddCompute<ScreenProbeSpatialCS>(builder, "ScreenProbeSpatial", spatial, size);
-                source = target;
-            }
-        }
+        temporal.CurrentLighting = WriteTexture(builder, currentLighting);
+        temporal.CurrentGeometry = WriteTexture(builder, currentGeometry);
+        temporal.CurrentMoments = WriteTexture(builder, currentMoments);
 
         m_PreviousViewProjection = input.ViewProjection;
         m_PreviousInverseViewProjection = input.InverseViewProjection;
@@ -249,5 +191,45 @@ namespace Renderer
         m_bHistoryValid = true;
         m_SamplePhase = m_SamplePhase % 65535 + 1;
         return {currentLighting, currentGeometry, currentMoments, bHistoryValid};
+    }
+
+    ScreenProbeFilterOutput ScreenProbeFilter::AddPasses(RenderGraphBuilder& builder, const ScreenProbeFilterInput& input)
+    {
+        auto* temporal = builder.AllocateParameter<ScreenProbeTemporalParameters>();
+        const auto history = PrepareTemporalPass(builder, input, *temporal);
+        const auto size = temporal->FilterSize;
+        const auto geometrySize = temporal->GeometrySize;
+        AddCompute<ScreenProbeTemporalCS>(builder, "ScreenProbeTemporal", temporal, size);
+
+        auto source = history.Temporal;
+        const uint32_t iterations = input.bUseVariance ? std::clamp(input.SpatialIterations, 1u, 4u) : 1u;
+        for (uint32_t iteration = 0; iteration < iterations; ++iteration)
+        {
+            auto target = input.Output;
+            if (iteration + 1 < iterations)
+            {
+                auto desc = input.Output->GetDesc();
+                desc.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::UAV;
+                target = builder.CreateTexture("ScreenProbe.Spatial." + std::to_string(iteration), desc);
+            }
+            auto* spatial = builder.AllocateParameter<ScreenProbeSpatialParameters>();
+            spatial->CurrentInverseViewProjection = input.InverseViewProjection;
+            spatial->FilterSize = size;
+            spatial->GeometrySize = geometrySize;
+            spatial->StepSize = 1u << iteration;
+            const bool bComposite = target == input.Output && input.SceneColor;
+            spatial->bComposite = bComposite ? 1u : 0u;
+            spatial->bUseVariance = temporal->bUseVariance;
+            spatial->SpatialLighting = source;
+            spatial->TemporalLighting = history.Temporal;
+            spatial->TemporalGeometry = history.Geometry;
+            spatial->TemporalMoments = history.Moments;
+            spatial->MaterialColor = input.GBuffer.GBufferA;
+            spatial->SceneColor = bComposite ? input.SceneColor : history.Temporal;
+            spatial->FilterOutput = WriteTexture(builder, target);
+            AddCompute<ScreenProbeSpatialCS>(builder, "ScreenProbeSpatial", spatial, size);
+            source = target;
+        }
+        return history;
     }
 }

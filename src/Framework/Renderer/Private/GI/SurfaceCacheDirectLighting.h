@@ -91,8 +91,4 @@ namespace Renderer
     RENDERER_API RenderCore::RenderGraphBufferRef AddSurfaceCacheLightingLookupPass(RenderCore::RenderGraphBuilder& builder,
         const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting,
         RenderCore::RenderGraphBufferRef materialResults, uint32_t queryCount, bool bIndirectOnly = false);
-    // Query results = null displays the atlas; otherwise displays 32x32 swatches of queried radiance.
-    RENDERER_API void AddSurfaceCacheLightingDebugPass(RenderCore::RenderGraphBuilder& builder,
-        const SurfaceCacheLightingParameters& lighting, RenderCore::RenderGraphTextureRef output,
-        RenderCore::RenderGraphBufferRef queryResults = nullptr, uint32_t queryCount = 0, float exposure = 1);
 }

@@ -1,3 +1,4 @@
+#include "GIViewerDebugPasses.h"
 #include "TestBase.h"
 #include "../Framework/Renderer/Private/GI/SurfaceCacheRadiosity.h"
 #include "../Framework/Renderer/Private/GI/ScreenProbeGather.h"
@@ -13,6 +14,7 @@
 #include <iostream>
 #include <stdexcept>
 
+using Editor::EReflectionView;
 using namespace Core;
 using namespace Engine;
 using namespace Renderer;
@@ -129,7 +131,6 @@ namespace Test
             input.InvViewProj(0, 0) = input.InvViewProj(1, 1) = 0.5f;
             input.InvViewProj(2, 3) = -0.5f;
             input.CameraPosition = {0, 0, -1};
-            input.DebugMode = 5;
             input.Environment.IBLDiffuseMap = input.Environment.IBLSpecularMap =
                 graph.RegisterExternalTexture("Test.EmptyEnvironment", GlobalEmptyCubeTexture.get());
             input.Environment.IBLLut = graph.RegisterExternalTexture("Test.EnvironmentLUT", GlobalWhiteTexture.get());
@@ -153,8 +154,8 @@ namespace Test
             {
                 return !entry.first.starts_with("SurfaceCache") && entry.first != "PositionOnlyVS" &&
                     !(bWorldCache && (entry.first.starts_with("WorldRadiance") || entry.first.starts_with("ScreenProbe") ||
-                        entry.first.starts_with("VoxelLighting"))) &&
-                    !(bReflections && entry.first.starts_with("Reflection")) &&
+                        entry.first.starts_with("VoxelLighting") || entry.first == "GIViewerProbeDebugCS")) &&
+                    !(bReflections && (entry.first.starts_with("Reflection") || entry.first == "GIViewerReflectionCS")) &&
                     !(bHardwareTracing && entry.first == "GIHardwareResolveCS");
             });
             GShaderMap.Initialize();
@@ -463,13 +464,17 @@ namespace Test
                     voxelCache.Invalidate();
                 }
                 const auto screen = AddScreenProbeGatherPasses(graph, material, lighting, input);
+                auto debugDesc = screen.IndirectDiffuse->GetDesc();
+                debugDesc.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::UAV;
+                const auto debugOutput = graph.CreateTexture("Test.CacheVisualization", debugDesc);
+                Editor::AddProbeDebugPass(graph, screen, input.TileSize, debugOutput, Editor::EProbeDebugView::CacheSource);
                 if (bVoxels)
                 {
-                    VoxelLighting::AddDebugPass(graph, world, voxels, screen.DebugVisualization, 3);
+                    Editor::AddVoxelLightingDebugPass(graph, world, voxels, debugOutput, 3);
                 }
                 else
                 {
-                    WorldRadianceCache::AddDebugPass(graph, world, screen.DebugVisualization);
+                    Editor::AddWorldRadianceDebugPass(graph, world, debugOutput);
                 }
                 void* mappedRadiance = nullptr;
                 void* mappedAtlas = nullptr;
@@ -771,7 +776,7 @@ namespace Test
                 auto* read = graph.AllocateParameter<VoxelTestReadback>();
                 read->Candidates = lookup.Candidates;
                 read->Debug = graph.RegisterExternalTexture("VoxelTest.Debug", &debug);
-                VoxelLighting::AddDebugPass(graph, source, voxel, read->Debug, 3);
+                Editor::AddVoxelLightingDebugPass(graph, source, voxel, read->Debug, 3);
 
                 void* mapped = nullptr;
                 void* mappedDebug = nullptr;
@@ -998,7 +1003,6 @@ namespace Test
                 input.GBuffer.PointSampler = GlobalNearestSampler.get();
                 input.DeferredColor = upload->Deferred;
                 input.CameraPosition = {-0.03125f, 0.03125f, -1};
-                input.View = view;
                 input.Environment.IBLDiffuseMap = input.Environment.IBLSpecularMap = env;
                 input.Environment.IBLLut = lutTexture;
                 input.Environment.LinearClampIBLSampler = GlobalSampler.get();
@@ -1017,7 +1021,7 @@ namespace Test
                     input.WorldCache = &worldParameters;
                 }
                 input.Output = graph.RegisterExternalTexture("ReflectionsTest.Output", &output);
-                AddReflectionsPasses(graph, input, material, lighting);
+                Editor::AddReflectionView(graph, input, material, lighting, view);
 
                 void* mapped = nullptr;
                 const auto map = [&](RHICommandListBase& cmd)
@@ -1194,8 +1198,10 @@ namespace Test
                 {
                     auto input = MakeProbeInput(graph, 1);
                     input.HardwareScene = &hardware;
-                    input.DebugMode = 6;
-                    probeRadiance = AddScreenProbeGatherPasses(graph, material, lighting, input).Radiance;
+                    const auto screen = AddScreenProbeGatherPasses(graph, material, lighting, input);
+                    const auto debug = graph.CreateTexture("Test.TraceSource", screen.IndirectDiffuse->GetDesc());
+                    Editor::AddProbeDebugPass(graph, screen, input.TileSize, debug, Editor::EProbeDebugView::TraceSource);
+                    probeRadiance = screen.Radiance;
                 }
                 void* mapped = nullptr;
                 void* mappedProbes = nullptr;

@@ -41,15 +41,6 @@ namespace Renderer
         SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(SurfaceCacheLightingQueryResult, Results)
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheLightingLookupParameters)
 
-    BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheLightingDebugParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheLightingParameters, Lighting)
-        SHADER_PARAMETER(Core::UInt2, OutputSize)
-        SHADER_PARAMETER(uint32_t, QueryCount)
-        SHADER_PARAMETER(float, Exposure)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheLightingQueryResult, QueryResults)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
-    END_SHADER_PARAMETER_STRUCT(SurfaceCacheLightingDebugParameters)
-
     class SurfaceCacheDirectCS : public GlobalShader
     {
     public:
@@ -66,14 +57,6 @@ namespace Renderer
         static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheLightingLookupParameters::GetMetaData(); }
     };
-    class SurfaceCacheLightingDebugCS : public GlobalShader
-    {
-    public:
-        DECLARE_GLOBAL_SHADER_TYPE(SurfaceCacheLightingDebugCS)
-        static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
-        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
-        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheLightingDebugParameters::GetMetaData(); }
-    };
     // Reuse the engine's clip-depth shadow PS without its legacy mesh-only global permutation predicate.
     class SurfaceCacheShadowPS : public GlobalShader
     {
@@ -85,7 +68,6 @@ namespace Renderer
     };
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheDirectCS, "SurfaceCacheDirectCS", "/GI/SurfaceCacheDirectCS.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingLookupCS, "SurfaceCacheLightingLookupCS", "/GI/SurfaceCacheLightingLookupCS.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheLightingDebugCS, "SurfaceCacheLightingDebugCS", "/editor/GIViewer/SurfaceCacheLightingDebugCS.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheShadowPS, "SurfaceCacheShadowPS", "/tools/DepthShadowPassPS.sf", "MainPS", ERHIShaderFrequency::Fragment);
 
     namespace
@@ -481,26 +463,5 @@ namespace Renderer
         p->Results = builder.CreateBufferUAV(result->GetName() + ".UAV", uav);
         Compute<SurfaceCacheLightingLookupCS>(builder, "SurfaceCacheLightingLookup", p, (count + 63) / 64);
         return result;
-    }
-
-    void AddSurfaceCacheLightingDebugPass(RenderGraphBuilder& builder, const SurfaceCacheLightingParameters& lighting,
-        RenderGraphTextureRef output, RenderGraphBufferRef queries, uint32_t count, float exposure)
-    {
-        Check(output && output->GetDesc().Format == ERHIFormat::R32G32B32A32_Float && std::isfinite(exposure) && exposure >= 0,
-            "debug requires float4 UAV and nonnegative exposure");
-        Check(!queries || (count > 0 && queries->GetDesc().Stride == sizeof(SurfaceCacheLightingQueryResult) &&
-            uint64_t(count) * sizeof(SurfaceCacheLightingQueryResult) <= queries->GetDesc().Size), "invalid lighting query debug buffer");
-        auto* p = builder.AllocateParameter<SurfaceCacheLightingDebugParameters>();
-        p->Lighting = lighting;
-        p->OutputSize = {output->GetDesc().Width, output->GetDesc().Height};
-        p->QueryCount = queries ? count : 0;
-        p->Exposure = exposure;
-        if (!queries)
-        {
-            queries = Upload(builder, std::vector<SurfaceCacheLightingQueryResult>(1), "SurfaceCache.EmptyDebugQuery");
-        }
-        p->QueryResults = ReadBuffer(builder, queries);
-        p->Output = WriteTexture(builder, output);
-        Compute<SurfaceCacheLightingDebugCS>(builder, "SurfaceCacheLightingDebug", p, (p->OutputSize.X + 7) / 8, (p->OutputSize.Y + 7) / 8);
     }
 }

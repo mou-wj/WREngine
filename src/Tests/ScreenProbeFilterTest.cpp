@@ -1,4 +1,5 @@
 #include "TestBase.h"
+#include "GIViewerDebugPasses.h"
 #include "../Framework/Renderer/Private/GI/ScreenProbeFilter.h"
 #include "GlobalShader.h"
 #include "RHIPipelineStateCache.h"
@@ -7,6 +8,7 @@
 #include <iostream>
 #include <stdexcept>
 
+using Editor::EScreenProbeFilterView;
 using namespace Core;
 using namespace Renderer;
 using namespace RenderCore;
@@ -114,13 +116,12 @@ namespace Test
                 input.GBuffer.GBufferC = upload->Material;
                 input.GBuffer.Depth = upload->Depth;
                 input.GBuffer.PointSampler = GlobalNearestSampler.get();
-                input.View = view;
                 input.bUseVariance = bUseVariance;
                 input.SpatialIterations = 3;
                 input.ViewProjection(0, 3) = -cameraX;
                 input.InverseViewProjection(0, 3) = cameraX;
                 input.CameraPosition = {cameraX, 0, 0};
-                Filter.AddPasses(graph, input);
+                Editor::AddProbeFilterView(graph, Filter, input, view);
 
                 void* mapped = nullptr;
                 const auto map = [&](RHICommandListBase& cmd)
@@ -174,7 +175,7 @@ namespace Test
             const auto registered = globals;
             std::erase_if(globals, [](const auto& entry)
             {
-                return entry.first != "ScreenProbeTemporalCS" && entry.first != "ScreenProbeSpatialCS";
+                return entry.first != "ScreenProbeTemporalCS" && entry.first != "ScreenProbeSpatialCS" && entry.first != "GIViewerFilterCS";
             });
             GShaderMap.Initialize();
             globals = registered;

@@ -19,7 +19,9 @@ GIViewer 的反射分支从 GBuffer 构造镜面射线，按屏幕深度、可�
 1. 屏幕置信度约为 1 时，几何查询标为跳过。其余有效射线由 `AddGITracePasses` 选择硬件或 Mesh SDF，在最近的命中位置查询对应 Card texel。反射 Resolve 排除极近的命中。
 2. Card 可用时，缓存的直接与可选 Radiosity 漫反射出射辐射沿反射射线抵达接收面。用缓存法线、BaseColor、Metallic 和 Roughness，再以 `−rayDir` 作为命中表面视线计算命中点的环境镜面近似。命中点的方向性直接镜面高光和递归镜面反射目前无数据来源。Card 未覆盖仍保留几何命中标识，并使用接收面的环境回退。
 3. 几何追踪完整未命中、世界缓存启用且 `r>0.45` 时，按已有方向深度和空间可见性检查查询世界探针。查询点沿射线向前移动两个细层网格单位，查找剩余范围。已有 `LookupWorldRadiance` 负责限制跨遮挡查询。粗糙度从 `0.45` 增长到 `0.65` 时逐渐提升低频近似的占比。已有离屏命中但无法着色时使用环境回退。
-4. 最终回退使用镜面方向与粗糙度对应 mip 的预滤波天空立方体。没有环境时，该接收面环境采样为零。有效的屏幕反射以置信度替换上述辐射；`r>0.8` 后逐渐向预滤波环境过渡。 [Surface Cache 语义](18-surface-cache-radiosity.md) · [世界辐射查询](19-world-radiance-cache.md) · [着色与回退代码](../../../shaders/GI/ReflectionResolveCS.sf)
+4. 最终回退使用镜面方向与粗糙度对应 mip 的预滤波天空立方体。没有环境时，该接收面环境采样为零。有效的屏幕反射以置信度替换上述辐射；`r>0.8` 后逐渐向预滤波环境过渡。 [Surface Cache 语义](18-surface-cache-radiosity.md) · [世界辐射查询](19-world-radiance-cache.md) · [着色与回退代码](../../../shaders/GI/ReflectionResolve.sf)
+
+[反射合成](../../../shaders/GI/ReflectionResolveCS.sf) 和 [Viewer 分项显示](../../../shaders/editor/GIViewer/GIViewerReflectionCS.sf) 共享 `ResolveReflection`。合成写基础光照加镜面贡献。分项视图单独显示入射 Radiance、接收面镜面贡献、射线或命中信息，追踪和着色只执行一轮。
 
 ## 硬件命中与着色
 

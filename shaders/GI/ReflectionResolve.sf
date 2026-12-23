@@ -1,0 +1,130 @@
+#include "/Generated/ShaderParameters/ReflectionResolveParameters.sf"
+#if REFLECTION_WORLD_CACHE
+// Declare world-probe storage before the texture-only parameter blocks to keep its GL binding in range.
+#include "/Generated/ShaderParameters/WorldRadianceCacheParameters.sf"
+#endif
+#include "/Generated/ShaderParameters/ReflectionViewParameters.sf"
+#include "/core/GBufferParametersHelper.sf"
+#include "/core/EnvIBLParametersHelper.sf"
+#include "/GI/ScreenProbeGeometry.sf"
+#if REFLECTION_HARDWARE_LIGHTS
+#include "/Generated/ShaderParameters/SurfaceCachePunctualLightParameters.sf"
+#include "/GI/SurfaceCachePunctualLight.sf"
+#endif
+
+#if REFLECTION_WORLD_CACHE
+#include "/GI/WorldRadianceLookup.sf"
+#endif
+
+float3 ShadeGeometryReflection(SurfaceCacheQueryResult hit, SurfaceCacheLightingQueryResult lighting, float3 direction)
+{
+    MaterialData material = (MaterialData)0;
+    material.BaseColor = saturate(hit.BaseColorMetallic.rgb);
+    material.Metallic = saturate(hit.BaseColorMetallic.a);
+    material.Roughness = saturate(hit.NormalRoughness.w);
+    float3 normal = normalize(hit.NormalRoughness.xyz);
+    float nDotV = dot(normal, -direction);
+    if ((hit.Status.z & 32u) != 0u)
+    {
+        return material.BaseColor;
+    }
+    // With hardware hit lighting the lookup supplies only the indirect diffuse term.
+    float3 radiance = (lighting.Status.z & 2u) != 0u ? lighting.Radiance.rgb : 0.0;
+#if REFLECTION_HARDWARE_LIGHTS
+    if (nDotV > 0.0)
+    {
+        MaterialData punctual = material;
+        punctual.Roughness = max(punctual.Roughness, 0.045);
+        for (uint i = 0; i < LightCount; ++i)
+        {
+            float3 lightDirection;
+            float3 incident = EvaluateSurfaceCacheLight(Lights[i], hit.PositionDistance.xyz, lightDirection);
+            if (dot(normal, lightDirection) > 0.0 && any(incident > 0.0))
+            {
+                radiance += EvaluatePBRLighting(punctual, normal, -direction, lightDirection, incident, 1.0);
+            }
+        }
+    }
+#endif
+    if (nDotV > 0.0 && bHasEnvironment != 0u)
+    {
+        radiance += SampleIBLSpecular(reflect(direction, normal), material.Roughness) * GetIBLSpecularWeight(material, nDotV);
+    }
+    return radiance;
+}
+
+struct ReflectionResult
+{
+    float3 incoming;
+    float3 reflected;
+    float roughness;
+    bool bEligible;
+    bool bGeometryHit;
+    bool bValidGeometry;
+    bool bWorldCache;
+};
+
+ReflectionResult ResolveReflection(uint2 pixel)
+{
+    ReflectionResult result = (ReflectionResult)0;
+    float depth = Depth.Load(int3(pixel, 0)).r;
+    uint model = uint(GBufferC.Load(int3(pixel, 0)).b * 255.0 + 0.5);
+    float2 uv = (float2(pixel) + 0.5) / float2(ReflectionSize);
+    MaterialData material = ReconstructMaterialData(uv);
+    if (depth >= 0.999999 || !UsesDefaultSpecular(model) || dot(material.NormalTS, material.NormalTS) <= 1e-6)
+    {
+        return result;
+    }
+
+    material.Roughness = saturate(material.Roughness);
+    material.Metallic = saturate(material.Metallic);
+    float3 normal = normalize(material.NormalTS);
+    float3 position = ReconstructGIPosition(pixel, depth, ReflectionSize, InverseViewProjection);
+    float3 view = normalize(CameraPosition - position);
+    float3 mirrorDirection = reflect(-view, normal);
+    float3 environment = bHasEnvironment != 0u ? max(SampleIBLSpecular(mirrorDirection, material.Roughness), 0.0) : 0.0;
+    float3 incoming = environment;
+    uint pixelIndex = pixel.y * ReflectionSize.x + pixel.x;
+    SurfaceCacheQuery query = TraceQueries[pixelIndex];
+    SurfaceCacheQueryResult hit = GeometryHits[pixelIndex];
+    SurfaceCacheLightingQueryResult lighting = HitLighting[pixelIndex];
+    float3 screen = ScreenHit.Load(int3(pixel, 0)).xyz;
+    bool bGeometryHit = (hit.Status.z & 1u) != 0u && hit.PositionDistance.w > 0.025;
+    bool bValidGeometry = bGeometryHit &&
+        ((hit.Status.z & 16u) != 0u || ((hit.Status.z & 2u) != 0u && (lighting.Status.z & 2u) != 0u));
+    if (bValidGeometry)
+    {
+        incoming = max(ShadeGeometryReflection(hit, lighting, query.Direction.xyz), 0.0);
+    }
+#if REFLECTION_WORLD_CACHE
+    else if (!bGeometryHit && (hit.Status.z & 4u) == 0u && query.Control.y == 1u && material.Roughness > 0.45)
+    {
+        // The selected geometry trace has ruled out near blockers. Skip the receiver's unreliable probe cells.
+        float prefix = 2.0 * CellSize.x;
+        float4 world = LookupWorldRadiance(query.OriginDistance.xyz + prefix * query.Direction.xyz,
+            query.Direction.xyz, query.OriginDistance.w - prefix);
+        if (world.w > 0.0)
+        {
+            // The probe direction field supplies a low-frequency approximation on rough surfaces.
+            incoming = lerp(environment, max(world.rgb, 0.0), smoothstep(0.45, 0.65, material.Roughness));
+            result.bWorldCache = true;
+        }
+    }
+#endif
+    if (screen.z > 0.0)
+    {
+        int2 screenPixel = min(int2(screen.xy * float2(ReflectionSize)), int2(ReflectionSize) - 1);
+        incoming = lerp(incoming, max(DeferredColor.Load(int3(screenPixel, 0)).rgb, 0.0), screen.z);
+    }
+
+    // Single-sample approximation of the rough lobe. The existing reflected-energy scale is applied once.
+    incoming = lerp(incoming, environment, smoothstep(0.8, 1.0, material.Roughness));
+    float3 reflected = incoming * GetIBLSpecularWeight(material, saturate(dot(normal, view)));
+    result.incoming = incoming;
+    result.reflected = reflected;
+    result.roughness = material.Roughness;
+    result.bEligible = true;
+    result.bGeometryHit = bGeometryHit;
+    result.bValidGeometry = bValidGeometry;
+    return result;
+}

@@ -60,22 +60,6 @@ namespace Renderer
         SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(SurfaceCacheQueryResult, Results)
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheQueryParameters)
 
-    BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheDebugParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheMaterialParameters, Cache)
-        SHADER_PARAMETER(Core::UInt2, OutputSize)
-        SHADER_PARAMETER(uint32_t, Mode)
-        SHADER_PARAMETER(uint32_t, SelectedCardIndex)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
-    END_SHADER_PARAMETER_STRUCT(SurfaceCacheDebugParameters)
-
-    BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheQueryDebugParameters)
-        SHADER_PARAMETER(Core::UInt2, OutputSize)
-        SHADER_PARAMETER(uint32_t, QueryCount)
-        SHADER_PARAMETER(uint32_t, Mode)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQueryResult, Results)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
-    END_SHADER_PARAMETER_STRUCT(SurfaceCacheQueryDebugParameters)
-
     class SurfaceCacheCaptureVS : public MeshMaterialShader
     {
     public:
@@ -117,27 +101,7 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheQueryParameters::GetMetaData(); }
     };
 
-    class SurfaceCacheDebugCS : public GlobalShader
-    {
-    public:
-        DECLARE_GLOBAL_SHADER_TYPE(SurfaceCacheDebugCS)
-        static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
-        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
-        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheDebugParameters::GetMetaData(); }
-    };
-
     IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheQueryCS, "SurfaceCacheQueryCS", "/GI/SurfaceCacheQueryCS.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheDebugCS, "SurfaceCacheDebugCS", "/editor/GIViewer/SurfaceCacheDebugCS.sf", "MainCS", ERHIShaderFrequency::Compute);
-
-    class SurfaceCacheQueryDebugCS : public GlobalShader
-    {
-    public:
-        DECLARE_GLOBAL_SHADER_TYPE(SurfaceCacheQueryDebugCS)
-        static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
-        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
-        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheQueryDebugParameters::GetMetaData(); }
-    };
-    IMPLEMENT_GLOBAL_SHADER_TYPE(SurfaceCacheQueryDebugCS, "SurfaceCacheQueryDebugCS", "/editor/GIViewer/SurfaceCacheQueryDebugCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {
@@ -647,63 +611,5 @@ namespace Renderer
             cmd.Dispatch((queryCount + 63) / 64, 1, 1);
         });
         return results;
-    }
-
-    void AddSurfaceCacheDebugPass(RenderGraphBuilder& builder, const SurfaceCacheMaterialParameters& cache,
-        RenderGraphTextureRef output, uint32_t mode, uint32_t selectedCardIndex)
-    {
-        Require(output && mode <= 4 && output->GetDesc().Format == ERHIFormat::R32G32B32A32_Float, "debug requires float4 UAV target and mode 0..4");
-        auto* p = builder.AllocateParameter<SurfaceCacheDebugParameters>();
-        p->Cache = cache;
-        p->Mode = mode;
-        p->SelectedCardIndex = selectedCardIndex;
-        p->OutputSize = {output->GetDesc().Width, output->GetDesc().Height};
-        RenderGraphTextureUAVDesc desc;
-        desc.Texture = output;
-        desc.Format = output->GetDesc().Format;
-        p->Output = builder.CreateTextureUAV(output->GetName() + ".SurfaceDebug", desc);
-        auto shader = GShaderMap.GetShader<SurfaceCacheDebugCS>(0);
-        Require(shader != nullptr, "debug shader is unavailable");
-        RHIComputePipelineStateDesc pipelineDesc;
-        pipelineDesc.ComputeShader = static_cast<RHIComputeShader*>(shader->GetRHIShader());
-        auto pipeline = RHIPipelineStateCache::GetOrCreateComputePipelineState(pipelineDesc);
-        builder.AddPass("SurfaceCacheDebug", SurfaceCacheDebugParameters::GetMetaData(), p, EPassFlag::Compute,
-            [=](RHICommandListBase& list)
-        {
-            auto& cmd = static_cast<RHIComputeCommandList&>(list);
-            cmd.SetComputePipelineState(pipeline);
-            SetShaderParameters(cmd, shader, p);
-            cmd.Dispatch((p->OutputSize.X + 7) / 8, (p->OutputSize.Y + 7) / 8, 1);
-        });
-    }
-
-    void AddSurfaceCacheQueryDebugPass(RenderGraphBuilder& builder, RenderGraphBufferRef results,
-        uint32_t count, RenderGraphTextureRef output, uint32_t mode)
-    {
-        Require(results && count > 0 && uint64_t(count) * sizeof(SurfaceCacheQueryResult) <= results->GetDesc().Size &&
-                results->GetDesc().Stride == sizeof(SurfaceCacheQueryResult) && output &&
-                output->GetDesc().Format == ERHIFormat::R32G32B32A32_Float && mode <= 2, "invalid query debug resources");
-        auto* p = builder.AllocateParameter<SurfaceCacheQueryDebugParameters>();
-        p->OutputSize = {output->GetDesc().Width, output->GetDesc().Height};
-        p->QueryCount = count;
-        p->Mode = mode;
-        p->Results = SRV(builder, results);
-        RenderGraphTextureUAVDesc desc;
-        desc.Texture = output;
-        desc.Format = output->GetDesc().Format;
-        p->Output = builder.CreateTextureUAV(output->GetName() + ".QueryDebug", desc);
-        auto shader = GShaderMap.GetShader<SurfaceCacheQueryDebugCS>(0);
-        Require(shader != nullptr, "query debug shader is unavailable");
-        RHIComputePipelineStateDesc pipelineDesc;
-        pipelineDesc.ComputeShader = static_cast<RHIComputeShader*>(shader->GetRHIShader());
-        auto pipeline = RHIPipelineStateCache::GetOrCreateComputePipelineState(pipelineDesc);
-        builder.AddPass("SurfaceCacheQueryDebug", SurfaceCacheQueryDebugParameters::GetMetaData(), p, EPassFlag::Compute,
-            [=](RHICommandListBase& list)
-        {
-            auto& cmd = static_cast<RHIComputeCommandList&>(list);
-            cmd.SetComputePipelineState(pipeline);
-            SetShaderParameters(cmd, shader, p);
-            cmd.Dispatch((p->OutputSize.X + 7) / 8, (p->OutputSize.Y + 7) / 8, 1);
-        });
     }
 }

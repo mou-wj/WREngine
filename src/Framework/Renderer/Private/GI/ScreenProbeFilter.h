@@ -5,10 +5,25 @@
 
 namespace Renderer
 {
-    enum class EScreenProbeFilterView : uint32_t
-    {
-        Spatial, Raw, Temporal, HistoryValidity, HistoryWeight, ReprojectionError, HistoryLength, Variance
-    };
+    BEGIN_SHADER_PARAMETER_STRUCT(ScreenProbeTemporalParameters)
+        SHADER_PARAMETER_STRUCT_REFERENCE(GBufferInputParameters, GBuffer)
+        SHADER_PARAMETER(Core::Float4x4, CurrentInverseViewProjection)
+        SHADER_PARAMETER(Core::Float4x4, PreviousViewProjection)
+        SHADER_PARAMETER(Core::Float4x4, PreviousInverseViewProjection)
+        SHADER_PARAMETER(Core::UInt2, FilterSize)
+        SHADER_PARAMETER(Core::UInt2, GeometrySize)
+        SHADER_PARAMETER(uint32_t, bHistoryValid)
+        SHADER_PARAMETER(float, HistoryWeightLimit)
+        SHADER_PARAMETER(uint32_t, bUseVariance)
+        // Keep storage images in low automatic binding slots on GL 4.3.
+        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, CurrentLighting)
+        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, CurrentGeometry)
+        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, CurrentMoments)
+        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, RawGI)
+        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousLighting)
+        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousGeometry)
+        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, PreviousMoments)
+    END_SHADER_PARAMETER_STRUCT(ScreenProbeTemporalParameters)
 
     struct ScreenProbeFilterInput
     {
@@ -19,7 +34,6 @@ namespace Renderer
         Core::Float4x4 ViewProjection = Core::Float4x4::Identity();
         Core::Float4x4 InverseViewProjection = Core::Float4x4::Identity();
         Core::Float3 CameraPosition{};
-        EScreenProbeFilterView View = EScreenProbeFilterView::Spatial;
         float HistoryWeightLimit = 0.90f;
         uint32_t SpatialIterations = 1;
         bool bUseVariance = false;
@@ -33,7 +47,7 @@ namespace Renderer
         bool bHistoryValid = false;
     };
 
-    // One update per submitted preview graph. Retire its last output access before destruction or resizing.
+    // One update per submitted graph. Retire its last output access before destruction or resizing.
     class RENDERER_API ScreenProbeFilter
     {
     public:
@@ -43,6 +57,9 @@ namespace Renderer
 
         void Invalidate();
         uint32_t GetSamplePhase() const { return m_SamplePhase; }
+        // Reserves one history slot. The caller must dispatch the temporal kernel once in the same graph.
+        ScreenProbeFilterOutput PrepareTemporalPass(RenderCore::RenderGraphBuilder& builder, const ScreenProbeFilterInput& input,
+            ScreenProbeTemporalParameters& temporal);
         ScreenProbeFilterOutput AddPasses(RenderCore::RenderGraphBuilder& builder, const ScreenProbeFilterInput& input);
 
     private:

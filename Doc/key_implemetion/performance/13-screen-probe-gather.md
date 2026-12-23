@@ -53,9 +53,9 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 3. Surface Cache Query Compute 按当前 Query 范围写命中结果。
 4. Lighting Lookup 读取材质命中与直接光照 Atlas，加上启用时最新的间接图集，再写出射光查询结果。
 5. Gather 读取 Query、Material Result、Lighting Result 和可选世界探针候选，写 Probe Radiance。
-6. Integration 读取 Probe/Radiance/GBuffer，写原始间接光和按模式启用的调试目标。
-7. 探针方向、命中比例、Radiance 或场景叠加视图追加 `LumenViewer.ProbeOverlay`。该 Pass 读取探针、射线与辐射缓冲和底图 SRV，写预览颜色 UAV，模式切换和法线显隐由 Viewer 管理。原 Integration 调试目标此时使用 1×1 绑定占位。
-8. GI 滤波模式追加 `ScreenProbeTemporal`。该 Pass 读取原始间接光、当前 GBuffer 和历史 SRV，写入本轮历史 UAV。Raw、Temporal、History Validity、History Weight 和 Reprojection Error 模式在此写 Viewer 颜色。
+6. Integration 读取 Probe/Radiance/GBuffer，仅写原始间接光。探针法线与来源视图另外调用 [GIViewer.ProbeDebug](../../../src/Editor/GIViewer/Private/GIViewerDebugPasses.cpp)，读取已有 Probe 和 Radiance 缓冲并写入 Viewer 颜色。
+7. 探针方向、命中比例、Radiance 或场景叠加视图追加 `LumenViewer.ProbeOverlay`。该 Pass 读取探针、射线与辐射缓冲和底图 SRV，写预览颜色 UAV，模式切换和法线显隐由 Viewer 管理。
+8. 时域滤波和历史诊断共用 `ScreenProbeFilter::PrepareTemporalPass`。该调用注册历史 SRV/UAV，并推进读写槽与采样相位。每轮只准备一次，随后必须提交一次时域计算。常规路径由 `ScreenProbeTemporal` 更新历史，诊断路径改用 `GIViewer.Filter`，在同一次计算中更新历史并可视化当轮结果。
 9. Spatial Filtered 模式追加 `ScreenProbeSpatial`，从本轮历史 SRV 和 GBufferA 空间滤波，写 Viewer 颜色。
 
 `GIViewerPreview::Render` 在所有 Pass 添加后执行该图。StructuredBuffer 与纹理通过 RDG 参数元数据声明 SRV/UAV/RenderTarget 访问，由 RenderGraph 安排依赖与状态转换。屏幕间接光的消费者是 Viewer 自己的预览颜色。
@@ -68,7 +68,7 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 多轮空间滤波的中间颜色是 RDG 瞬时纹理，每轮分别声明当前输入 SRV 和下一输出 UAV。切换方差路径或变化信号、GBuffer 尺寸会使旧历史失效。信号尺寸变化时重建历史槽，GIViewer 在覆盖预览纹理前等待旧颜色关联的提交 Fence。关闭 Viewer 复用既有的预览资源退休流程。
 
-分辨率变化时，Preview 沿用上一输出的完成点替换颜色目标，下一次滤波按新尺寸重新分配历史。关闭 Viewer、工程或替换缓存实例时，`GIViewerRenderer::Reset` 沿用预览输出 Fence 退休历史。失效只标记旧历史不可读，首帧绑定已有白纹理作为未访问占位，并完整覆盖当前槽。未完成滤波构图时不提交新槽状态。
+分辨率变化时，Preview 沿用上一输出的完成点替换颜色目标，下一次滤波按新尺寸重新分配历史。关闭 Viewer、工程或替换缓存实例时，`GIViewerRenderer::Reset` 沿用预览输出 Fence 退休历史。失效只标记旧历史不可读，首帧绑定已有白纹理作为未访问占位，并完整覆盖当前槽。若准备时域参数后放弃提交，复用前需调用 `Invalidate()`。
 
 场景实例或材质代理快照变化、灯光快照变化、环境贴图对象变化、重建 Surface Cache、Radiosity 重启及来源开关变化会重置历史。跳过滤波模式、预览尺寸变化以及帧间相机位置变化超过 8 个世界单位也会使上一结果失效。普通 Radiosity 更新和当帧有预算的世界探针刷新降低权重上限，几何与亮度条件继续逐像素生效。未单独为屏幕历史增加 GPU 等待或回收接口。 [重投影算法](../algorithm/20-gi-temporal-spatial-filter.md)
 
@@ -76,7 +76,7 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 GIViewer 反射模式调用 [DefferedSceneRenderer::BuildWithDeferredSpecular](../../../src/Framework/Renderer/Private/DefferedSceneRenderer.cpp)。此单视图入口在已有 GBuffer 和直接光计算后，只保留漫反射 IBL 到 `DeferredColor`。后续 Pass 为 `ReflectionScreenTrace`、`SurfaceCacheSDFQuery`、`SurfaceCacheLightingLookup`、`ReflectionResolve`，合成视图最后绘制天空。GIViewer 的通用预览使用 `BuildScreenSpacePreview`，独立于主场景的 GI 设置。
 
-`ReflectionScreenTrace` 从 GBuffer 写屏幕交点和 `SurfaceCacheQuery`。剩余射线交给 `AddGITracePasses`，按当前配置走 Mesh SDF 或 Vulkan 硬件命中，再由 Lighting Lookup 读取持久 Card 图集。`ReflectionResolve` 写 Viewer 预览颜色。硬件排列重新计算光源直接 PBR，复用 Surface Cache 阴影图和 Radiosity 间接漫反射。可选世界探针和环境片段沿用原来的回退。追踪、解析与 Resolve 通过 SRV/UAV 跟踪，无 CPU 读回依赖。Viewer 关闭和快照替换沿用预览颜色的最后访问 Fence。 [硬件追踪资源与 Pass](07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg)
+`ReflectionScreenTrace` 从 GBuffer 写屏幕交点和 `SurfaceCacheQuery`。剩余射线交给 `AddGITracePasses`，按当前配置走 Mesh SDF 或 Vulkan 硬件命中，再由 Lighting Lookup 读取持久 Card 图集。`AddReflectionTracePasses` 准备解算输入。合成选择 `ReflectionResolve`，分项视图选择 `GIViewer.Reflection`，两者择一写预览颜色。硬件排列重新计算光源直接 PBR，复用 Surface Cache 阴影图和 Radiosity 间接漫反射。可选世界探针和环境片段沿用原来的回退。追踪、解析与 Resolve 通过 SRV/UAV 跟踪，无 CPU 读回依赖。Viewer 关闭和快照替换沿用预览颜色的最后访问 Fence。 [硬件追踪资源与 Pass](07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg)
 
 每像素的反射中间资源包括 16 字节屏幕交点、48 字节查询、80 字节通用命中和 48 字节光照记录，共 192 字节。硬件分支的原始命中额外占 32 字节。1080p 的逻辑总量分别约 379.7 MiB 和 443.0 MiB，另有已有延迟底色、GBuffer 和持久资源。实际峰值由 RDG 生命周期及对齐决定。GIViewer 对反射分辨率按比例设 1920×1080 上限。 [反射算法](../algorithm/21-hybrid-reflections.md)
 
@@ -91,10 +91,10 @@ GIViewer 反射模式调用 [DefferedSceneRenderer::BuildWithDeferredSpecular](.
 | SurfaceCacheQueryResult | 80 B | 19.78 MiB |
 | Lighting Query Result | 48 B | 11.87 MiB |
 | Radiance Record | 32 B | 7.91 MiB |
-| 两张 1920×1080 RGBA32F 输出 | 16 B/像素 | 63.28 MiB |
-| 合计 | — | 约 116.7 MiB |
+| 一张 1920×1080 RGBA32F 输出 | 16 B/像素 | 31.64 MiB |
+| 合计 | — | 约 85.05 MiB |
 
-表内是保留完整 Probe Debug 输出时的逻辑负载。GI 滤波模式的 Integration 用一张全分辨率 RawGI 和 1×1 Debug 占位，空间结果写既有 Viewer 颜色目标。屏幕历史的四张 RGBA32F 纹理以 `4 × 16 × W × H` 字节常驻，1080p 约 126.56 MiB。以上不包含 Viewer 的 GBuffer/深度、持久 Surface Cache/Lighting Atlas、RenderGraph/RHI 对齐和驱动额外分配。当前没有历史精度预算或分辨率自适应，实际 GPU 峰值与 Pass 耗时待测。
+表内计入一张 RawGI，预览颜色目标由 Viewer 提供。主场景不再为 Integration 分配调试纹理。屏幕历史的六张 RGBA32F 纹理按 `6 × 16 × W × H` 字节常驻，1080p 约 189.84 MiB。表内未计入这些历史、预览颜色、GBuffer、深度、持久图集、对齐和驱动额外分配。实际 GPU 峰值与 Pass 耗时待测。
 
 ## 限制与验证范围
 
@@ -102,4 +102,4 @@ Probe 每帧重建，方向性 Radiance 没有独立的跨帧滤波。当前使�
 
 多后端的滤波像素读回和 `out/pro2` 调试视图检查见 [时空滤波验证](../../dev/bugfix/故障与修复记录-2026-11-21.md#gi-时空滤波验证)。四色墙 GPU 图集与查询读回见 [Radiosity 验证](../../dev/bugfix/故障与修复记录-2026-11-20.md#surface-cache-radiosity-开发与验证)。
 
-2026-12-12 ?????? Debug ? `Langcher -app=Editor` ? Vulkan ??? `out/pro2`????????? Card????????????????? Viewer ??????????? RHI ???? SurfaceCacheMaterialTest?SurfaceCacheDirectLightingTest?SurfaceCacheRadiosityTest?WorldRadianceCacheTest?VoxelLightingTest?ScreenProbeFilterTest?GIHardwareTracingTest ? ReflectionsTest????? 0?GIHardwareTracingTest ???????????????????????
+2026-12-12 的历史记录可辨认出 Debug、Vulkan、`Langcher -app=Editor`、`out/pro2` 及 GI 测试名称，但原文损坏，无法确认各项结论。调试绘制拆分后的测试入口、图隔离断言和结果见[2026-12-23 回归记录](../../dev/bugfix/故障与修复记录-2026-12-23.md)。

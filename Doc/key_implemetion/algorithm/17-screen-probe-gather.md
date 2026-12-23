@@ -6,7 +6,7 @@
 
 输入为当前 View 的 GBuffer A/B/C、深度、Inverse View Projection、相机位置、Surface Cache Material/Direct Lighting 参数和可选 IBL 参数。屏幕 UV 原点在左上；重建时 `ndc.x=2u-1`、`ndc.y=1-2v`，深度直接使用 Renderer 的 `[0,1]` 投影深度，再通过 InvViewProj 做齐次除法。Probe、位置、射线方向和最大追踪距离均使用世界空间；本版的默认 Tile 为 8×8 屏幕像素、每 Probe 8 条射线、最长追踪距离 100 个世界单位。
 
-`IndirectDiffuse` 是与视口同尺寸的 RGBA32F RDG Texture，存线性漫反射间接光 RGB。调试输出启用时保留同尺寸纹理。普通探针调试的 GI Alpha 为 1，滤波模式用 Alpha 传递重建置信度。`DebugMode` 0 显示 Probe 法线及 Tile 边界，1 显示采样方向，2 显示有效辐射样本占比，3 显示 Probe Radiance 平均值，4 显示未滤波的重建结果，5 显示世界缓存命中。
+`IndirectDiffuse` 是与视口同尺寸的 RGBA32F RDG Texture，存线性漫反射间接光 RGB。启用重建置信度时 Alpha 保存置信度，其他情况为 1。Integration 只写该纹理。[GIViewer.ProbeDebug](../../../shaders/editor/GIViewer/GIViewerProbeDebugCS.sf) 按 Tile 定位探针，读取法线和射线状态，按所选视图显示探针边界、缓存来源或追踪来源。
 
 ## Probe 放置与半球射线
 
@@ -48,7 +48,7 @@ GI_diffuse = BaseColor * (1-Metallic) * AO * (E_r/π)
 
 ## GIViewer 中的 RenderGraph 顺序
 
-`GIViewerRenderer::AddPasses` 在 Viewer 自己的 Builder 中建立预览颜色、深度、深度金字塔和 GBuffer，并调用独立 `DefferedSceneRenderer` 生成本预览的场景缓冲。入口持有并注册材质、光照和世界缓存，按显示模式追加调试 Pass 或 `AddScreenProbeGatherPasses`。GI 模式先输出原始屏幕间接光，再由 `ScreenProbeTemporal` 和可选的 `ScreenProbeSpatial` 写 Viewer 预览颜色。探针场景叠加、射线方向、命中比例和 Radiance 视图由 GIViewer 的独立 Pass 绘制。场景叠加读取预览底图，其他三种视图在重建的间接光底图上标记探针采样点。 [探针叠加 Shader](../../../shaders/editor/GIViewer/GIViewerProbeOverlayCS.sf) [GI 时空滤波](20-gi-temporal-spatial-filter.md) · [RDG 时序](../performance/13-screen-probe-gather.md#单图-rdg-pass-与同步)
+`GIViewerRenderer::AddPasses` 在 Viewer 自己的 Builder 中建立预览颜色、深度、深度金字塔和 GBuffer，并调用独立 `DefferedSceneRenderer` 生成本预览的场景缓冲。入口持有并注册材质、光照和世界缓存，按显示模式追加调试 Pass 或 `AddScreenProbeGatherPasses`。GI 模式先输出原始屏幕间接光，空间滤波走 `ScreenProbeTemporal` 和 `ScreenProbeSpatial`，历史诊断由 `GIViewer.Filter` 写预览颜色。探针场景叠加、射线方向、命中比例和 Radiance 视图由 GIViewer 的独立 Pass 绘制。场景叠加读取预览底图，其他三种视图在重建的间接光底图上标记探针采样点。 [探针叠加 Shader](../../../shaders/editor/GIViewer/GIViewerProbeOverlayCS.sf) [GI 时空滤波](20-gi-temporal-spatial-filter.md) · [RDG 时序](../performance/13-screen-probe-gather.md#单图-rdg-pass-与同步)
 
 Pass 之间只传 RDG Texture/Buffer 引用。RDG 元数据声明 GBuffer/Atlas/查询结果 SRV、Probe/Query/Radiance Buffer UAV 与输出 Texture UAV；资源依赖和状态转换由现有 RenderGraph 编排。本实现没有修改 RenderGraphBuilder、RHI 访问意图或资源生命周期接口。ScreenProbe Gather 的可视化与输入附件来自 Viewer 的预览图，不等同于常规主渲染流程中的既有 ScreenSpaceGI/SSR。
 

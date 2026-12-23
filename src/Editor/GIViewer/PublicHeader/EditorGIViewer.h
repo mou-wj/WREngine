@@ -51,6 +51,7 @@ namespace Editor
         bool m_bProbeOverlayNormal = false;
         bool m_bUseHardwareTracing = false;
         bool m_bShowCardData = true;
+        bool m_bShowFlow = false;
         bool m_bOpen = false;
         bool m_bVisible = false;
         bool m_bHasScene = false;

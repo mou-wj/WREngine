@@ -10,7 +10,9 @@ file(GLOB_RECURSE MODULE_SOURCES CONFIGURE_DEPENDS
 )
 add_executable(Tests ${HEADERS} ${MODULE_SOURCES})
 target_link_libraries(Tests PRIVATE Engine SlateCore Application Core RHIVulkan Renderer RHIOpenGL RHIDirectX12)
-target_include_directories(Tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+# Exercise the same visualization passes without loading the Editor or ImGui.
+target_sources(Tests PRIVATE ../Editor/GIViewer/Private/GIViewerDebugPasses.cpp)
+target_include_directories(Tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ../Editor/GIViewer/Private ../Framework/Renderer/Private)
 
 # Volume benchmarks use the native Vulkan queue for timestamp markers.
 set_source_files_properties(VolumeRenderTest.cpp PROPERTIES

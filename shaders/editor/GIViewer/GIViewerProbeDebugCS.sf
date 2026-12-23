@@ -1,0 +1,65 @@
+#include "/Generated/ShaderParameters/GIViewerProbeDebugParameters.sf"
+
+[numthreads(8, 8, 1)]
+void MainCS(uint3 thread : SV_DispatchThreadID)
+{
+    uint2 pixel = thread.xy;
+    if (any(pixel >= ScreenSize))
+    {
+        return;
+    }
+    float4 debugColor;
+    uint2 cell = pixel / TileSize;
+    uint probeIndex = cell.y * ProbeGridSize.x + cell.x;
+    ScreenProbeRecord probe = Probes[probeIndex];
+    if (ProbeView == 0u)
+    {
+        debugColor = probe.Status.x != 0u ? float4(probe.WorldNormal.xyz * 0.5 + 0.5, 1) : float4(0.35, 0.05, 0.05, 1);
+        if (pixel.x % TileSize == 0 || pixel.y % TileSize == 0)
+        {
+            debugColor.rgb *= 0.35;
+        }
+    }
+    else if (ProbeView == 1u)
+    {
+        float3 sum = 0.0;
+        for (uint ray = 0; ray < RayCount; ++ray)
+        {
+            uint4 status = Radiance[probeIndex * RayCount + ray].Status;
+            if (status.x != 0u)
+            {
+                sum += status.y == 1u ? float3(0.08, 0.74, 0.98) :
+                    status.y == 2u ? float3(0.72, 0.32, 1.0) :
+                    status.y == 3u ? float3(0.95, 0.63, 0.10) :
+                    (status.w & 1u) != 0u ? float3(0.18, 0.81, 0.37) : float3(0.30, 0.42, 0.63);
+            }
+        }
+        debugColor = probe.Status.x != 0u ? float4(sum / float(RayCount), 1) : float4(0.12, 0.02, 0.06, 1);
+    }
+    else
+    {
+        float3 counts = 0.0;
+        for (uint ray = 0; ray < RayCount; ++ray)
+        {
+            uint flags = Radiance[probeIndex * RayCount + ray].Status.w;
+            if ((flags & 1u) != 0u)
+            {
+                if ((flags & 8u) == 0u)
+                {
+                    counts.x += 1.0;
+                }
+                else if ((flags & 2u) != 0u)
+                {
+                    counts.y += 1.0;
+                }
+                else
+                {
+                    counts.z += 1.0;
+                }
+            }
+        }
+        debugColor = probe.Status.x != 0u ? float4((counts.x * float3(1.0, 0.67, 0.08) + counts.y * float3(0.0, 0.9, 0.95) +
+            counts.z * float3(0.9, 0.15, 0.75)) / float(RayCount), 1.0) : float4(0.12, 0.02, 0.06, 1);
+    }
+    DebugOutput[pixel] = debugColor;
+}

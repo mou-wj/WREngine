@@ -120,7 +120,7 @@ Editor 的 **Settings → GI** 提供 **Enable GI** 以及 **ScreenSpace**、**F
 
 SurfaceCacheQuery.Control.x 为 InstanceID 或 UINT32_MAX，Control.y 为模式：0 表示 OriginDistance.xyz 是已有命中点、Direction.xyz 是世界几何法线；1 表示世界射线，OriginDistance.w 是最大距离。模式 1 通过原局部 SDF Atlas 识别最近实例，未带有效 SDF 的对象不参与；模式 0 可以直接消费其他追踪器的已知命中。结果的 hit 与 material-valid 状态分开，不能把无覆盖结果当作黑色材质。
 
-AddSurfaceCacheDebugPass 支持 BaseColor、世界法线、Card 覆盖、Roughness 和 Metallic；AddSurfaceCacheQueryDebugPass 显示查询材质、法线或 Card ID，黑色为 miss，紫色为命中无缓存，未命中且迭代耗尽显示橙色。输出目标须为 RGBA32F、带 UAV 用途的 RDG 纹理，由消费者显示或读回；这些 Pass 本身不创建 GUI，独立可视化入口由下文的 Lumen GI Viewer 提供。
+[Surface Cache 测试辅助接口](../../src/Tests/SurfaceCacheDebug.h) 只在 Tests 中注册。`Test::AddSurfaceCacheDebugPass` 支持 BaseColor、世界法线、Card 覆盖、Roughness 和 Metallic。`Test::AddSurfaceCacheQueryDebugPass` 显示查询材质、法线或 Card ID，黑色为 miss，紫色为命中无缓存，未命中且迭代耗尽显示橙色。输出目标须为 RGBA32F、带 UAV 用途的 RDG 纹理，由消费者显示或读回；这些 Pass 本身不创建 GUI，独立可视化入口由下文的 Flux GI Viewer 提供。
 
 材质/几何/变换变化、实例 ID 更新和来源 SDF 释放后，调用方须显式失效并重捕获。支持现有不透明材质，不提供复杂凹面完整覆盖、自适应 Card、动态 Atlas 淘汰；直接光照由下文独立缓存负责。资源所有权、调用示例和完成点见 [工程专题](../key_implemetion/performance/12-surface-cache-material.md)，投影、坐标、状态和验证见 [算法专题](../key_implemetion/algorithm/16-surface-cache-material.md)。
 
@@ -132,11 +132,21 @@ AddSurfaceCacheDebugPass 支持 BaseColor、世界法线、Card 覆盖、Roughne
 
 灯变化后调用全量 AddUpdatePasses；材质/物体变化先按原约定重建实例快照和捕获，再重算 Lighting。Register 检查匹配的材质 Revision；Invalidate 标记不可查询。只有调用方确认所有 GPU 用户退休后才可重建或 Release，不引入内部等待。完整调用顺序、内存、容量、失败和 Fence 条件见 [工程专题](../key_implemetion/performance/12-surface-cache-material.md#独立直接光照缓存与全量更新)，光照语义、离屏阴影、Lookup 和验证见 [算法专题](../key_implemetion/algorithm/16-surface-cache-material.md#漫反射直接光照的语义与计算)。
 
-AddSurfaceCacheLightingDebugPass 不传 queryResults 时输出 Atlas，传入 Lighting 查询结果时输出 32×32 色块。输出须为有 UAV 用途的 RGBA32F RDG Texture，可传 exposure 控制调试映射。调用示例和专项入口为 Tests.exe -test=SurfaceCacheDirectLightingTest -rhi=Vulkan（也可 DirectX12、OpenGL）。
+测试中的 `Test::AddSurfaceCacheLightingDebugPass` 不传 queryResults 时输出 Atlas，传入 Lighting 查询结果时输出 32×32 色块。输出须为有 UAV 用途的 RGBA32F RDG Texture，可传 exposure 控制调试映射。调用示例和专项入口为 Tests.exe -test=SurfaceCacheDirectLightingTest -rhi=Vulkan（也可 DirectX12、OpenGL）。
 
-## Lumen GI Viewer
+## Flux GI Viewer
 
-Lumen 的 Surface Cache Material、Direct Lighting、Radiosity 与 Screen Probe Gather 由 GIViewer 模块中的 [GIViewerRenderer](../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) 编排。通过 Editor 的 [GIViewer](../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) 模块从 View 页打开。Viewer 使用当前场景和独立预览相机创建 RenderGraph，按所选阶段调用 Renderer 的缓存与探针 Pass。Viewer 绘制三维 Card、探针覆盖层及各类读回检查。独立可视化 Shader 统一位于 [editor/GIViewer](../../shaders/editor/GIViewer)，其中 Surface Cache、世界探针和体素图集的调试入口也供独立测试使用。左键或右键拖动环绕，中键拖动平移，滚轮缩放。`Reset camera` 重新取主视口的相机姿态，之后继续独立操作。
+Flux 的 Surface Cache Material、Direct Lighting、Radiosity 与 Screen Probe Gather 由 GIViewer 模块中的 [GIViewerRenderer](../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) 编排。通过 Editor 的 [GIViewer](../../src/Editor/GIViewer/PublicHeader/EditorGIViewer.h) 模块从 View 页打开。Viewer 使用当前场景和独立预览相机创建 RenderGraph，按所选阶段调用 Renderer 的缓存与探针 Pass。Viewer 绘制三维 Card、探针覆盖层及各类读回检查。独立可视化 Shader 统一位于 [editor/GIViewer](../../shaders/editor/GIViewer)，世界探针与体素视图由 [GIViewerDebugPasses](../../src/Editor/GIViewer/Private/GIViewerDebugPasses.cpp) 注册，Tests 复用该实现。三维 Mesh Card 直接采样缓存图集，不依赖上述测试辅助接口。左键或右键拖动环绕，中键拖动平移，滚轮缩放。`Reset camera` 重新取主视口的相机姿态，之后继续独立操作。
+
+在 Render Graph Viewer 中，探针分布与来源对应 `GIViewer.ProbeDebug`，历史诊断对应 `GIViewer.Filter`，反射分项对应 `GIViewer.Reflection`。空间滤波和反射合成沿用 `ScreenProbeSpatial` 和 `ReflectionResolve`。
+
+从 **View → Flux GI Viewer** 打开窗口，顶部可切换 `Preview` 与 [GI Flow](../../src/Editor/GIViewer/Private/GIViewerDebugPanel.cpp)。流程图展示各阶段的数据来源和可查看的结果，具体到一帧的 Pass 执行情况由 Render Graph Viewer 检查。打开流程图期间暂停提交独立预览，不改变主场景设置。
+
+- 左列从 Mesh Card 捕获、直接光照和可选的 Radiosity 迭代得到表面出射光。世界探针缓存方向性入射光，体素可进一步重采样。三种来源汇入中列的 `Gather radiance`。
+- 中列从深度与法线布置屏幕探针，生成射线并追踪，聚合入射光后应用接收表面的漫反射响应，再做时域和空间滤波，最后与基础光照合成。
+- 右列是独立反射预览。先做屏幕追踪，必要时使用几何追踪，结合命中着色、世界缓存或环境，再由接收表面的镜面 BRDF 得到反射贡献。该列不串接在主场景 Flux 漫反射合成之后。
+
+悬停节点可查看对应预览的 Pass 和数据含义，点击可直接跳转。左列前四项分别打开 Coverage、Direct Lighting、Indirect / Radiosity、Direct + Indirect。直接选择 `Preview` 可返回之前的视图。图中列出可选路径，点击节点不会自动更改探针缓存、反弹或硬件追踪开关。
 
 Viewer 默认显示 `Scene`。选择 `Mesh Cards in Scene` 按需初始化缓存，并在三维场景中显示 Card。勾选 `Show Mesh Card data`（默认）时，当前通道同时显示在所有可见 Card 上。取消勾选时只显示轴向颜色轮廓。 [Card 预览](../key_implemetion/algorithm/16-surface-cache-material.md#三维-card-预览)
 

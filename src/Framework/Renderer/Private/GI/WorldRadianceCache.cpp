@@ -52,12 +52,6 @@ namespace Renderer
         SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(WorldRadianceCandidate, CacheCandidates)
     END_SHADER_PARAMETER_STRUCT(WorldRadianceRayLookupParameters)
 
-    BEGIN_SHADER_PARAMETER_STRUCT(WorldRadianceDebugParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(WorldRadianceCacheParameters, Cache)
-        SHADER_PARAMETER(Core::UInt2, OutputSize)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, DebugOutput)
-    END_SHADER_PARAMETER_STRUCT(WorldRadianceDebugParameters)
-
     class WorldRadianceRaysCS : public GlobalShader
     {
     public:
@@ -92,19 +86,9 @@ namespace Renderer
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return WorldRadianceRayLookupParameters::GetMetaData(); }
     };
 
-    class WorldRadianceDebugCS : public GlobalShader
-    {
-    public:
-        DECLARE_GLOBAL_SHADER_TYPE(WorldRadianceDebugCS)
-        static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
-        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
-        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return WorldRadianceDebugParameters::GetMetaData(); }
-    };
-
     IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceRaysCS, "WorldRadianceRaysCS", "/GI/WorldRadianceRaysCS.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceStoreCS, "WorldRadianceStoreCS", "/GI/WorldRadianceStoreCS.sf", "MainCS", ERHIShaderFrequency::Compute);
     IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceRayLookupCS, "WorldRadianceRayLookupCS", "/GI/WorldRadianceRayLookupCS.sf", "MainCS", ERHIShaderFrequency::Compute);
-    IMPLEMENT_GLOBAL_SHADER_TYPE(WorldRadianceDebugCS, "WorldRadianceDebugCS", "/editor/GIViewer/WorldRadianceDebugCS.sf", "MainCS", ERHIShaderFrequency::Compute);
 
     namespace
     {
@@ -334,17 +318,6 @@ namespace Renderer
         }
         cache.WorldProbes = Upload(builder, records, "WorldRadianceCache.Probes");
         return cache;
-    }
-
-    void WorldRadianceCache::AddDebugPass(RenderGraphBuilder& builder, const WorldRadianceCacheParameters& cache,
-        RenderGraphTextureRef output)
-    {
-        auto* params = builder.AllocateParameter<WorldRadianceDebugParameters>();
-        params->Cache = cache;
-        params->OutputSize = {output->GetDesc().Width, output->GetDesc().Height};
-        params->DebugOutput = WriteTexture(builder, output);
-        AddCompute<WorldRadianceDebugCS>(builder, "WorldRadianceCacheDebug", params,
-            (params->OutputSize.X + 7) / 8, (params->OutputSize.Y + 7) / 8);
     }
 
     WorldRadianceCacheRayOutput WorldRadianceCache::AddRayLookupPass(RenderGraphBuilder& builder,

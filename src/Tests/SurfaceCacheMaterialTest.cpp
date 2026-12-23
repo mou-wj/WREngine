@@ -1,4 +1,5 @@
 #include "TestBase.h"
+#include "SurfaceCacheDebug.h"
 #include "AssetResourceMgr.h"
 #include "../Framework/Renderer/Private/GI/SurfaceCacheMaterial.h"
 #include "DistanceFieldMgr.h"

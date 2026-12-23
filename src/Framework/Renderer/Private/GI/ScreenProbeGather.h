@@ -54,14 +54,11 @@ namespace Renderer
         SHADER_PARAMETER(Core::UInt2, ProbeGridSize)
         SHADER_PARAMETER(uint32_t, TileSize)
         SHADER_PARAMETER(uint32_t, RayCount)
-        SHADER_PARAMETER(uint32_t, DebugMode)
         SHADER_PARAMETER(uint32_t, bStoreConfidence)
-        SHADER_PARAMETER(uint32_t, bWriteDebug)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(ScreenProbeRecord, Probes)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQuery, Queries)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(ScreenProbeRadianceRecord, Radiance)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, OutputGI)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, DebugOutput)
     END_SHADER_PARAMETER_STRUCT(ScreenProbeIntegrationParameters)
 
     struct ScreenProbeGatherPassInput
@@ -77,21 +74,17 @@ namespace Renderer
         const VoxelLightingParameters* Voxels = nullptr;
         GIRayTracingScene* HardwareScene = nullptr;
         RenderCore::RenderGraphTextureRef IndirectDiffuseOutput = nullptr;
-        RenderCore::RenderGraphTextureRef DebugOutput = nullptr;
         bool bHasEnvironment = false;
         bool bIncludeSky = true;
-        bool bWriteDefaultDebug = true;
         uint32_t TileSize = 8;
         uint32_t RaysPerProbe = 8;
         float MaxTraceDistance = 100.0f;
         uint32_t SamplePhase = 0;
-        uint32_t DebugMode = 0;
     };
 
     struct ScreenProbeGatherOutput
     {
         RenderCore::RenderGraphTextureRef IndirectDiffuse = nullptr;
-        RenderCore::RenderGraphTextureRef DebugVisualization = nullptr;
         RenderCore::RenderGraphBufferRef Probes = nullptr;
         RenderCore::RenderGraphBufferRef Queries = nullptr;
         RenderCore::RenderGraphBufferRef Radiance = nullptr;

@@ -99,7 +99,7 @@ Virtual Geometry 的可选流送由 Renderer::VirtualGeometryStreaming 管理每
 
 Private/GI 的 SurfaceCacheMaterial 与 SurfaceCacheDirectLighting 分别提供表面材质捕获/查询和独立的漫反射直接出射 Radiance 缓存。两者使用 Engine 静态网格、材质代理和局部 SDF，分别持有材质与光照 Atlas，复用现有灯光、阴影绘制、MeshMaterialShader 和 RDG。主场景 Flux 和 GIViewer 分别持有自己的缓存，由各自的消费者编排捕获和更新。接口及生命周期见 [Surface Cache 工程实现](../../key_implemetion/performance/12-surface-cache-material.md)，投影与查询见 [算法专题](../../key_implemetion/algorithm/16-surface-cache-material.md)。
 
-Editor 的 GIViewer 在自己的模块内通过 [GIViewerRenderer](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) 编排独立预览图。材质与直接光照缓存作为 Radiosity 输入，间接出射光单独保存，并与直接出射光一起供世界和屏幕探针查询。世界探针缓存向 Screen Probe 提供可选的远场入射 Radiance，Viewer 直接调用 Renderer 的私有场景与 GI 接口，负责预览编排、Card 与探针预览以及像素检查，输出到自己的颜色目标。阶段选择和模块关系见 [Renderer 使用约定](../../specification/renderer_spec.md#lumen-gi-viewer) 与 [Editor 架构](../app/editor.md)，缓存与 Pass 时序见 [工程专题](../../key_implemetion/performance/13-screen-probe-gather.md)。
+Editor 的 GIViewer 在自己的模块内通过 [GIViewerRenderer](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) 编排独立预览图。材质与直接光照缓存作为 Radiosity 输入，间接出射光单独保存，并与直接出射光一起供世界和屏幕探针查询。世界探针缓存向 Screen Probe 提供可选的远场入射 Radiance，Viewer 直接调用 Renderer 的私有场景与 GI 接口，负责预览编排、Card 与探针预览以及像素检查，输出到自己的颜色目标。调试视图的 Shader 类型注册和绘制由 [GIViewer](../../../src/Editor/GIViewer/Private/GIViewerDebugPasses.cpp) 管理，Renderer 提供探针采样结果、时域历史和反射解算逻辑。阶段选择和模块关系见 [Renderer 使用约定](../../specification/renderer_spec.md#flux-gi-viewer) 与 [Editor 架构](../app/editor.md)，缓存与 Pass 时序见 [工程专题](../../key_implemetion/performance/13-screen-probe-gather.md)。
 
 换句话说：
 

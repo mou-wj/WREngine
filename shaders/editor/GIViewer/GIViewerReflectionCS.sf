@@ -1,0 +1,58 @@
+#include "/Generated/ShaderParameters/GIViewerReflectionParameters.sf"
+#include "/GI/ReflectionResolve.sf"
+
+[numthreads(8, 8, 1)]
+void MainCS(uint3 thread : SV_DispatchThreadID)
+{
+    uint2 pixel = thread.xy;
+    if (any(pixel >= ReflectionSize))
+    {
+        return;
+    }
+    ReflectionResult result = ResolveReflection(pixel);
+    if (!result.bEligible)
+    {
+        ReflectionOutput[pixel] = float4(0, 0, 0, 1);
+        return;
+    }
+
+    uint pixelIndex = pixel.y * ReflectionSize.x + pixel.x;
+    SurfaceCacheQuery query = TraceQueries[pixelIndex];
+    SurfaceCacheQueryResult hit = GeometryHits[pixelIndex];
+    float3 screen = ScreenHit.Load(int3(pixel, 0)).xyz;
+    bool bHardwareHit = (hit.Status.z & 8u) != 0u;
+    float3 source = result.bWorldCache ? float3(0.78, 0.28, 1.0) : float3(0.12, 0.32, 1.0);
+    if (result.bValidGeometry)
+    {
+        source = bHardwareHit ? float3(0.0, 0.9, 0.95) : float3(1.0, 0.78, 0.08);
+    }
+    else if (result.bGeometryHit)
+    {
+        source = bHardwareHit ? float3(0.9, 0.15, 0.75) : float3(1.0, 0.30, 0.06);
+    }
+    source = lerp(source, float3(0.08, 0.90, 0.25), screen.z);
+    float3 color = 0.0;
+    switch (ReflectionView)
+    {
+    case 1u: color = query.Direction.w > 0.0 ? query.Direction.xyz * 0.5 + 0.5 : 0.0; break;
+    case 2u: color = float3(screen.xy, 1.0) * screen.z; break;
+    case 3u:
+    {
+        float distance = saturate(hit.PositionDistance.w / 50.0);
+        color = bHardwareHit ? source * (0.5 + 0.5 * distance) : float3(1.0, result.bValidGeometry ? 0.8 : 0.15, distance);
+        color *= result.bGeometryHit ? 1.0 : 0.0;
+        break;
+    }
+    case 4u: color = source; break;
+    case 5u: color = result.roughness; break;
+    case 6u: color = result.incoming; break;
+    case 7u: color = result.reflected; break;
+    case 8u:
+    {
+        uint id = (hit.Status.x + 1u) * 2654435761u;
+        color = result.bGeometryHit ? float3(id & 255u, (id >> 8) & 255u, (id >> 16) & 255u) / 255.0 : 0.0;
+        break;
+    }
+    }
+    ReflectionOutput[pixel] = float4(color, 1.0);
+}

@@ -25,8 +25,8 @@ cache.Initialize(Renderer::SurfaceCacheMaterial::GatherSceneInstances(scene), 64
 // 第一次图：捕获后可以在同图内查询、调试。
 auto parameters = cache.AddCapturePasses(builder);
 auto results = Renderer::AddSurfaceCacheQueryPass(builder, parameters, queries);
-Renderer::AddSurfaceCacheDebugPass(builder, parameters, atlasDebug, 0);
-Renderer::AddSurfaceCacheQueryDebugPass(builder, results, uint32_t(queries.size()), queryDebug, 0);
+Test::AddSurfaceCacheDebugPass(builder, parameters, atlasDebug, 0);
+Test::AddSurfaceCacheQueryDebugPass(builder, results, uint32_t(queries.size()), queryDebug, 0);
 builder.Execute();
 
 // 其他图只需 cache.Register(otherBuilder)，不重新捕获。
@@ -53,8 +53,8 @@ auto lightParams = lighting.AddUpdatePasses(builder, material,
     Renderer::SurfaceCacheDirectLighting::GatherSceneLights(scene));
 auto hits = Renderer::AddSurfaceCacheQueryPass(builder, cacheParams, queries);
 auto radiance = Renderer::AddSurfaceCacheLightingLookupPass(builder, cacheParams, lightParams, hits, uint32_t(queries.size()));
-Renderer::AddSurfaceCacheLightingDebugPass(builder, lightParams, atlasDebug);
-Renderer::AddSurfaceCacheLightingDebugPass(builder, lightParams, queryDebug, radiance, uint32_t(queries.size()));
+Test::AddSurfaceCacheLightingDebugPass(builder, lightParams, atlasDebug);
+Test::AddSurfaceCacheLightingDebugPass(builder, lightParams, queryDebug, radiance, uint32_t(queries.size()));
 builder.Execute();
 ```
 
@@ -81,6 +81,8 @@ LightData 80 字节、ShadowSlice 80 字节，使用正确反射的 StructuredBu
 测试在图中声明 TransferSrc，并等待实际外部 Debug 纹理的提交完成点，再检查映射结果；OpenGL 使用其已有同步 MapRead 接口，在提交工作完成后读取。专项测试的 CPU 等待属于验证，不在正常捕获/查询函数中执行。
 
 ## 调试与边界
+
+以下显示入口在 [Tests 目标](../../../src/Tests/SurfaceCacheDebug.cpp) 中注册，用于 GPU 读回验证。Viewer 的三维 Card 显示独立绘制。
 
 - AddSurfaceCacheDebugPass：0 BaseColor、1 世界法线、2 Card 范围/覆盖、3 Roughness、4 Metallic。无效覆盖为紫色；观察输出 RDG Texture，不创建额外原生窗口。
 - AddSurfaceCacheQueryDebugPass：每个结果占 32×32 像素；0 材质色、1 法线、2 Card ID 色。未命中黑色，命中无覆盖紫色，未命中但触发迭代上限橙色。也可读回原结果查看实例、Card、距离和状态。

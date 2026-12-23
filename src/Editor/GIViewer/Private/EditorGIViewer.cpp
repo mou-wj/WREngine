@@ -88,6 +88,7 @@ namespace Editor
     void EditorGIViewer::Reset()
     {
         m_Preview->Reset();
+        m_bShowFlow = false;
         m_bOpen = false;
         m_bVisible = false;
         m_bHasScene = false;
@@ -109,11 +110,39 @@ namespace Editor
         }
 
         ImGui::SetNextWindowSize({1180, 780}, ImGuiCond_FirstUseEver);
-        m_bVisible = ImGui::Begin("Lumen GI Viewer", &m_bOpen);
+        m_bVisible = ImGui::Begin("Flux GI Viewer", &m_bOpen);
         const auto position = ImGui::GetWindowPos();
         const auto size = ImGui::GetWindowSize();
         m_PopupGeometry = {position.x, position.y, size.x, size.y};
         if (m_bOpen && m_bVisible)
+        {
+            if (ImGui::RadioButton("Preview", !m_bShowFlow))
+            {
+                m_bShowFlow = false;
+            }
+            ImGui::SameLine();
+            if (ImGui::RadioButton("GI Flow", m_bShowFlow))
+            {
+                m_bShowFlow = true;
+            }
+        }
+        if (m_bOpen && m_bVisible && m_bShowFlow)
+        {
+            ImGui::SameLine();
+            ImGui::TextDisabled("Hover for pass details. Click a stage to preview it.");
+            if (DrawGIFlow(m_Mode, m_CardView, m_bShowCardData, m_bProbeOverlay))
+            {
+                m_bShowFlow = false;
+                if (m_Mode == ELumenViewerMode::MeshCards)
+                {
+                    m_bShowCardData = true;
+                }
+                m_SelectionPixel.reset();
+                m_Selection.reset();
+                m_NextInspectionTime = 0.0;
+            }
+        }
+        else if (m_bOpen && m_bVisible)
         {
             const auto source = m_GetSource ? m_GetSource() : GIViewerSource{};
             const auto previousMode = m_Mode;
@@ -136,7 +165,7 @@ namespace Editor
                 }
                 ImGui::Text("Iteration %u / %u", m_Preview->GetRadiosityIteration(), m_Radiosity.IterationLimit);
             };
-            ImGui::BeginChild("Lumen GI stages", {300, 0}, ImGuiChildFlags_Borders);
+            ImGui::BeginChild("Flux GI stages", {300, 0}, ImGuiChildFlags_Borders);
             if (ImGui::Selectable("Scene", m_Mode == ELumenViewerMode::Scene))
             {
                 m_Mode = ELumenViewerMode::Scene;

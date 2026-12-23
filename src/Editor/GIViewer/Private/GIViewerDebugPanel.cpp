@@ -34,33 +34,33 @@ namespace Editor
                 }
                 return {"SurfaceCacheCapture / LumenViewer.MeshCards", "Each facing rectangle is one orthographic capture for an instance. Interior texels contain captured material and depth-derived coverage. Use Coverage to locate atlas gaps."};
             case Mode::ProbePlacement: return {
-                bPlacementOverlay ? "ScreenProbePlacementAndRayGeneration / LumenViewer.ProbeOverlay" : "ScreenProbePlacementAndRayGeneration / ScreenProbeIntegration",
+                bPlacementOverlay ? "ScreenProbePlacementAndRayGeneration / LumenViewer.ProbeOverlay" : "ScreenProbePlacementAndRayGeneration / GIViewer.ProbeDebug",
                 "One tile owns one screen probe. The sample is at floor(TileSize/2) from the tile origin, clamped to the image edge. Clear depth and unlit materials give invalid probes."};
             case Mode::ProbeRayDirections: return {"ScreenProbePlacementAndRayGeneration / LumenViewer.ProbeOverlay", "A center marker shows only ray 0. Rays use a cosine-weighted hemisphere around the world normal with hashed azimuth and sample-phase rotation. Screen probes store indexed rays without octahedral resampling."};
             case Mode::ProbeHitRatio: return {"ScreenProbeRadianceGather / LumenViewer.ProbeOverlay", "A center marker shows geometry-hit rays divided by all rays of a valid probe. SDF or hardware intersections count even if shading failed. Environment and cache-only results are misses."};
             case Mode::ProbeRadiance: return {"ScreenProbeRadianceGather / LumenViewer.ProbeOverlay", "A center marker shows mean raw incoming RGB over all rays, counting rejected rays as zero. Pin a tile to inspect every sampled direction before reconstruction, material response or filtering."};
-            case Mode::ProbeWorldCacheHits: return {"ScreenProbeRadianceGather / ScreenProbeIntegration", "Each tile averages the source colors across all its rays. This is where lighting came from. Pin a tile for exact counts and individual samples."};
-            case Mode::ProbeTraceSource: return {"GI trace / ScreenProbeIntegration", "Each tile averages geometry-hit colors over all its rays, including misses in the denominator. Hardware with a Card means geometric mapping succeeded. Cache-only and miss rays contribute black."};
-            case Mode::ProbeRawDiffuse: return {"ScreenProbeIntegration / ScreenProbeTemporal (Raw)", "Each pixel reconstructs incoming light from geometrically compatible probes and applies receiver diffuse reflectance and AO. Temporal accumulation is excluded from this output."};
-            case Mode::ProbeTemporalDiffuse: return {"ScreenProbeTemporal", "Each pixel reprojects the previous frame, rejects incompatible geometry, clamps accepted radiance and blends it with current diffuse GI."};
+            case Mode::ProbeWorldCacheHits: return {"ScreenProbeRadianceGather / GIViewer.ProbeDebug", "Each tile averages the source colors across all its rays. This is where lighting came from. Pin a tile for exact counts and individual samples."};
+            case Mode::ProbeTraceSource: return {"GI trace / GIViewer.ProbeDebug", "Each tile averages geometry-hit colors over all its rays, including misses in the denominator. Hardware with a Card means geometric mapping succeeded. Cache-only and miss rays contribute black."};
+            case Mode::ProbeRawDiffuse: return {"ScreenProbeIntegration / GIViewer.Filter (Raw)", "Each pixel reconstructs incoming light from geometrically compatible probes and applies receiver diffuse reflectance and AO. Temporal accumulation is excluded from this output."};
+            case Mode::ProbeTemporalDiffuse: return {"GIViewer.Filter", "Each pixel reprojects the previous frame, rejects incompatible geometry, clamps accepted radiance and blends it with current diffuse GI."};
             case Mode::IndirectDiffuse: return {"ScreenProbeSpatial", "Each pixel filters accumulated diffuse GI using position, normal, material color and luminance. Variance guidance can use multiple passes at increasing step sizes."};
-            case Mode::ProbeHistoryValidity: return {"ScreenProbeTemporal", "Each pixel shows whether previous-frame lighting was accepted for the current surface. Background and unlit pixels are black."};
-            case Mode::ProbeHistoryWeight: return {"ScreenProbeTemporal", "Each pixel stores the fraction of its accumulated GI taken from history. Inspect after a camera or lighting change to see how quickly history is rejected."};
-            case Mode::ProbeReprojectionError: return {"ScreenProbeTemporal", "Red is the smallest plane mismatch in acceptance-threshold units, green is one minus that error, and blue is four times screen motion normalized by viewport size."};
-            case Mode::ProbeHistoryLength: return {"ScreenProbeTemporal", "Each pixel shows the effective accumulated sample count, divided by 12. Rejected history restarts from the current sample."};
-            case Mode::ProbeVariance: return {"ScreenProbeTemporal (variance guidance)", "Each pixel shows the square root of luminance variance blended from local and temporal moments. Diagnose residual sampling noise before spatial filtering."};
+            case Mode::ProbeHistoryValidity: return {"GIViewer.Filter", "Each pixel shows whether previous-frame lighting was accepted for the current surface. Background and unlit pixels are black."};
+            case Mode::ProbeHistoryWeight: return {"GIViewer.Filter", "Each pixel stores the fraction of its accumulated GI taken from history. Inspect after a camera or lighting change to see how quickly history is rejected."};
+            case Mode::ProbeReprojectionError: return {"GIViewer.Filter", "Red is the smallest plane mismatch in acceptance-threshold units, green is one minus that error, and blue is four times screen motion normalized by viewport size."};
+            case Mode::ProbeHistoryLength: return {"GIViewer.Filter", "Each pixel shows the effective accumulated sample count, divided by 12. Rejected history restarts from the current sample."};
+            case Mode::ProbeVariance: return {"GIViewer.Filter (variance guidance)", "Each pixel shows the square root of luminance variance blended from local and temporal moments. Diagnose residual sampling noise before spatial filtering."};
             case Mode::ProbeComposite: return {"ScreenProbeSpatial (composite)", "Each pixel combines the scene lighting base with filtered indirect diffuse and shows the result in the preview. Swap to Raw or Spatial Filtered to isolate GI."};
             case Mode::WorldProbeAtlas: return {"WorldRadianceStore / WorldRadianceDebug", "Fine and coarse world grids appear side by side. Each level has its XZ slices arranged in three columns. Every probe contains an octahedral directional atlas and a border showing cache age."};
             case Mode::VoxelLightingSlice: return {"VoxelLightingInject / VoxelLightingDebug", "One square is one world voxel at the selected Y slice. Six panels show the re-sampled axis lobes: X, Y, Z columns with positive above negative. Trilinear query filtering is excluded from this display."};
-            case Mode::ReflectionComposite: return {"ReflectionTrace / ReflectionResolve", "Each pixel adds resolved specular to direct lighting and diffuse IBL. Use Contribution to view only the reflected term."};
-            case Mode::ReflectionRayDirection: return {"ReflectionTrace / ReflectionResolve", "Each pixel shows the generated world-space ray direction when a ray was launched. Roughness widens the sampled lobe. Black means no ray."};
-            case Mode::ReflectionScreenHit: return {"ReflectionTrace / ReflectionResolve", "For each receiver pixel, R and G encode hit UV multiplied by confidence, B is confidence. Black means the screen march found no acceptable hit."};
-            case Mode::ReflectionSDFHit: return {"GI trace / ReflectionResolve", "Each receiver pixel shows a valid positive-distance geometry intersection. For SDF, G distinguishes usable shading and B shows distance / 50. Hardware multiplies the resolve source color by 0.5 + 0.5 * distance / 50."};
-            case Mode::ReflectionHitInstance: return {"GI trace / ReflectionResolve", "Each hit pixel gets a stable hash color derived from its instance ID. Use it to check which mesh was intersected. Misses are black."};
-            case Mode::ReflectionSource: return {"ReflectionResolve", "Each pixel shows the source selected for reflected light. An accepted screen hit blends its source color in proportion to confidence. Very rough materials can blend incoming light toward IBL after source selection."};
-            case Mode::ReflectionRoughness: return {"GBuffer B / ReflectionResolve", "Each eligible receiver pixel shows its PBR roughness in grayscale. Unsupported shading models and background give black."};
-            case Mode::ReflectionRadiance: return {"ReflectionResolve", "Each pixel stores incoming specular radiance after resolving screen, geometry, world cache or environment. Receiver Fresnel and BRDF are applied in Contribution."};
-            case Mode::ReflectionContribution: return {"ReflectionResolve", "Each pixel stores reflected specular after the receiver Fresnel and BRDF weight. Deferred scene lighting is excluded from this view."};
+            case Mode::ReflectionComposite: return {"ReflectionScreenTrace / ReflectionResolve", "Each pixel adds resolved specular to direct lighting and diffuse IBL. Use Contribution to view only the reflected term."};
+            case Mode::ReflectionRayDirection: return {"ReflectionScreenTrace / GIViewer.Reflection", "Each pixel shows the generated world-space ray direction when a ray was launched. Roughness widens the sampled lobe. Black means no ray."};
+            case Mode::ReflectionScreenHit: return {"ReflectionScreenTrace / GIViewer.Reflection", "For each receiver pixel, R and G encode hit UV multiplied by confidence, B is confidence. Black means the screen march found no acceptable hit."};
+            case Mode::ReflectionSDFHit: return {"GI trace / GIViewer.Reflection", "Each receiver pixel shows a valid positive-distance geometry intersection. For SDF, G distinguishes usable shading and B shows distance / 50. Hardware multiplies the resolve source color by 0.5 + 0.5 * distance / 50."};
+            case Mode::ReflectionHitInstance: return {"GI trace / GIViewer.Reflection", "Each hit pixel gets a stable hash color derived from its instance ID. Use it to check which mesh was intersected. Misses are black."};
+            case Mode::ReflectionSource: return {"GIViewer.Reflection", "Each pixel shows the source selected for reflected light. An accepted screen hit blends its source color in proportion to confidence. Very rough materials can blend incoming light toward IBL after source selection."};
+            case Mode::ReflectionRoughness: return {"GBuffer B / GIViewer.Reflection", "Each eligible receiver pixel shows its PBR roughness in grayscale. Unsupported shading models and background give black."};
+            case Mode::ReflectionRadiance: return {"GIViewer.Reflection", "Each pixel stores incoming specular radiance after resolving screen, geometry, world cache or environment. Receiver Fresnel and BRDF are applied in Contribution."};
+            case Mode::ReflectionContribution: return {"GIViewer.Reflection", "Each pixel stores reflected specular after the receiver Fresnel and BRDF weight. Deferred scene lighting is excluded from this view."};
             }
             return {};
         }
@@ -313,6 +313,128 @@ namespace Editor
                 ImGui::PopID();
             }
         }
+    }
+
+    bool DrawGIFlow(Mode& mode, Channel& channel, bool bShowCardData, bool bProbeOverlay)
+    {
+        // Rows describe data dependencies and available previews, not a capture of one RenderGraph.
+        struct Stage
+        {
+            const char* Title;
+            const char* Output;
+            Mode View;
+            Channel Card = Channel::BaseColor;
+        };
+
+        constexpr Stage surfaces[] = {
+            {"Mesh Cards", "Material capture / coverage", Mode::MeshCards, Channel::Coverage},
+            {"Direct lighting", "Lights and shadows", Mode::MeshCards, Channel::DirectLighting},
+            {"Radiosity", "Optional bounce feedback", Mode::MeshCards, Channel::IndirectLighting},
+            {"Surface Cache", "Outgoing diffuse radiance", Mode::MeshCards, Channel::TotalLighting},
+            {"World radiance cache", "Optional far-field probes", Mode::WorldProbeAtlas},
+            {"Voxel lighting", "Optional six-axis lookup", Mode::VoxelLightingSlice}
+        };
+        constexpr Stage diffuse[] = {
+            {"Screen probe placement", "Depth and GBuffer normals", Mode::ProbePlacement},
+            {"Generate rays", "Cosine-weighted hemisphere", Mode::ProbeRayDirections},
+            {"Trace geometry", "SDF or hardware hits", Mode::ProbeTraceSource},
+            {"Gather radiance", "Card, cache or environment", Mode::ProbeRadiance},
+            {"Integrate diffuse GI", "Receiver material and AO", Mode::ProbeRawDiffuse},
+            {"Temporal accumulation", "Reproject and clamp history", Mode::ProbeTemporalDiffuse},
+            {"Spatial filter", "Edge-aware reconstruction", Mode::IndirectDiffuse},
+            {"GI composite", "Base lighting + diffuse GI", Mode::ProbeComposite}
+        };
+        constexpr Stage specular[] = {
+            {"Reflection rays", "Normal, view and roughness", Mode::ReflectionRayDirection},
+            {"Screen trace", "Depth hit and confidence", Mode::ReflectionScreenHit},
+            {"Geometry fallback", "SDF or hardware hits", Mode::ReflectionSDFHit},
+            {"Resolve reflection source", "Screen, hit, cache or sky", Mode::ReflectionSource},
+            {"Reflection radiance", "Incoming specular light", Mode::ReflectionRadiance},
+            {"Specular contribution", "Fresnel and BRDF", Mode::ReflectionContribution},
+            {"Reflection composite", "Base lighting + specular", Mode::ReflectionComposite}
+        };
+
+        ImGui::BeginChild("Flux flow", {0, 0}, ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+        const float em = ImGui::GetFontSize();
+        const float gap = 3.2f * em;
+        const auto available = ImGui::GetContentRegionAvail();
+        const float width = std::max(ImGui::CalcTextSize("Edge-aware reconstruction  ").x + 2 * em, (available.x - 2 * gap) / 3);
+        const float height = 2.85f * em;
+        const float step = height + 1.25f * em;
+        const auto origin = ImGui::GetCursorScreenPos();
+        const float top = origin.y + 4.4f * em;
+        auto* draw = ImGui::GetWindowDrawList();
+        bool bOpenPreview = false;
+        const auto node = [&](const Stage& stage, ImVec2 min, ImVec2 size, ImU32 accent)
+        {
+            ImGui::SetCursorScreenPos(min);
+            const bool bSelected = mode == stage.View && (mode != Mode::MeshCards || (bShowCardData && channel == stage.Card));
+            if (ImGui::InvisibleButton(stage.Title, size))
+            {
+                mode = stage.View;
+                if (mode == Mode::MeshCards)
+                {
+                    channel = stage.Card;
+                }
+                bOpenPreview = true;
+            }
+            const bool bHovered = ImGui::IsItemHovered();
+            const ImVec2 max{min.x + size.x, min.y + size.y};
+            draw->AddRectFilled(min, max, bHovered ? IM_COL32(49, 71, 94, 255) : IM_COL32(28, 36, 47, 255), 5);
+            draw->AddRect(min, max, bSelected || bHovered ? accent : IM_COL32(64, 78, 94, 255), 5, 0, bSelected ? 2.0f : 1.0f);
+            draw->AddRectFilled({min.x, min.y + 5}, {min.x + 4, max.y - 5}, accent);
+            draw->AddText({min.x + em, min.y + 0.32f * em}, accent, stage.Title);
+            draw->AddText({min.x + em, min.y + 1.53f * em}, IM_COL32(206, 216, 226, 255), stage.Output);
+            if (bHovered)
+            {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort) && ImGui::BeginTooltip())
+                {
+                    const auto desc = GetViewDescription(stage.View, stage.Card, bProbeOverlay);
+                    ImGui::PushTextWrapPos(27 * em);
+                    ImGui::TextUnformatted(desc.Pass);
+                    ImGui::Separator();
+                    ImGui::TextUnformatted(desc.Description);
+                    ImGui::PopTextWrapPos();
+                    ImGui::EndTooltip();
+                }
+            }
+        };
+        node({"Scene", "Static meshes, materials, lights, camera and environment", Mode::Scene},
+            origin, {3 * width + 2 * gap, height}, IM_COL32(213, 225, 242, 255));
+
+        const auto lane = [&](int column, const char* label, ImU32 color, const auto& stages)
+        {
+            const float x = origin.x + column * (width + gap);
+            const float center = x + width * 0.5f;
+            draw->AddText({x, top - 1.25f * em}, color, label);
+            float y = top;
+            for (const auto& stage : stages)
+            {
+                const float start = y == top ? origin.y + height : y - step + height;
+                draw->AddLine({center, start}, {center, y - 5}, color, 1.5f);
+                draw->AddTriangleFilled({center - 4, y - 6}, {center + 4, y - 6}, {center, y}, color);
+                node(stage, {x, y}, {width, height}, color);
+                y += step;
+            }
+        };
+        const ImU32 amber = IM_COL32(255, 193, 103, 255);
+        lane(0, "SURFACES", amber, surfaces);
+        lane(1, "DIFFUSE GI", IM_COL32(107, 220, 201, 255), diffuse);
+        lane(2, "REFLECTIONS", IM_COL32(152, 187, 255, 255), specular);
+
+        // Surface hits and the two optional cache lookups all feed the gather, before receiver shading.
+        const float x = origin.x + width;
+        const float y = top + 3 * step + height / 2;
+        for (int row = 0; row < 3; ++row)
+        {
+            draw->AddLine({x, y + row * step}, {x + gap / 2, y + row * step}, amber, 1.5f);
+        }
+        draw->AddLine({x + gap / 2, y + 2 * step}, {x + gap / 2, y}, amber, 1.5f);
+        draw->AddLine({x + gap / 2, y}, {x + gap - 5, y}, amber, 1.5f);
+        draw->AddTriangleFilled({x + gap - 6, y - 4}, {x + gap, y}, {x + gap - 6, y + 4}, amber);
+        ImGui::EndChild();
+        return bOpenPreview;
     }
 
     void DrawGIViewInformation(Mode mode, Channel channel, bool bShowCardData, float exposure,

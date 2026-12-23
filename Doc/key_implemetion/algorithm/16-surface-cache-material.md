@@ -115,7 +115,7 @@ Lo_diffuse = sum(fd * Li * a * max(dot(N,L),0) * v)
 
 结果 SurfaceCacheLightingQueryResult 为 48 字节：Radiance(float4)、PositionDistance(float4)、Status(uint4)。沿用 InstanceID、CardID、hit/iteration-limit；bit1 表示 Lighting 有效。命中无 Card 或没有有效光照时 A=0，不能将其视为有效黑色 Radiance。相应 CPU 参数必须由匹配快照的 Register/AddUpdatePasses 获得，失效检查及跨图约束见 [生命周期](../performance/12-surface-cache-material.md)。
 
-AddSurfaceCacheLightingDebugPass 可单独显示整个光照 Atlas，或将查询输出为 32×32 色块。仅调试显示执行 `max(Lo*Exposure,0)/(1+max(Lo*Exposure,0))`，Atlas 原数据始终线性 HDR；命中无覆盖显示紫色，miss 黑色。
+[测试入口 Test::AddSurfaceCacheLightingDebugPass](../../../src/Tests/SurfaceCacheDebug.cpp) 可单独显示整个光照 Atlas，或将查询输出为 32×32 色块。仅调试显示执行 `max(Lo*Exposure,0)/(1+max(Lo*Exposure,0))`，Atlas 原数据始终线性 HDR；命中无覆盖显示紫色，miss 黑色。
 
 ### 三维 Card 预览
 

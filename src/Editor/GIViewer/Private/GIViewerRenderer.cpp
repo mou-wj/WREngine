@@ -1,3 +1,4 @@
+#include "GIViewerDebugPasses.h"
 #include "GIViewerRenderer.h"
 
 #include "DefferedSceneRenderer.h"
@@ -702,7 +703,7 @@ namespace Editor
                     info.Spacing.X = voxels.VoxelSpacing;
                     info.UpdatedProbes = m_State->WorldCache->GetUpdatedProbeCount();
                     SetSourceInfo(info, voxels.VoxelRadiance);
-                    VoxelLighting::AddDebugPass(builder, worldCache, voxels, color, info.Slice);
+                    AddVoxelLightingDebugPass(builder, worldCache, voxels, color, info.Slice);
                     if (inspectPixel)
                     {
                         m_State->Inspection.CaptureWorld(builder, color, *inspectPixel, worldCache, &voxels, info.Slice);
@@ -723,7 +724,7 @@ namespace Editor
                 info.ProbeGrid = {worldCache.GridSize, worldCache.GridSize};
                 info.Spacing = worldCache.CellSize;
                 info.UpdatedProbes = m_State->WorldCache->GetUpdatedProbeCount();
-                WorldRadianceCache::AddDebugPass(builder, worldCache, color);
+                AddWorldRadianceDebugPass(builder, worldCache, color);
                 if (inspectPixel)
                 {
                     m_State->Inspection.CaptureWorld(builder, color, *inspectPixel, worldCache, nullptr, 0);
@@ -758,9 +759,9 @@ namespace Editor
                 }
                 reflections.HardwareLights = &hardwareLights;
             }
-            reflections.View = static_cast<EReflectionView>(uint32_t(mode) - uint32_t(ELumenViewerMode::ReflectionComposite));
-            const auto reflected = AddReflectionsPasses(builder, reflections, material, lighting);
-            if (reflections.View == EReflectionView::Composite && environment)
+            const auto reflectionView = static_cast<EReflectionView>(uint32_t(mode) - uint32_t(ELumenViewerMode::ReflectionComposite));
+            const auto reflected = AddReflectionView(builder, reflections, material, lighting, reflectionView);
+            if (reflectionView == EReflectionView::Composite && environment)
             {
                 AddDrawSkyBoxPass(builder, environment, color, depth, previewView);
             }
@@ -807,14 +808,13 @@ namespace Editor
             filter.ViewProjection = previewView.ViewProjectionMatrix;
             filter.InverseViewProjection = previewView.InvViewProjectionMatrix;
             filter.CameraPosition = previewView.CameraWorldPos;
-            filter.View = GetProbeFilterView(mode);
             filter.bUseVariance = denoiser.bUseVariance || mode == ELumenViewerMode::ProbeVariance;
             filter.SpatialIterations = static_cast<uint32_t>(std::clamp(denoiser.SpatialIterations, 1, 4));
             if (bRadiosityAdvances || (probeInput.WorldCache && m_State->WorldCache->GetUpdatedProbeCount() != 0))
             {
                 filter.HistoryWeightLimit = 0.72f;
             }
-            const auto filtered = m_State->ProbeFilter->AddPasses(builder, filter);
+            const auto filtered = AddProbeFilterView(builder, *m_State->ProbeFilter, filter, GetProbeFilterView(mode));
             if (probeBase && environment)
             {
                 auto skyView = previewView;
@@ -826,35 +826,20 @@ namespace Editor
         }
         const bool bViewerProbeView = bPlacementOverlay ||
             (mode >= ELumenViewerMode::ProbeRayDirections && mode <= ELumenViewerMode::ProbeRadiance);
+        const auto probes = AddScreenProbeGatherPasses(builder, material, lighting, probeInput);
         if (bViewerProbeView)
         {
-            probeInput.bWriteDefaultDebug = false;
+            if (!AddProbeOverlayPass(builder, probes, probeInput.TileSize, bPlacementOverlay ? sceneColor : probes.IndirectDiffuse,
+                color, mode, bProbeOverlayNormal))
+            {
+                return false;
+            }
         }
         else
         {
-            probeInput.DebugOutput = color;
-            switch (mode)
-            {
-            case ELumenViewerMode::ProbePlacement:
-                probeInput.DebugMode = 0;
-                break;
-            case ELumenViewerMode::ProbeWorldCacheHits:
-                probeInput.DebugMode = 5;
-                break;
-            case ELumenViewerMode::ProbeTraceSource:
-                probeInput.DebugMode = 6;
-                break;
-            default:
-                probeInput.DebugMode = 4;
-                break;
-            }
-        }
-
-        const auto probes = AddScreenProbeGatherPasses(builder, material, lighting, probeInput);
-        if (bViewerProbeView && !AddProbeOverlayPass(builder, probes, probeInput.TileSize,
-            bPlacementOverlay ? sceneColor : probes.IndirectDiffuse, color, mode, bProbeOverlayNormal))
-        {
-            return false;
+            const auto viewMode = mode == ELumenViewerMode::ProbePlacement ? EProbeDebugView::Placement :
+                mode == ELumenViewerMode::ProbeWorldCacheHits ? EProbeDebugView::CacheSource : EProbeDebugView::TraceSource;
+            AddProbeDebugPass(builder, probes, probeInput.TileSize, color, viewMode);
         }
         inspectProbes(probes);
         return true;

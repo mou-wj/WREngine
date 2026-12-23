@@ -1,7 +1,5 @@
 #include "Reflections.h"
-#include "GIRayTracing.h"
 
-#include "GlobalShader.h"
 #include "RHIPipelineStateCache.h"
 #include <stdexcept>
 
@@ -10,34 +8,11 @@ namespace Renderer
     using namespace RenderCore;
     using namespace RHI;
 
-    BEGIN_SHADER_PARAMETER_STRUCT(ReflectionViewParameters)
-        SHADER_PARAMETER(Core::Float4x4, ViewProjection)
-        SHADER_PARAMETER(Core::Float4x4, InverseViewProjection)
-        SHADER_PARAMETER(Core::Float3, CameraPosition)
-        SHADER_PARAMETER(Core::UInt2, ReflectionSize)
-        SHADER_PARAMETER_STRUCT_REFERENCE(GBufferInputParameters, GBuffer)
-    END_SHADER_PARAMETER_STRUCT(ReflectionViewParameters)
-
     BEGIN_SHADER_PARAMETER_STRUCT(ReflectionTraceParameters)
         SHADER_PARAMETER_STRUCT_REFERENCE(ReflectionViewParameters, View)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, ScreenHit)
         SHADER_PARAMETER_RDG_RWSTRUCTURED_BUFFER(SurfaceCacheQuery, TraceQueries)
     END_SHADER_PARAMETER_STRUCT(ReflectionTraceParameters)
-
-    BEGIN_SHADER_PARAMETER_STRUCT(ReflectionResolveParameters)
-        SHADER_PARAMETER_STRUCT_REFERENCE(ReflectionViewParameters, View)
-        SHADER_PARAMETER_STRUCT_REFERENCE(SceneEvnIBLLightParameters, Environment)
-        SHADER_PARAMETER_STRUCT_REFERENCE(WorldRadianceCacheParameters, WorldCache)
-        SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCachePunctualLightParameters, Punctual)
-        SHADER_PARAMETER(uint32_t, ReflectionView)
-        SHADER_PARAMETER(uint32_t, bHasEnvironment)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, DeferredColor)
-        SHADER_PARAMETER_RDG_TEXTURE(Texture2D, ScreenHit)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQuery, TraceQueries)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQueryResult, GeometryHits)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheLightingQueryResult, HitLighting)
-        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, ReflectionOutput)
-    END_SHADER_PARAMETER_STRUCT(ReflectionResolveParameters)
 
     class ReflectionTraceCS : public GlobalShader
     {
@@ -46,30 +21,6 @@ namespace Renderer
         static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
         static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return ReflectionTraceParameters::GetMetaData(); }
-    };
-
-    class ReflectionResolveCS : public GlobalShader
-    {
-    public:
-        static constexpr char USE_WORLD_CACHE[] = "REFLECTION_WORLD_CACHE";
-        static constexpr char USE_HARDWARE_LIGHTS[] = "REFLECTION_HARDWARE_LIGHTS";
-        using WorldCacheDimension = FPermutationDimensionBool<USE_WORLD_CACHE>;
-        using HardwareLightsDimension = FPermutationDimensionBool<USE_HARDWARE_LIGHTS>;
-        using PermutationDomain = ShaderPermutationDomain<WorldCacheDimension, HardwareLightsDimension>;
-        DECLARE_GLOBAL_SHADER_TYPE(ReflectionResolveCS)
-        static bool ShouldCompilePermutation(const ShaderPermutationParameters& parameters)
-        {
-            PermutationDomain domain;
-            domain.SetFromId(parameters.PermutationId);
-            return !domain.GetFieldValue<HardwareLightsDimension>() || GIRayTracingScene::IsSupported();
-        }
-        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters& parameters, ShaderCompilerEnvironment& environment)
-        {
-            PermutationDomain domain;
-            domain.SetFromId(parameters.PermutationId);
-            domain.ModifyCompilationEnvironment(environment);
-        }
-        static const ShaderParametersMetadata* GetShaderParameterMetadata() { return ReflectionResolveParameters::GetMetaData(); }
     };
 
     IMPLEMENT_GLOBAL_SHADER_TYPE(ReflectionTraceCS, "ReflectionTraceCS", "/GI/ReflectionTraceCS.sf", "MainCS", ERHIShaderFrequency::Compute);
@@ -115,8 +66,8 @@ namespace Renderer
         }
     }
 
-    ReflectionsOutput AddReflectionsPasses(RenderGraphBuilder& builder, const ReflectionsInput& input,
-        const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting)
+    ReflectionsOutput AddReflectionTracePasses(RenderGraphBuilder& builder, const ReflectionsInput& input,
+        const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting, ReflectionResolveParameters& resolve)
     {
         if (!input.Output || input.Output == input.DeferredColor || input.Output->GetDesc().Format != ERHIFormat::R32G32B32A32_Float)
         {
@@ -165,29 +116,33 @@ namespace Renderer
         const bool bUseHardwareLighting = input.HardwareScene && input.HardwareLights;
         const auto hitLighting = AddSurfaceCacheLightingLookupPass(builder, material, lighting, hits, count, bUseHardwareLighting);
 
-        auto* resolve = builder.AllocateParameter<ReflectionResolveParameters>();
-        resolve->View = trace->View;
-        resolve->Environment = input.Environment;
+        resolve.View = trace->View;
+        resolve.Environment = input.Environment;
         if (input.WorldCache)
         {
-            resolve->WorldCache = *input.WorldCache;
+            resolve.WorldCache = *input.WorldCache;
         }
         if (bUseHardwareLighting)
         {
-            resolve->Punctual = *input.HardwareLights;
+            resolve.Punctual = *input.HardwareLights;
         }
-        resolve->ReflectionView = static_cast<uint32_t>(input.View);
-        resolve->bHasEnvironment = input.bHasEnvironment ? 1u : 0u;
-        resolve->DeferredColor = input.DeferredColor;
-        resolve->ScreenHit = screenHit;
-        resolve->TraceQueries = ReadBuffer(builder, queries, count);
-        resolve->GeometryHits = ReadBuffer(builder, hits, count);
-        resolve->HitLighting = ReadBuffer(builder, hitLighting, count);
-        resolve->ReflectionOutput = CreateOutputUAV(builder, input.Output);
-        ReflectionResolveCS::PermutationDomain domain;
-        domain.SetFieldValue<ReflectionResolveCS::WorldCacheDimension>(input.WorldCache != nullptr);
-        domain.SetFieldValue<ReflectionResolveCS::HardwareLightsDimension>(bUseHardwareLighting);
-        AddCompute<ReflectionResolveCS>(builder, "ReflectionResolve", resolve, size, domain.GetPermutationId());
-        return {screenHit, resolve->TraceQueries, resolve->GeometryHits, resolve->HitLighting};
+        resolve.bHasEnvironment = input.bHasEnvironment ? 1u : 0u;
+        resolve.DeferredColor = input.DeferredColor;
+        resolve.ScreenHit = screenHit;
+        resolve.TraceQueries = ReadBuffer(builder, queries, count);
+        resolve.GeometryHits = ReadBuffer(builder, hits, count);
+        resolve.HitLighting = ReadBuffer(builder, hitLighting, count);
+        resolve.ReflectionOutput = CreateOutputUAV(builder, input.Output);
+        return {screenHit, resolve.TraceQueries, resolve.GeometryHits, resolve.HitLighting};
+    }
+
+    ReflectionsOutput AddReflectionsPasses(RenderGraphBuilder& builder, const ReflectionsInput& input,
+        const SurfaceCacheMaterialParameters& material, const SurfaceCacheLightingParameters& lighting)
+    {
+        auto* resolve = builder.AllocateParameter<ReflectionResolveParameters>();
+        const auto result = AddReflectionTracePasses(builder, input, material, lighting, *resolve);
+        AddCompute<ReflectionResolveCS>(builder, "ReflectionResolve", resolve, resolve->View.ReflectionSize,
+            ReflectionResolveCS::GetResolvePermutation(input));
+        return result;
     }
 }

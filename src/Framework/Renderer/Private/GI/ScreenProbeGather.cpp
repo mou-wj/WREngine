@@ -132,7 +132,6 @@ namespace Renderer
         Require(input.TileSize >= 4 && input.TileSize <= 64 && input.RaysPerProbe >= 1 && input.RaysPerProbe <= 64,
             "tile size or ray count is outside the supported range");
         Require(std::isfinite(input.MaxTraceDistance) && input.MaxTraceDistance > 0, "invalid trace distance");
-        Require(input.DebugMode == 0 || (input.DebugMode >= 4 && input.DebugMode <= 6), "unsupported debug mode");
 
         const auto& gbufferDesc = input.GBufferA->GetDesc();
         Require(gbufferDesc.Width > 0 && gbufferDesc.Height > 0 &&
@@ -199,10 +198,6 @@ namespace Renderer
 
         output.IndirectDiffuse = input.IndirectDiffuseOutput ? input.IndirectDiffuseOutput :
             CreateOutputTexture(builder, "ScreenProbe.IndirectDiffuse", gbufferDesc.Width, gbufferDesc.Height);
-        const bool bWriteDebug = input.DebugOutput || (input.bWriteDefaultDebug && input.SamplePhase == 0);
-        output.DebugVisualization = input.DebugOutput ? input.DebugOutput :
-            CreateOutputTexture(builder, "ScreenProbe.DebugVisualization",
-                bWriteDebug ? gbufferDesc.Width : 1u, bWriteDebug ? gbufferDesc.Height : 1u);
         auto* integration = builder.AllocateParameter<ScreenProbeIntegrationParameters>();
         integration->GBuffer.GBufferA = input.GBufferA;
         integration->GBuffer.GBufferB = input.GBufferB;
@@ -214,14 +209,11 @@ namespace Renderer
         integration->ProbeGridSize = output.ProbeGridSize;
         integration->TileSize = input.TileSize;
         integration->RayCount = input.RaysPerProbe;
-        integration->DebugMode = input.DebugMode;
         integration->bStoreConfidence = input.SamplePhase != 0 ? 1u : 0u;
-        integration->bWriteDebug = bWriteDebug ? 1u : 0u;
         integration->Probes = CreateBufferSRV(builder, output.Probes);
         integration->Queries = CreateBufferSRV(builder, output.Queries);
         integration->Radiance = CreateBufferSRV(builder, output.Radiance);
         integration->OutputGI = CreateTextureUAV(builder, output.IndirectDiffuse);
-        integration->DebugOutput = CreateTextureUAV(builder, output.DebugVisualization);
         AddComputePass<ScreenProbeIntegrationCS>(builder, "ScreenProbeIntegration", integration,
             (gbufferDesc.Width + 7) / 8, (gbufferDesc.Height + 7) / 8);
         return output;

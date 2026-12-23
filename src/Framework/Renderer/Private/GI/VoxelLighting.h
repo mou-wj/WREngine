@@ -18,8 +18,6 @@ namespace Renderer
     public:
         VoxelLightingParameters Update(RenderCore::RenderGraphBuilder& builder, const WorldRadianceCacheParameters& source);
         void Invalidate() { m_bRefreshAll = true; }
-        static void AddDebugPass(RenderCore::RenderGraphBuilder& builder, const WorldRadianceCacheParameters& source,
-            const VoxelLightingParameters& voxels, RenderCore::RenderGraphTextureRef output, uint32_t slice);
 
     private:
         RenderCore::RenderTextureSP m_Volume;

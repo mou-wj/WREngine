@@ -150,7 +150,6 @@ namespace Renderer
         probes.TileSize = 16;
         probes.SamplePhase = m_Filter.GetSamplePhase();
         probes.bIncludeSky = false; // The base lighting already applies environment IBL.
-        probes.bWriteDefaultDebug = false;
         BuildEvnIBLLightParameters(&scene, builder, probes.Environment);
         constexpr uint32_t worldProbeBudget = 16;
         const auto world = m_WorldCache.Update(builder, probes.CameraPosition, worldProbeBudget, material,

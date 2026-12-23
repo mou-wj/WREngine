@@ -4,7 +4,7 @@ GIViewer 在 Screen Probe 重建后滤波。`ScreenProbeIntegration` 已将入�
 
 ## 重投影与遮挡判断
 
-当前像素中心坐标为 `q=(p+0.5)/(W,H)`，深度是 GBuffer 的设备深度 `d∈[0,1]`。当前世界位置从 `InverseViewProjection × (2*q.x-1, 1-2*q.y, d, 1)` 齐次归一化得到。将世界位置投影到上一帧 `PreviousViewProjection`，把结果换算为上一帧纹素坐标 `qPrev*(W,H)-0.5`。非正的齐次 `w`、超出视口或裁剪深度范围、归一化位移大于 `0.25` 时拒绝重投影。背景和非 Lit 像素也不累积。 [坐标实现](../../../shaders/GI/ScreenProbeGeometry.sf) · [时域实现](../../../shaders/GI/ScreenProbeTemporalCS.sf)
+当前像素中心坐标为 `q=(p+0.5)/(W,H)`，深度是 GBuffer 的设备深度 `d∈[0,1]`。当前世界位置从 `InverseViewProjection × (2*q.x-1, 1-2*q.y, d, 1)` 齐次归一化得到。将世界位置投影到上一帧 `PreviousViewProjection`，把结果换算为上一帧纹素坐标 `qPrev*(W,H)-0.5`。非正的齐次 `w`、超出视口或裁剪深度范围、归一化位移大于 `0.25` 时拒绝重投影。背景和非 Lit 像素也不累积。 [坐标实现](../../../shaders/GI/ScreenProbeGeometry.sf) · [时域实现](../../../shaders/GI/ScreenProbeTemporal.sf)
 
 对上帧的四个双线性候选分别用保存的深度和上帧逆矩阵恢复世界位置。设两帧位置差为 `Δ`，当前法线与候选法线为 `N` 和 `Nprev`。候选需满足 `dot(N,Nprev)≥0.9`，双向平面距离 `max(abs(dot(Δ,N)),abs(dot(Δ,Nprev)))` 小于等于 `max(0.005, 0.8 * footprint)`，且 `length(Δ)` 小于等于 `max(0.015, 2.2 * footprint)`。`footprint` 是同深度沿屏幕 X/Y 偏移一个像素所得的较大世界空间距离。绝对下限使用引擎世界单位。候选还必须携带有效深度和累积帧数。仅对通过的候选归一化，剩余双线性权重至少为 `0.25`。这使历史候选在计算颜色前就能排除大部分遮挡变化。
 
@@ -31,5 +31,7 @@ age_new = min(12, 1 + age × response)
 时域 Pass 以线性亮度 \(y\) 更新一阶矩 \(m_1\) 和二阶矩 \(m_2\)，沿用通过几何检查的历史纹素及颜色累积权重。历史颜色被限制后，以限制后的亮度作为历史均值，同时保留历史方差。方差用 \(\max(0,m_2-m_1^2)\) 估计。历史长度从 1 增至 4 时，由同一几何表面 3×3 邻域的方差平滑过渡到时域估计。调试视图显示其平方根，即亮度标准差。
 
 空间滤波运行 1–4 轮，保持原 3×3 核，采样间距依次取 1、2、4、8 个信号像素。每轮读取上一轮颜色，使用同一份时域深度、法线、历史长度和方差。亮度权重的衰减尺度增加 \(2\sqrt{\max(\sigma^2_{center},\sigma^2_{neighbor})}\)，以保留稳定信号的变化，同时放宽高噪声区域的亮度相似性条件。平面距离和法线检查在各轮仍然生效。
+
+[时域诊断](../../../shaders/editor/GIViewer/GIViewerFilterCS.sf) 与常规时域入口共享 `AccumulateScreenProbe`。一次调用写入本轮历史，诊断入口还利用同一线程的返回值显示原始信号、历史接受状态、权重、重投影误差、历史长度或方差。常规入口无须绑定诊断输出。
 
 输入信号和输出尺寸一致。GBuffer 可以更大，几何辅助数据按信号像素中心 UV 取最近纹素。GIViewer 当前以全尺寸积分。合成视图在最后一轮将滤波后的漫反射间接光加到延迟光照颜色，已有的直接光和 IBL 镜面项继续复用。视图跳过 SSGI，并在合成后绘制天空。 [时域 Pass](../../../shaders/GI/ScreenProbeTemporalCS.sf) · [空间 Pass](../../../shaders/GI/ScreenProbeSpatialCS.sf) · [资源与生命周期](../performance/13-screen-probe-gather.md#屏幕历史与失效)

@@ -776,6 +776,18 @@ namespace Test
             Require(hasPass(firstFluxGraph, "SurfaceCacheClear") && hasPass(firstFluxGraph, "ScreenProbeIntegration") &&
                 hasPass(firstFluxGraph, "SceneGI.Composite") && !hasPass(firstFluxGraph, "ScreenSpaceGIPass"),
                 "Flux should capture, gather, and composite into the main scene only once");
+            for (const auto& graph : firstFluxGraph->Graphs)
+            {
+                Require(std::ranges::none_of(graph.Resources, [](const auto& resource)
+                {
+                    return resource.Name == "ScreenProbe.DebugVisualization";
+                }), "Flux must not allocate a probe visualization texture");
+                Require(std::ranges::none_of(graph.Passes, [](const auto& pass)
+                {
+                    return pass.Name.starts_with("GIViewer.") || pass.Name == "WorldRadianceCacheDebug" || pass.Name == "VoxelLightingDebug" ||
+                        pass.Name == "SurfaceCacheDebug" || pass.Name == "SurfaceCacheQueryDebug" || pass.Name == "SurfaceCacheLightingDebug";
+                }), "Flux must not execute GI diagnostic passes in the main scene");
+            }
             const auto [stableGraph, flux] = render(true, Method::Flux);
             Require(!hasPass(stableGraph, "SurfaceCacheClear") && hasPass(stableGraph, "ScreenProbeSpatial"),
                 "Flux should reuse its capture and filter the result on the next frame");

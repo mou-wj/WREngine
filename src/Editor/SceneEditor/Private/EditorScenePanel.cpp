@@ -173,7 +173,7 @@ namespace Editor
                     ImGui::EndDisabled();
                     ImGui::SameLine();
                     ImGui::BeginDisabled(!m_OnOpenGIViewer);
-                    if (ImGui::Button("Lumen GI\nviewer", {100, 44}))
+                    if (ImGui::Button("Flux GI\nViewer", {100, 44}))
                     {
                         m_OnOpenGIViewer();
                     }

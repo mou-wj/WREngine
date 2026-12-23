@@ -1,4 +1,5 @@
 #include "TestBase.h"
+#include "SurfaceCacheDebug.h"
 #include "../Framework/Renderer/Private/GI/SurfaceCacheDirectLighting.h"
 #include "DistanceFieldMgr.h"
 #include "GlobalShader.h"
