@@ -5,9 +5,16 @@
 float SampleMeshSDF(SurfaceCacheInstance instance, float3 local)
 {
     float3 grid = (local - instance.SDFMin.xyz) / (instance.SDFMax.xyz - instance.SDFMin.xyz) * instance.SDFResolution.xyz;
-    grid = clamp(grid, 0, instance.SDFResolution.xyz - 1);
-    float3 uv = (instance.SDFAllocation.xyz + grid + 0.5) / SDFAtlasSize;
-    return MeshSDFAtlas.SampleLevel(SDFSampler, uv, 0).r;
+    // CPU samples start at the box minimum. The positive face lies one cell past the last sample.
+    float3 cell = clamp(grid, 0, instance.SDFResolution.xyz - 1);
+    float3 uv = (instance.SDFAllocation.xyz + cell + 0.5) / SDFAtlasSize;
+    float field = MeshSDFAtlas.SampleLevel(SDFSampler, uv, 0).r;
+    float3 excess = saturate(grid - cell);
+    if (any(excess > 0.0))
+    {
+        field += field - MeshSDFAtlas.SampleLevel(SDFSampler, uv - excess / SDFAtlasSize, 0).r;
+    }
+    return field;
 }
 
 bool RayBox(float3 origin, float3 direction, float3 minimum, float3 maximum, inout float nearT, inout float farT)
@@ -74,6 +81,8 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
                 continue;
             }
             float epsilon = max(HitTolerance, instance.SDFResolution.w);
+            float hitDistance = epsilon;
+            float surfaceBias = query.Control.z == 0xffffffffu ? asfloat(query.Control.w) : 0.0;
             float t = nearT;
             uint step;
             for (step = 0; step < MaxSteps && t <= farT; ++step)
@@ -82,7 +91,19 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
                 float3 local = localOrigin + localDirection * t;
                 float field = SampleMeshSDF(instance, local);
                 float worldDistance = abs(field) * instance.SDFAllocation.w;
-                if (worldDistance <= epsilon)
+                // GBuffer rays lack an instance ID. Inside the starting surface band require
+                // an actual approach to the surface, then restore normal tolerance on exit.
+                if (t == 0.0 && surfaceBias > 0.0 && worldDistance <= epsilon)
+                {
+                    hitDistance = min(HitTolerance, 0.5 * worldDistance);
+                    t = max(surfaceBias, worldDistance * 0.8);
+                    continue;
+                }
+                if (worldDistance > epsilon)
+                {
+                    hitDistance = epsilon;
+                }
+                if (worldDistance <= hitDistance)
                 {
                     if (!hit || t < distance)
                     {

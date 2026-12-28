@@ -42,7 +42,9 @@ float ProbeWeight(ScreenProbeRecord probe, float3 worldPosition, float3 normal, 
     }
 
     float3 separation = probe.WorldPositionDepth.xyz - worldPosition;
-    float planeDistance = max(abs(dot(separation, normal)), abs(dot(separation, probe.WorldNormal.xyz)));
+    // On a curved surface the chord can be far from both endpoint tangent planes.
+    // Test its offset from the midpoint tangent instead, keeping the normal and distance gates.
+    float planeDistance = abs(dot(separation, normalize(normal + probe.WorldNormal.xyz)));
     float tolerance = max(0.005, footprint * 1.25);
     if (planeDistance >= tolerance || length(separation) > footprint * (1.75 * TileSize))
     {

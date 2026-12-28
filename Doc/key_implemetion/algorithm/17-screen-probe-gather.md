@@ -35,7 +35,7 @@ worldDir = normalize(t*localDir.x + b*localDir.y + N*localDir.z)
 
 ## 屏幕空间重建与材质积分
 
-对每个 Lit 屏幕像素，用周围四个 Probe 实际采样的像素位置计算双线性权重，屏幕边缘避免重复取同一 Probe。`ProbeWeight` 根据点积 `dot(N,Nprobe)` 在 0.75 至 0.95 间淡入。两点之间的双向平面距离以 `max(0.005, 1.25 * footprint)` 为容差，超过 `1.75 * TileSize * footprint` 的世界距离也被拒绝。`footprint` 为同深度偏移一个像素的世界空间距离估计。四点无有效方向时，检查周围 3×3 Tile，使用空间与几何权重最高的有效 Probe，置信度乘 `0.6`。无相容 Probe 时保持零贡献。这些筛选减少深度断层和坡面间的混合，其精度受稀疏探针覆盖与几何分辨率限制。 [重建 Shader](../../../shaders/GI/ScreenProbeIntegrationCS.sf)
+对每个 Lit 屏幕像素，用周围四个 Probe 实际采样的像素位置计算双线性权重，屏幕边缘避免重复取同一 Probe。`ProbeWeight` 根据点积 `dot(N,Nprobe)` 在 0.75 至 0.95 间淡入。把两点的位移投影到中点近似法线 `normalize(N + Nprobe)` 上并取绝对值。球面上两点等半径，这个投影与 `(P-Q)·(P+Q)` 成正比，理论值为零。单独使用端点切平面会随曲率增大而误拒同一曲面的邻居。先检查法线相似度可排除反向法线相加退化。平行表面仍能通过法向间隔区分。该投影距离以 `max(0.005, 1.25 * footprint)` 为容差，超过 `1.75 * TileSize * footprint` 的世界距离也被拒绝。`footprint` 为同深度偏移一个像素的世界空间距离估计。四点无有效方向时，检查周围 3×3 Tile，使用空间与几何权重最高的有效 Probe，置信度乘 `0.6`。无相容 Probe 时保持零贡献。这些筛选减少深度断层和坡面间的混合，其精度受稀疏探针覆盖与几何分辨率限制。 [重建 Shader](../../../shaders/GI/ScreenProbeIntegrationCS.sf)
 
 对目标像素法线 `N_r` 和 Probe 法线 `N_p`，使用 Probe 的 cosine PDF 形成漫反射估计：
 

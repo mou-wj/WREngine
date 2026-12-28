@@ -51,6 +51,7 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
     float3 tangent;
     float3 bitangent;
     BuildBasis(normal, tangent, bitangent);
+    const float bias = 0.03;
     float rotation = Hash01(probeIndex * 747796405u + 2891336453u) * 6.28318530718;
     rotation += frac(float(SamplePhase) * 0.61803398875);
     [loop]
@@ -65,9 +66,9 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
         float3 direction = normalize(tangent * localDirection.x + bitangent * localDirection.y + normal * localDirection.z);
 
         SurfaceCacheQuery query = (SurfaceCacheQuery)0;
-        query.OriginDistance = float4(worldPosition + normal * 0.03, valid ? MaxTraceDistance : 0.0);
+        query.OriginDistance = float4(worldPosition + normal * bias, valid ? MaxTraceDistance : 0.0);
         query.Direction = float4(direction, 0.0);
-        query.Control = uint4(0xffffffffu, valid ? 1u : 2u, 0u, 0u);
+        query.Control = uint4(0xffffffffu, valid ? 1u : 2u, 0xffffffffu, asuint(bias));
         Queries[queryIndex] = query;
     }
 }

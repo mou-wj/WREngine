@@ -68,9 +68,11 @@ PS 通过现有 MaterialParametersHelper 的 BuildMaterialData 求值，保留�
 
 供 GPU 消费者生成批量查询时，`AddSurfaceCacheQueryPass` 另有接收 RDG StructuredBuffer 与 queryCount 的重载。它直接绑定上游 Pass 产生的同一 `SurfaceCacheQuery` 数据，不先读回 CPU，也不改变 Mode/字段语义；查询结果仍为当前图内的 RDG Buffer，不能跨图保存。
 
-先做世界 AABB、再做变换后的局部体积 slab 测试。局部方向不重新归一化，因此其 t 仍对应世界射线距离。局部 CPU SDF 的采样位置是 `min+i*voxel`，访问纹理时使用 `allocation+i+0.5`，并在单个块内夹紧到 `[0,resolution-1]`，避免跨块插值。
+先做世界 AABB、再做变换后的局部体积 slab 测试。局部方向不重新归一化，因此其 t 仍对应世界射线距离。局部 CPU SDF 的采样位置是 `min+i*voxel`，访问纹理时使用 `allocation+i+0.5`，在单个块内夹紧到 `[0,resolution-1]`。正向盒面还比最后一个样本远一格。对这一格，取夹紧后的值与向块内退回相同距离的样本做一次线性外推，最多延伸一格，避免压平边界梯度或读取相邻块。
 
 令 A 为 LocalToWorld 的线性部分，局部距离为 φ。使用 `s=1/||A^-1||F`，将 `abs(φ)*s` 用于距离步进，再乘 0.8；这在连续精确 SDF 条件下给出保守尺度，但现有离散场与符号近似不自动继承严格保证。命中容差为用户容差和 `1.5*max(localVoxelSize)*||A||F` 的较大值。局部中心差分梯度乘逆转置得到世界几何法线；梯度接近零时退回射线反方向。容差、最大距离和迭代数均有限，超出迭代数有独立状态位。
+
+屏幕探针与反射射线从 GBuffer 表面出发，缺少源实例编号。它们设置 `Control.z=UINT32_MAX` 并将法线偏移量按位写到 W。仅当某个实例的区间从 t=0 开始且起点落在其命中容差内，先沿射线前进偏移量与保守步长中的较大者。初始带内命中阈值收紧为用户容差和起始保守距离一半的较小者，离开后恢复完整体素容差。其他从正距离进入的包围盒照常参与最近命中比较，不能把偏移量设为所有实例的统一起始距离。Radiosity 已知源实例时继续使用原有最小自命中距离。交叠薄层或非常接近的凹面仍可能与起始表面混淆。[屏幕射线](../../../shaders/GI/ScreenProbePlacementCS.sf) · [反射射线](../../../shaders/GI/ReflectionTraceCS.sf) · [验证记录](../../dev/bugfix/故障与修复记录-2026-12-29.md)
 
 最终对最近 SDF 命中执行同一个 Lookup。SurfaceCacheQueryResult 为 80 字节，新增 SampleCoordinate.xy 保存实际采样像素，未命中时为 UINT_MAX；其余字段语义不变。结果含实际位置/距离、InstanceID、CardID、材质、迭代数和状态：bit0=有 SDF/已提供命中，bit1=有缓存材质，bit2=至少一个候选追踪达到迭代上限。未驻局部 SDF 的实例不参与 Mode=1，不能将缓存捕获成功等同于其距离场可用。
 
@@ -130,7 +132,7 @@ Lo_diffuse = sum(fd * Li * a * max(dot(N,L),0) * v) + Lo_sky
 
 设实例 I、Card C=6I、Section 总数 S、射线 R、步数上限 K。构建遍历 CPU 顶点 O(V)，捕获约 6S 次绘制；已有世界命中逐 Card 查询 O(C)，射线最坏 O(RIK)，命中后另查 O(RC)，每候选最多 9 个点读取。尚无实例 BVH、对象剔除列表或捕获更新调度。
 
-[SurfaceCacheMaterialTest](../../../src/Tests/SurfaceCacheMaterialTest.cpp) 使用真实 DistanceFieldManager 生成/上传两个盒网格，三个实例（其中两个共享资源）、18 Card、多 Section、UV 渐变纹理及法线贴图，覆盖镜像、旋转、非均匀缩放。每帧 41 个查询：18 个已知世界命中、18 个指定实例的 SDF 射线、3 个不带 ID 的射线、一条 miss、一个投影内但无有效表面覆盖的点。第二帧不重新捕获，继续查询持久缓存。
+[SurfaceCacheMaterialTest](../../../src/Tests/SurfaceCacheMaterialTest.cpp) 使用真实 DistanceFieldManager 生成/上传两个盒网格，三个实例（其中两个共享资源）、18 Card、多 Section、UV 渐变纹理及法线贴图，覆盖镜像、旋转、非均匀缩放。每帧 42 个查询，覆盖 18 个已知世界命中、18 个指定实例的 SDF 射线、3 个不带 ID 的射线、1 条有偏移且近处存在遮挡物的射线、一条 miss 和一个投影内但无有效表面覆盖的点。第二帧不重新捕获，继续查询持久缓存。
 
 最终三后端每项两帧通过，材质与 UV 误差、世界法线、PBR 数值、Instance/Card ID、全部 Card 中心及无效边框有实际 GPU 读回断言；Atlas 与查询 Debug 有图像读回。命令、过程中故障、原测试回归及 Launcher 的范围见 [开发记录](../../dev/bugfix/故障与修复记录-2026-11-17.md)。该盒场景不构成开放/自交/薄壳/深凹模型的 SDF 和覆盖鲁棒性证明。
 

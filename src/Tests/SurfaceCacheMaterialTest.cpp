@@ -9,6 +9,7 @@
 #include "Transform.hpp"
 #include "RHIPipelineStateCache.h"
 #include <array>
+#include <bit>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -243,6 +244,13 @@ namespace Test
                 value.Color = instance == 1 ? Float3(0.2f, 0.35f, 0.9f) : Float3(0.5f, 0.5f, 128.0f / 255);
                 expected.push_back(value);
             }
+            // A biased screen ray still sees a different box 0.01 away, closer than its bias.
+            auto nearby = queries[18 + 4];
+            nearby.OriginDistance.Z = 1.01f;
+            nearby.Control = {UINT32_MAX, 1, UINT32_MAX, std::bit_cast<uint32_t>(0.03f)};
+            queries.push_back(nearby);
+            expected.push_back(expected[18 + 4]);
+
             SurfaceCacheQuery miss;
             miss.OriginDistance = {0, 10, 4, 8};
             miss.Direction = {0, 0, -1, 0};

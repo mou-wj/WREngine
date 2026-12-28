@@ -185,6 +185,7 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
                 query.Direction = float4(direction, 1.0);
                 query.OriginDistance = float4(origin, ReflectionTraceDistance);
                 query.Control.y = hit.z >= 0.999 ? 2u : 1u;
+                query.Control.w = asuint(bias);
             }
         }
     }

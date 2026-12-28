@@ -903,6 +903,29 @@ namespace Test
             }
             scene->RemovePrimitive(&receiver);
             scene->FlushPendingUpdates();
+
+            // A convex sphere under constant sky should receive the same light near its axis
+            // and diagonal, even though only the axial probe starts outside its bounding box.
+            const auto sphere = StaticMeshAsset::CreateShape(EBasicMeshShape::Sphere);
+            StaticMeshComponent ball;
+            ball.SetStaticMesh(sphere->GetMesh());
+            ball.SetMaterial(0, neutral->GetMaterial());
+            ball.SetMaterialParameter(0, "Metallic", 0.0f);
+            ball.SetMaterialParameter(0, "Roughness", 0.95f);
+            scene->AddPrimitive(&ball);
+            scene->AddLight(&sky);
+            scene->FlushPendingUpdates();
+            camera.SetTarget({0, 0, 0});
+            const auto axial = render(true, Method::Flux).second;
+            camera.SetPosition({2, 1, -2});
+            const auto diagonal = render(true, Method::Flux).second;
+            std::cout << "FLUX_SPHERE axial=" << axial[center].X << " diagonal=" << diagonal[center].X << std::endl;
+            Require(std::abs(axial[center].X - outdoor[center].X) < 0.04f &&
+                std::abs(diagonal[center].X - outdoor[center].X) < 0.04f,
+                "Sky illumination must not depend on whether a surface probe starts inside the mesh bounds");
+            scene->RemoveLight(&sky);
+            scene->RemovePrimitive(&ball);
+            scene->FlushPendingUpdates();
             environments.ApplyEnvironment(sky, {});
             environments.ReleaseUnused();
             std::cout << "SCENE_GLOBAL_ILLUMINATION_TEST_OK fluxDifference=" << bounce << " editDifference=" << editDifference
