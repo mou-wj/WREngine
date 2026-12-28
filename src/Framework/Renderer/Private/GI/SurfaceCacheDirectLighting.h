@@ -5,6 +5,8 @@
 
 namespace Renderer
 {
+    struct SurfaceCacheHemisphereParameters;
+
     enum class ESurfaceCacheLightType : uint32_t { Directional, Point, Spot };
 
     struct SurfaceCacheLight
@@ -70,7 +72,8 @@ namespace Renderer
         }
         SurfaceCacheLightingParameters AddUpdatePasses(RenderCore::RenderGraphBuilder& builder,
             const SurfaceCacheMaterial& material, const std::vector<SurfaceCacheLight>& lights,
-            SurfaceCachePunctualLightParameters* punctual = nullptr);
+            SurfaceCachePunctualLightParameters* punctual = nullptr, RenderCore::RenderGraphTextureRef sky = nullptr,
+            SurfaceCacheHemisphereParameters* skyVisibility = nullptr);
         SurfaceCacheLightingParameters Register(RenderCore::RenderGraphBuilder& builder, const SurfaceCacheMaterial& material) const;
         SurfaceCachePunctualLightParameters RegisterPunctualLights(RenderCore::RenderGraphBuilder& builder) const;
         RenderCore::RenderTexture* GetAtlas() const { return m_Radiance.get(); }

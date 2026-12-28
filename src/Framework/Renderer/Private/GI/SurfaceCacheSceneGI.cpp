@@ -116,12 +116,17 @@ namespace Renderer
         RenderGraphTextureRef base, RenderGraphTextureRef output, bool bReflections)
     {
         const auto lights = SurfaceCacheDirectLighting::GatherSceneLights(scene);
-        const bool bUpdateLighting = !m_DirectLighting.IsValidFor(m_Material) || lights != m_Lights;
+        const auto& resources = scene.GetGPUResourceInfo().LightResourceInfo;
+        auto* sky = resources.IBLDiffuseTexture ? resources.IBLSpecularTexture : nullptr;
+        const bool bUpdateLighting = !m_DirectLighting.IsValidFor(m_Material) || lights != m_Lights || sky != m_Environment;
         SurfaceCacheLightingParameters direct;
+        SurfaceCacheHemisphereParameters skyVisibility{};
         if (bUpdateLighting)
         {
             WaitForLastUse(); // The update overwrites the shadow slices read by the previous graph.
-            direct = m_DirectLighting.AddUpdatePasses(builder, m_Material, lights);
+            auto* skyMap = sky ? builder.RegisterExternalTexture("IBLSpecularTexture", sky) : nullptr;
+            direct = m_DirectLighting.AddUpdatePasses(builder, m_Material, lights, nullptr, skyMap, &skyVisibility);
+            m_Environment = sky;
             m_Lights = lights;
             if (m_Radiosity)
             {
@@ -143,7 +148,7 @@ namespace Renderer
         const bool bAdvanceRadiosity = m_Radiosity->GetIteration() < radiosityIterationLimit;
         if (bAdvanceRadiosity)
         {
-            m_Radiosity->AddIteration(builder, material, direct);
+            m_Radiosity->AddIteration(builder, material, direct, &skyVisibility);
         }
         const auto lighting = m_Radiosity->Register(builder, direct);
 
@@ -171,9 +176,9 @@ namespace Renderer
         probes.CameraPosition = view.CameraWorldPos;
         probes.TileSize = 16;
         probes.SamplePhase = m_Filter.GetSamplePhase();
-        probes.bIncludeSky = false; // The base lighting already applies environment IBL.
-        const auto& resources = scene.GetGPUResourceInfo().LightResourceInfo;
-        probes.bHasEnvironment = resources.IBLDiffuseTexture && resources.IBLSpecularTexture;
+        // Misses account for the receiver's own view of the sky. Hits transport another surface's outgoing light.
+        probes.bHasEnvironment = sky != nullptr;
+        probes.bIncludeSky = probes.bHasEnvironment;
         BuildEvnIBLLightParameters(&scene, builder, probes.Environment);
         constexpr uint32_t worldProbeBudget = 16;
         const auto world = m_WorldCache.Update(builder, probes.CameraPosition, worldProbeBudget, material,
@@ -213,8 +218,7 @@ namespace Renderer
         reflections.CameraPosition = view.CameraWorldPos;
         reflections.Environment = probes.Environment;
         reflections.bHasEnvironment = probes.bHasEnvironment;
-        // Diffuse probes currently store black for sky misses. Keep the reflection's own environment fallback.
-        reflections.WorldCache = probes.bHasEnvironment ? nullptr : &world;
+        reflections.WorldCache = &world;
         AddReflectionsPasses(builder, reflections, material, lighting);
     }
 

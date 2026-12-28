@@ -46,6 +46,7 @@ namespace Editor
         LumenViewerDebugInfo DebugInfo;
         bool bHardwareActive = false;
         bool bHistoryUsesHardware = false;
+        RenderCore::RenderTexture* LightingEnvironment = nullptr;
         RenderCore::RenderTexture* HistoryEnvironment = nullptr;
         bool bHistoryUsesRadiosity = false;
         bool bHistoryUsesWorldCache = false;
@@ -350,6 +351,7 @@ namespace Editor
         m_State->HardwareScene.reset();
         m_State->bHardwareActive = false;
         m_State->ProbeFilter.reset();
+        m_State->LightingEnvironment = nullptr;
         m_State->HistoryEnvironment = nullptr;
         m_State->WorldCache.reset();
         m_State->Voxels.reset();
@@ -559,13 +561,19 @@ namespace Editor
         const bool bVoxelView = mode == ELumenViewerMode::VoxelLightingSlice;
         const bool bTraceReflectionHardware = bReflections && m_State->bHardwareActive;
         SurfaceCachePunctualLightParameters hardwareLights{};
+        SurfaceCacheHemisphereParameters skyVisibility{};
+        const auto& lightResources = scene->GetGPUResourceInfo().LightResourceInfo;
+        auto* environment = lightResources.IBLDiffuseTexture ? lightResources.IBLSpecularTexture : nullptr;
         bool bLightingChanged = false;
         if (bScreenProbe || bCardLighting || bWorldCacheView || bVoxelView || bReflections)
         {
             const auto lights = SurfaceCacheDirectLighting::GatherSceneLights(*scene);
-            if (!m_State->Lighting->IsValidFor(*m_State->Material) || lights != m_State->Lights)
+            if (!m_State->Lighting->IsValidFor(*m_State->Material) || lights != m_State->Lights || environment != m_State->LightingEnvironment)
             {
-                m_State->Lighting->AddUpdatePasses(builder, *m_State->Material, lights, bTraceReflectionHardware ? &hardwareLights : nullptr);
+                auto* skyMap = environment ? builder.RegisterExternalTexture("IBLSpecularTexture", environment) : nullptr;
+                m_State->Lighting->AddUpdatePasses(builder, *m_State->Material, lights,
+                    bTraceReflectionHardware ? &hardwareLights : nullptr, skyMap, &skyVisibility);
+                m_State->LightingEnvironment = environment;
                 bLightingChanged = true;
                 m_State->Lights = lights;
                 if (m_State->Radiosity)
@@ -625,7 +633,7 @@ namespace Editor
             m_State->Radiosity->GetIteration() < radiositySettings.IterationLimit));
         if (bRadiosityAdvances)
         {
-            m_State->Radiosity->AddIteration(builder, material, direct);
+            m_State->Radiosity->AddIteration(builder, material, direct, &skyVisibility);
         }
         if (bCardRadiosity)
         {
@@ -657,9 +665,8 @@ namespace Editor
         probeInput.InvViewProj = views.GetViews().front().InvViewProjectionMatrix;
         probeInput.CameraPosition = views.GetViews().front().CameraWorldPos;
         BuildEvnIBLLightParameters(scene, builder, probeInput.Environment);
-        const auto& lightResources = scene->GetGPUResourceInfo().LightResourceInfo;
-        auto* environment = lightResources.IBLDiffuseTexture ? lightResources.IBLSpecularTexture : nullptr;
         probeInput.bHasEnvironment = environment != nullptr;
+        probeInput.bIncludeSky = probeInput.bHasEnvironment;
         const auto inspectProbes = [&](const ScreenProbeGatherOutput& probes, const ScreenProbeFilterOutput* filter = nullptr)
         {
             info.ProbeGrid = probes.ProbeGridSize;
@@ -689,7 +696,7 @@ namespace Editor
             }
             worldCache = m_State->WorldCache->Update(builder, probeInput.CameraPosition,
                 uint32_t(std::clamp(worldCacheSettings.UpdateBudget, 0, 128)), material, lighting,
-                probeInput.Environment, probeInput.bHasEnvironment);
+                probeInput.Environment, probeInput.bHasEnvironment, probeInput.bIncludeSky);
             if (bVoxelView || bUseVoxels)
             {
                 if (!m_State->Voxels)

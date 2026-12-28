@@ -12,9 +12,9 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 ## 主场景的 Flux 编排
 
-`DefferedSceneRenderer::Build` 在渲染线程读取 `SceneSetting`。选择 Flux 时，当前 Renderer Scene 持有 `SurfaceCacheSceneGI`，延迟路径在 GBuffer 完成后先通过 `AddMaterialPasses` 确认捕获可用，再决定是否延后镜面 IBL。已有的局部 Mesh SDF、World Radiance Cache 与 Screen Probe 产生漫反射间接光。主场景使用每张 Card 32×32 texel、每个 16×16 像素 Tile 一个屏幕探针、每探针 8 条射线、每帧最多更新 16 个世界探针，Radiosity 最多迭代 8 轮。合成读取基础光照和滤波后的间接光。已有 IBL 负责环境漫反射，主场景探针的天空 miss 使用零辐射，避免重复叠加。GIViewer 继续使用其原有预览预算、追踪与天空处理。 [场景编排](../../../src/Framework/Renderer/Private/GI/SurfaceCacheSceneGI.cpp) · [使用约定](../../specification/renderer_spec.md#主场景的-gi-设置)
+`DefferedSceneRenderer::Build` 在渲染线程读取 `SceneSetting`。选择 Flux 时，当前 Renderer Scene 持有 `SurfaceCacheSceneGI`，延迟路径在 GBuffer 完成后先通过 `AddMaterialPasses` 确认捕获可用，再决定是否交由探针计算环境漫反射和延后镜面 IBL。已有的局部 Mesh SDF、World Radiance Cache 与 Screen Probe 产生漫反射间接光。主场景使用每张 Card 32×32 texel、每个 16×16 像素 Tile 一个屏幕探针、每探针 8 条射线、每帧最多更新 16 个世界探针，Radiosity 最多迭代 8 轮。合成读取基础光照和滤波后的间接光。Flux 有可用捕获时，屏幕和世界探针按可见方向采样天空，跳过原延迟漫反射 IBL。GIViewer 的探针合成沿用此分工。 [场景编排](../../../src/Framework/Renderer/Private/GI/SurfaceCacheSceneGI.cpp) · [使用约定](../../specification/renderer_spec.md#主场景的-gi-设置)
 
-缓存以排序后的实例 ID、变换、RenderData 和材质代理快照识别几何与材质变化。快照变化重建材质捕获及其依赖缓存，灯光变化更新缓存阴影、直接辐射并重置反弹、世界槽和屏幕历史。视口尺寸变化退休上一帧的资源访问，再由滤波器重建对应尺寸的历史。在稳定帧中，RDG 通过已有 SRV/UAV 依赖编排工作，无 CPU 读回。RenderModule 在提交后记录场景颜色的最后访问 Fence，缓存重建、更新缓存阴影、切换方案或销毁时只等待该场景的完成点。
+缓存以排序后的实例 ID、变换、RenderData 和材质代理快照识别几何与材质变化。快照变化重建材质捕获及其依赖缓存，灯光变化或天空立方体对象切换更新缓存阴影、直接辐射并重置反弹、世界槽和屏幕历史。原位改写同一贴图需显式失效。视口尺寸变化退休上一帧的资源访问，再由滤波器重建对应尺寸的历史。在稳定帧中，RDG 通过已有 SRV/UAV 依赖编排工作，无 CPU 读回。RenderModule 在提交后记录场景颜色的最后访问 Fence，缓存重建、更新缓存阴影、切换方案或销毁时只等待该场景的完成点。
 
 ## Radiosity 迭代与缓存失效
 
@@ -22,7 +22,7 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 每个 Viewer 独占 [SurfaceCacheRadiosity](../../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.h) 的两张间接图集。首次迭代分配图集。每帧最多安排一次迭代，读上一轮的外部 SRV 并写另一张外部 UAV，根据当前迭代数公布写入的图集。第零轮返回直接光照。失效只清零迭代数，第一次重新写入完整图集，旧内容不会被采样。预览图在控制线程串行构建和提交，图集替换前沿用上一输出纹理的最后访问 Fence。材质采样、SDF 查询、积分和 Viewer 输出通过 RDG 传递依赖，覆盖该阶段图集的使用。旧灯光只触发重新构图，现有 RDG 跟踪持久图集写入的前序访问。
 
-每迭代依次安排 `SurfaceCacheRadiosityRays`、`SurfaceCacheSDFQuery` 和 `SurfaceCacheRadiosityIntegrate`。Query 和 Hit 缓冲由当前 RenderGraph 负责。已有 GPU Query 结果缓存以输入缓冲名构造图内名称，使 Radiosity 与 Screen Probe 可各自追踪。Mesh Card 视图随后由 `LumenViewer.MeshCards` 在所有可见 Card 上显示迭代结果，屏幕探针视图则继续 Lookup/Gather/Integration。隐藏 Mesh Card 数据时，该视图跳过直接光照和 Radiosity 更新。连续两轮各自占据一张纹理，Delta 直接比较两者。黑色有效单元保留 alpha=1，空白处 alpha=0。
+启用天空且需更新直接光时，[AddSurfaceCacheHemispherePasses](../../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.cpp) 在直接光之前生成 Query 和 Hit。直接光读取未遮挡方向，首轮反弹复用同一对 SRV，读取命中方向。仅在当前图内传递描述，跨帧只保存光照图集。没有可复用的射线时，每迭代依次安排 `SurfaceCacheRadiosityRays`、`SurfaceCacheSDFQuery` 和 `SurfaceCacheRadiosityIntegrate`。Query 和 Hit 缓冲由当前 RenderGraph 负责。已有 GPU Query 结果缓存以输入缓冲名构造图内名称，使 Radiosity 与 Screen Probe 可各自追踪。Mesh Card 视图随后由 `LumenViewer.MeshCards` 在所有可见 Card 上显示迭代结果，屏幕探针视图则继续 Lookup/Gather/Integration。隐藏 Mesh Card 数据时，该视图跳过直接光照和 Radiosity 更新。连续两轮各自占据一张纹理，Delta 直接比较两者。黑色有效单元保留 alpha=1，空白处 alpha=0。
 
 以 Card 数 C 计，持久图集共有 `2 × ceil(sqrt(C))² × 64 × 16` 字节。每轮查询与结果的逻辑空间为 `512 × C × (48 + 80)` 字节，实际分配还包含 RDG/RHI 对齐。默认最多自动执行 32 轮，可暂停或手动追加单轮。算法和近似边界见 [多次漫反射](../algorithm/18-surface-cache-radiosity.md)。
 

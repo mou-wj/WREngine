@@ -131,6 +131,7 @@ namespace Renderer {
                 colorDesc.Format == RHI::ERHIFormat::R32G32B32A32_Float && colorDesc.Width == width &&
                 colorDesc.Height == height && uint64_t(width) * height <= ReflectionsInput::MaxPixels;
             paramss->bDeferSpecularIBL = bDeferSpecular || bFluxReflections;
+            paramss->bDeferDiffuseIBL = material.CardCount != 0 || bLightingOnly;
             AddStaticMeshDefferedShadingPass(builder, paramss, false);
             if (bApplyIBL)
             {

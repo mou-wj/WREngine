@@ -108,7 +108,7 @@ MaterialParametersHelper 现支持显式 UV 梯度，Compute 使用 SampleGrad�
 
 ## 主场景的 GI 设置
 
-Editor 的 **Settings → GI** 提供 **Enable GI** 以及 **ScreenSpace**、**Flux** 两项选择。默认启用 ScreenSpace，沿用深度金字塔、屏幕空间漫反射和屏幕空间反射。Flux 在单个完整场景视口使用 Surface Cache、Radiosity、世界探针和 Screen Probe Gather，为不透明材质合成漫反射间接光。单个完整透视视口使用屏幕追踪与 Mesh SDF 计算 Lit 和 Subsurface 的动态镜面反射，未命中时回退至环境贴图。其他材质保留原镜面 IBL。硬件光追仍由 GIViewer 单独提供。
+Editor 的 **Settings → GI** 提供 **Enable GI** 以及 **ScreenSpace**、**Flux** 两项选择。默认启用 ScreenSpace，沿用深度金字塔、屏幕空间漫反射和屏幕空间反射。Flux 在单个完整场景视口使用 Surface Cache、Radiosity、世界探针和 Screen Probe Gather，为不透明材质合成漫反射间接光。Flux 由探针计算天空漫反射，天空照亮的表面还可继续向其他表面反弹光照。单个完整透视视口使用屏幕追踪与 Mesh SDF 计算 Lit 和 Subsurface 的动态镜面反射，未命中时回退至环境贴图。其他材质保留原镜面 IBL。硬件光追仍由 GIViewer 单独提供。
 
 关闭 GI 后显示直接光、既有 IBL 和天空盒。Flux 缺少可捕获实例或视口不满足当前布局限制时，同样输出基础光照。反射要求内部渲染目标与 GBuffer 同尺寸、RGBA32F，像素数不超过 4,194,240。超限或正交视图保留原镜面 IBL，满足条件的漫反射 GI 仍可执行。设置保存在当前编辑器会话中，打开其他工程时沿用。 [Renderer 编排与缓存](../key_implemetion/performance/13-screen-probe-gather.md#主场景的-flux-编排)
 
@@ -126,9 +126,9 @@ SurfaceCacheQuery.Control.x 为 InstanceID 或 UINT32_MAX，Control.y 为模式�
 
 ## Surface Cache Direct Lighting 调用约定
 
-[SurfaceCacheDirectLighting](../../src/Framework/Renderer/Private/GI/SurfaceCacheDirectLighting.h) 接收已捕获的 SurfaceCacheMaterial 与灯快照，AddUpdatePasses 在同一个 Builder 内添加缓存阴影与直接光照 Compute，返回独立 Lighting 参数。支持 Directional、Point、Spot；Scene 灯光可用 GatherSceneLights 收集，须先完成场景更新。不会替主相机更换 CSM、改变主延迟绘制或自动开启 GI。
+[SurfaceCacheDirectLighting](../../src/Framework/Renderer/Private/GI/SurfaceCacheDirectLighting.h) 接收已捕获的 SurfaceCacheMaterial 与灯快照，AddUpdatePasses 在同一个 Builder 内添加缓存阴影与直接光照 Compute，返回独立 Lighting 参数。支持 Directional、Point、Spot 和可选天空光。前三类由 GatherSceneLights 收集，天空另传当前环境立方体。调用前须先完成场景更新。不会替主相机更换 CSM、改变主延迟绘制或自动开启 GI。
 
-缓存为 Lambertian 漫反射出射 Radiance，未包含 view-dependent 镜面、环境光、Emission、AO、多次反弹或反射；Lookup 后不能重复乘源表面的 BaseColor。AddSurfaceCacheLightingLookupPass 接收第一阶段的查询结果，因此世界命中和 SDF 射线共用同一 Instance/Card/实际像素。未覆盖和未命中返回无效，已计算的全黑阴影仍是有效数据。
+缓存为 Lambertian 漫反射出射 Radiance，包含考虑遮挡的天空漫反射，未包含 view-dependent 镜面、Emission、AO 或多次反弹；Lookup 后不能重复乘源表面的 BaseColor。AddSurfaceCacheLightingLookupPass 接收第一阶段的查询结果，因此世界命中和 SDF 射线共用同一 Instance/Card/实际像素。未覆盖和未命中返回无效，已计算的全黑阴影仍是有效数据。
 
 灯变化后调用全量 AddUpdatePasses；材质/物体变化先按原约定重建实例快照和捕获，再重算 Lighting。Register 检查匹配的材质 Revision；Invalidate 标记不可查询。只有调用方确认所有 GPU 用户退休后才可重建或 Release，不引入内部等待。完整调用顺序、内存、容量、失败和 Fence 条件见 [工程专题](../key_implemetion/performance/12-surface-cache-material.md#独立直接光照缓存与全量更新)，光照语义、离屏阴影、Lookup 和验证见 [算法专题](../key_implemetion/algorithm/16-surface-cache-material.md#漫反射直接光照的语义与计算)。
 
@@ -152,7 +152,7 @@ Viewer 默认显示 `Scene`。选择 `Mesh Cards in Scene` 按需初始化缓存
 
 `Surface Cache channel` 提供 Base Color、World Normal、Coverage、Roughness、Metallic、Direct Lighting (Diffuse)、Indirect / Radiosity、Direct + Indirect 和 Radiosity Delta。切换或隐藏数据会保留相机视角和预览区域尺寸，重新开启时继续显示原通道。Coverage 用绿色区分有效区域，其他通道让无覆盖的内部 texel 透出背景。`Rebuild Surface Cache` 可重建缓存。`Debug views` 提供探针、体素光照和反射等独立视图。
 
-光照通道显示缓存中的漫反射，主视口中的天空镜面反射来自独立的 IBL 路径。`Indirect / Radiosity` 单独记住 `Lighting display exposure`，默认 +8 EV，其余光照通道共用默认 +3 EV。不同通道的亮度需在相同 EV 下比较。曝光只影响 Card 的显示，0 EV 对应原始显示亮度。真正没有漫反射贡献的像素保持黑色。
+光照通道显示缓存中的漫反射，主视口中的镜面反射及其天空回退由独立路径计算。`Indirect / Radiosity` 单独记住 `Lighting display exposure`，默认 +8 EV，其余光照通道共用默认 +3 EV。不同通道的亮度需在相同 EV 下比较。曝光只影响 Card 的显示，0 EV 对应原始显示亮度。真正没有漫反射贡献的像素保持黑色。
 
 `Indirect / Radiosity` 显示累计间接出射光，`Radiosity Delta` 显示相邻两轮的变化。侧栏中的 `Pause` 停止自动迭代，`Step` 暂停并推进一轮，`Restart` 重置间接历史。暂停后配合 Restart 和 Step 可从第零轮开始逐轮对照。启用 `Use radiosity in probes` 时，探针命中会读取直接与间接出射光之和。实例快照和灯光变化触发相应缓存重建或重算。 [缓存时序](../key_implemetion/performance/13-screen-probe-gather.md#radiosity-迭代与缓存失效) · [Radiosity 算法](../key_implemetion/algorithm/18-surface-cache-radiosity.md)
 

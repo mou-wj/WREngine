@@ -1,5 +1,6 @@
 #include "/Generated/ShaderParameters/SurfaceCacheRadiosityIntegrateParameters.sf"
 #include "/Generated/ShaderParameters/SurfaceCacheMaterialParameters.sf"
+#include "/Generated/ShaderParameters/SurfaceCacheHemisphereParameters.sf"
 #include "/Generated/ShaderParameters/SurfaceCacheLightingParameters.sf"
 #include "/GI/SurfaceCacheRadiositySample.sf"
 #include "/GI/SurfaceCacheOutgoingRadiance.sf"

@@ -1,4 +1,5 @@
 #include "SurfaceCacheDirectLighting.h"
+#include "SurfaceCacheRadiosity.h"
 #include "../Scene.h"
 #include "../StaticMeshMaterialShader.h"
 #include "LightSceneProxy.h"
@@ -18,6 +19,9 @@ namespace Renderer
     BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheDirectParameters)
         SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheMaterialParameters, Cache)
         SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCachePunctualLightParameters, Punctual)
+        SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheHemisphereParameters, Hemisphere)
+        SHADER_PARAMETER_RDG_TEXTURE(TextureCube, SkyRadiance)
+        SHADER_PARAMETER_SAMPLER(SkySampler)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheDirectParameters)
 
@@ -45,8 +49,16 @@ namespace Renderer
     {
     public:
         DECLARE_GLOBAL_SHADER_TYPE(SurfaceCacheDirectCS)
+        static constexpr char USE_SKY[] = "SURFACE_CACHE_SKY";
+        using SkyDimension = FPermutationDimensionBool<USE_SKY>;
+        using PermutationDomain = ShaderPermutationDomain<SkyDimension>;
         static bool ShouldCompilePermutation(const ShaderPermutationParameters&) { return true; }
-        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters&, ShaderCompilerEnvironment&) {}
+        static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters& parameters, ShaderCompilerEnvironment& env)
+        {
+            PermutationDomain domain;
+            domain.SetFromId(parameters.PermutationId);
+            domain.ModifyCompilationEnvironment(env);
+        }
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return SurfaceCacheDirectParameters::GetMetaData(); }
     };
     class SurfaceCacheLightingLookupCS : public GlobalShader
@@ -124,9 +136,9 @@ namespace Renderer
             return builder.CreateTextureUAV(texture->GetName() + ".LightingUAV", desc);
         }
         template<class T, class P>
-        void Compute(RenderGraphBuilder& builder, const char* name, P* p, uint32_t x, uint32_t y = 1)
+        void Compute(RenderGraphBuilder& builder, const char* name, P* p, uint32_t x, uint32_t y = 1, uint32_t permutation = 0)
         {
-            auto shader = GShaderMap.GetShader<T>(0);
+            auto shader = GShaderMap.GetShader<T>(permutation);
             Check(shader != nullptr, "required compute shader is unavailable");
             RHIComputePipelineStateDesc desc;
             desc.ComputeShader = static_cast<RHIComputeShader*>(shader->GetRHIShader());
@@ -180,7 +192,7 @@ namespace Renderer
                 break;
             }
             default:
-                return; // Sky lighting belongs to a later stage.
+                return; // The sky enters AddUpdatePasses through the environment cube, outside the punctual light list.
             }
             result.push_back(light);
         }); // Scene only visits enabled lights; requires its normal update/flush beforehand.
@@ -244,7 +256,8 @@ namespace Renderer
     }
 
     SurfaceCacheLightingParameters SurfaceCacheDirectLighting::AddUpdatePasses(RenderGraphBuilder& builder,
-        const SurfaceCacheMaterial& material, const std::vector<SurfaceCacheLight>& lights, SurfaceCachePunctualLightParameters* punctual)
+        const SurfaceCacheMaterial& material, const std::vector<SurfaceCacheLight>& lights,
+        SurfaceCachePunctualLightParameters* punctual, RenderGraphTextureRef sky, SurfaceCacheHemisphereParameters* skyVisibility)
     {
         m_bValid = false;
         Check(m_Radiance && m_Material == &material && material.GetBaseColorAtlas(), "initialize against this material cache first");
@@ -422,7 +435,21 @@ namespace Renderer
             *punctual = p->Punctual;
         }
         p->Output = WriteTexture(builder, radiance);
-        Compute<SurfaceCacheDirectCS>(builder, "SurfaceCacheDirectLighting", p, (cache.AtlasSize.X + 7) / 8, (cache.AtlasSize.Y + 7) / 8);
+        p->SkySampler = GlobalSampler.get();
+        SurfaceCacheDirectCS::PermutationDomain permutation;
+        permutation.SetFieldValue<SurfaceCacheDirectCS::SkyDimension>(sky != nullptr);
+        if (sky)
+        {
+            p->Hemisphere = AddSurfaceCacheHemispherePasses(builder, cache);
+            p->SkyRadiance = sky;
+            if (skyVisibility)
+            {
+                // Reuse these graph-local hits in the first bounce of this same capture.
+                *skyVisibility = p->Hemisphere;
+            }
+        }
+        Compute<SurfaceCacheDirectCS>(builder, "SurfaceCacheDirectLighting", p,
+            (cache.AtlasSize.X + 7) / 8, (cache.AtlasSize.Y + 7) / 8, permutation.GetPermutationId());
         m_MaterialRevision = material.GetRevision();
         m_bValid = true; // Scheduled, not GPU-complete. A discarded/failed graph requires Invalidate().
         return Register(builder, material);

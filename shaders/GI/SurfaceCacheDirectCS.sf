@@ -1,5 +1,8 @@
 #include "/Generated/ShaderParameters/SurfaceCacheDirectParameters.sf"
 #include "/Generated/ShaderParameters/SurfaceCacheMaterialParameters.sf"
+#if SURFACE_CACHE_SKY
+#include "/Generated/ShaderParameters/SurfaceCacheHemisphereParameters.sf"
+#endif
 #include "/core/ShadingCommon.sf"
 
 #include "/Generated/ShaderParameters/SurfaceCachePunctualLightParameters.sf"
@@ -31,5 +34,27 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
         float3 incident = EvaluateSurfaceCacheLight(Lights[i], surface.xyz, direction);
         radiance += diffuse * incident * saturate(dot(normal, direction));
     }
+#if SURFACE_CACHE_SKY
+    // Card tiles have a one-texel border. The visibility field uses the coarser radiosity grid.
+    uint2 tile = pixel / (Cards[0].Tile.zw + 2u);
+    uint cardIndex = tile.y * TilesPerRow + tile.x;
+    SurfaceCard card = Cards[cardIndex];
+    uint2 cell = (pixel - card.Tile.xy) * TileSize / card.Tile.zw;
+    uint firstRay = (cardIndex * TileSize * TileSize + cell.y * TileSize + cell.x) * RaysPerTexel;
+    float3 sky = 0.0;
+    for (uint ray = 0; ray < RaysPerTexel; ++ray)
+    {
+        uint index = firstRay + ray;
+        SurfaceCacheQuery query = RadiosityQueries[index];
+        uint flags = RadiosityHits[index].Status.z;
+        // A hit without a Card still occludes. Exhausted traces and inactive cells are not sky.
+        if (query.Control.y == 1u && (flags & 5u) == 0u)
+        {
+            sky += SkyRadiance.SampleLevel(SkySampler, query.Direction.xyz, 0).rgb;
+        }
+    }
+    // Cosine sampling cancels the Lambert cosine/pi. Blocked directions stay in the denominator.
+    radiance += saturate(base.rgb) * (1.0 - saturate(base.a)) * (sky / float(RaysPerTexel));
+#endif
     Output[pixel] = float4(radiance, 1);
 }

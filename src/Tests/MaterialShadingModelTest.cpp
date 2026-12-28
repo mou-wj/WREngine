@@ -852,7 +852,55 @@ namespace Test
             const float skyError = CenterDifference(ibl, reflectedSky);
             Require(ibl[center].X > 0.01f && skyError < 0.005f, "Flux misses must preserve exactly one environment highlight");
 
+            receiver.SetMaterialParameter(0, "Metallic", 0.0f);
+            receiver.SetMaterialParameter(0, "Roughness", 0.95f);
+            scene->FlushPendingUpdates();
+            const auto [outdoorGraph, outdoor] = render(true, Method::Flux);
+            size_t rayPasses = 0;
+            for (const auto& graph : outdoorGraph->Graphs)
+            {
+                rayPasses += std::ranges::count_if(graph.Passes, [](const auto& pass) { return pass.Name == "SurfaceCacheRadiosityRays"; });
+            }
+            Require(rayPasses == 1, "Sky visibility and first bounce should share the Card hemisphere trace");
+            std::array<StaticMeshComponent, 5> walls;
+            const Core::Float3 locations[] = {{-2, 0, -1.6f}, {2, 0, -1.6f}, {0, -2, -1.6f}, {0, 2, -1.6f}, {0, 0, -4}};
+            const Core::Float3 scales[] = {{0.3f, 2, 3}, {0.3f, 2, 3}, {2, 0.3f, 3}, {2, 0.3f, 3}, {2, 2, 0.3f}};
+            for (size_t i = 0; i < walls.size(); ++i)
+            {
+                auto& wall = walls[i];
+                wall.SetStaticMesh(cube->GetMesh());
+                wall.SetMaterial(0, neutral->GetMaterial());
+                wall.SetWorldLocation(locations[i]);
+                wall.SetWorldScale(scales[i]);
+                scene->AddPrimitive(&wall);
+            }
+            scene->FlushPendingUpdates();
+            const auto closed = render(true, Method::Flux).second;
+            scene->RemovePrimitive(&walls.back());
+            scene->FlushPendingUpdates();
+            const auto open = render(true, Method::Flux).second;
+            for (size_t i = 0; i < 4; ++i)
+            {
+                walls[i].SetMaterialParameter(0, "BaseColor", std::array<float, 4>{0.95f, 0.02f, 0.02f, 1.0f});
+            }
+            scene->FlushPendingUpdates();
+            const auto colored = render(true, Method::Flux).second;
+            const float bleed = colored[center].X - colored[center].Y;
+            std::cout << "FLUX_SKY outdoor=" << outdoor[center].X << " closed=" << closed[center].X
+                << " open=" << open[center].X << " redBounce=" << bleed << std::endl;
+            Require(outdoor[center].X > 0.05f && closed[center].X < outdoor[center].X * 0.25f,
+                "Enclosing the receiver should block direct sky");
+            Require(open[center].X > closed[center].X + 0.01f && bleed > 0.005f,
+                "Opening the room should admit sky and produce colored diffuse bounce");
             scene->RemoveLight(&sky);
+            scene->FlushPendingUpdates();
+            const auto [darkGraph, dark] = render(true, Method::Flux);
+            Require(!hasPass(darkGraph, "SurfaceCacheClear") && hasPass(darkGraph, "SurfaceCacheDirectLighting") &&
+                dark[center].X < 0.001f, "Removing the environment must invalidate lighting and history without recapture");
+            for (size_t i = 0; i < 4; ++i)
+            {
+                scene->RemovePrimitive(&walls[i]);
+            }
             scene->RemovePrimitive(&receiver);
             scene->FlushPendingUpdates();
             environments.ApplyEnvironment(sky, {});

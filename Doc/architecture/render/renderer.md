@@ -151,7 +151,7 @@ SceneRenderer
 
 ### 5.3 主场景的 GI 路径
 
-`RenderModule` 通过 `SceneRenderer::Build` 进入场景构图。延迟 Renderer 读取 `SceneSetting` 的 GI 开关与方案，并在不透明光照之后选择现有屏幕空间通道，或调用场景持有的 `SurfaceCacheSceneGI` 合成 Flux 漫反射间接光及动态镜面反射。天空、透明及视图叠加依序消费场景颜色。GIViewer 继续使用独立的预览构图入口。 [设置与支持范围](../../specification/renderer_spec.md#主场景的-gi-设置) · [缓存与提交时序](../../key_implemetion/performance/13-screen-probe-gather.md#主场景的-flux-编排)
+`RenderModule` 通过 `SceneRenderer::Build` 进入场景构图。延迟 Renderer 读取 `SceneSetting` 的 GI 开关与方案，并在不透明光照之后选择现有屏幕空间通道，或调用场景持有的 `SurfaceCacheSceneGI` 合成 Flux 漫反射间接光及动态镜面反射。Flux 的环境漫反射由 Card 直接光与探针按几何可见性计算。天空、透明及视图叠加依序消费场景颜色。GIViewer 继续使用独立的预览构图入口。 [设置与支持范围](../../specification/renderer_spec.md#主场景的-gi-设置) · [缓存与提交时序](../../key_implemetion/performance/13-screen-probe-gather.md#主场景的-flux-编排)
 
 ## 6. 渲染管线中的角色分工
 

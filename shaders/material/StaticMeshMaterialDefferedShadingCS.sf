@@ -40,7 +40,7 @@ void MainCS(uint3 DTid : SV_DispatchThreadID)
         float3 reflection = reflect(-viewDir, normal);
         float nDotV = saturate(dot(normal, viewDir));
         lighting = CalculateIBLShading(Material, normal, reflection, nDotV,
-            bDeferSpecularIBL == 0u || !UsesDefaultSpecular(ShadingModelId));
+            bDeferSpecularIBL == 0u || !UsesDefaultSpecular(ShadingModelId), bDeferDiffuseIBL == 0u);
     }
     OutputColor[PixelPos] = bDeferSpecularIBL == 0u || isLit ? direct + float4(lighting, 1) : direct;
 #else

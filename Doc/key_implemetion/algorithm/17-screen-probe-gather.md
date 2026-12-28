@@ -31,7 +31,7 @@ worldDir = normalize(t*localDir.x + b*localDir.y + N*localDir.z)
 
 启用世界探针时，在 SDF Pass 前对较长的射线尝试缓存查询。找到可靠远场候选后，只执行近场 SDF 区段。近场命中和无缓存时仍沿用 Surface Cache 路径。 [World Space Radiance Cache](19-world-radiance-cache.md)
 
-命中且材质与 Lighting 状态有效时，Probe Radiance 存入命中表面的直接出射 Radiance，加上启用时可用的 [Radiosity 间接出射 Radiance](18-surface-cache-radiosity.md)。命中但没有材质 Card/Lighting 覆盖时样本按黑色缺失处理。未命中时，从 IBL Specular Cube Map 的 mip 0 按射线方向采样，没有环境贴图时使用固定环境值 `(0.025,0.035,0.055)`。
+命中且材质与 Lighting 状态有效时，Probe Radiance 存入命中表面的直接出射 Radiance，加上启用时可用的 [Radiosity 间接出射 Radiance](18-surface-cache-radiosity.md)。命中但没有材质 Card/Lighting 覆盖时样本按黑色缺失处理。未命中时，从 IBL Specular Cube Map 的 mip 0 按射线方向采样，Flux 和 GIViewer 在没有有效环境时关闭天空项。仅显式要求天空且未提供贴图的独立调用使用固定值 `(0.025,0.035,0.055)`。
 
 ## 屏幕空间重建与材质积分
 

@@ -31,6 +31,7 @@ namespace Renderer
         SurfaceCacheDirectLighting m_DirectLighting;
         std::unique_ptr<SurfaceCacheRadiosity> m_Radiosity;
         WorldRadianceCache m_WorldCache;
+        RenderCore::RenderTexture* m_Environment = nullptr;
         ScreenProbeFilter m_Filter;
         std::vector<SurfaceCacheLight> m_Lights;
         Core::UInt2 m_FilterSize{};

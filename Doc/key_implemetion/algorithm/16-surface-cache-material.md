@@ -82,10 +82,13 @@ PS 通过现有 MaterialParametersHelper 的 BuildMaterialData 求值，保留�
 
 ```text
 fd = c * (1-saturate(m)) / pi
-Lo_diffuse = sum(fd * Li * a * max(dot(N,L),0) * v)
+Lo_sky = saturate(c) * (1-saturate(m)) * sum(visible_i * sky(direction_i)) / 8
+Lo_diffuse = sum(fd * Li * a * max(dot(N,L),0) * v) + Lo_sky
 ```
 
-不保存 Irradiance，也不在 Lookup 后再乘一次 BaseColor；后续 GI 收集的是这个表面的出射值，接收表面的反射另行计算。材质缓存仍独立保存 Roughness，但当前引擎的 Lambert + GGX 模型中 Roughness 作用于镜面项；本阶段没有使用一个假定视线生成镜面，也没有将粗糙度误用为漫反射强度。没有缓存 view-dependent GGX、AO、Emission 或环境光。此处明确采用 Lambert 漫反射系数，不包含原完整 PBR 中依赖视线的 Fresnel `KD=(1-F)*(1-metallic)`，因此并非完整 Deferred 像素颜色的逐值副本。
+启用天空光时，[直接光计算](../../../shaders/GI/SurfaceCacheDirectCS.sf) 通过 Card 的一像素边框和内部坐标，将有效 texel 对应到 [8×8 采样网格](18-surface-cache-radiosity.md#图集与采样)。每格共享 8 个余弦加权方向和 SDF 结果，方向 PDF 抵消 Lambert 的余弦与 1/π。只有有效射线且未命中、未耗尽步数时，才沿该方向读取场景预滤波立方体的 mip 0。几何命中但没有可读材质的方向也遮光。分母固定为 8，不能仅按可见方向数归一化，否则窄窗会像整片天空一样亮。没有环境时 Lo_sky 为零。
+
+不保存 Irradiance，也不在 Lookup 后再乘一次 BaseColor；后续 GI 收集的是这个表面的出射值，接收表面的反射另行计算。材质缓存仍独立保存 Roughness，但当前引擎的 Lambert + GGX 模型中 Roughness 作用于镜面项；本阶段没有使用一个假定视线生成镜面，也没有将粗糙度误用为漫反射强度。没有缓存 view-dependent GGX、AO、Emission 或镜面环境反射。此处明确采用 Lambert 漫反射系数，不包含原完整 PBR 中依赖视线的 Fresnel `KD=(1-F)*(1-metallic)`，因此并非完整 Deferred 像素颜色的逐值副本。
 
 复用 [ShadingCommon.sf](../../../shaders/core/ShadingCommon.sf) 的 LambertDiffuse、LocalLightAttenuation 和 SpotLightAttenuation。原 ShadePoint/Spot 也使用抽出的同一衰减函数，公式保持一致：
 

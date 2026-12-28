@@ -22,11 +22,7 @@ namespace Renderer
     BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCacheRadiosityIntegrateParameters)
         SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheMaterialParameters, Cache)
         SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheLightingParameters, Lighting)
-        SHADER_PARAMETER(uint32_t, TileSize)
-        SHADER_PARAMETER(uint32_t, TilesPerRow)
-        SHADER_PARAMETER(uint32_t, RaysPerTexel)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQuery, RadiosityQueries)
-        SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheQueryResult, RadiosityHits)
+        SHADER_PARAMETER_STRUCT_REFERENCE(SurfaceCacheHemisphereParameters, Hemisphere)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>, Output)
     END_SHADER_PARAMETER_STRUCT(SurfaceCacheRadiosityIntegrateParameters)
 
@@ -120,35 +116,11 @@ namespace Renderer
         return lighting;
     }
 
-    void SurfaceCacheRadiosity::AddIteration(RenderGraphBuilder& builder, const SurfaceCacheMaterialParameters& material,
-        const SurfaceCacheLightingParameters& direct)
+    SurfaceCacheHemisphereParameters AddSurfaceCacheHemispherePasses(RenderGraphBuilder& builder,
+        const SurfaceCacheMaterialParameters& material)
     {
-        if (material.CardCount == 0 || !direct.DirectRadiance)
-        {
-            throw std::invalid_argument("Surface Cache Radiosity requires captured Cards and direct lighting");
-        }
         const uint32_t tilesPerRow = uint32_t(std::ceil(std::sqrt(double(material.CardCount))));
-        const uint32_t atlasSize = tilesPerRow * RadiosityTileResolution;
         const uint32_t queryCount = material.CardCount * RadiosityTileResolution * RadiosityTileResolution * RadiosityRayCount;
-        if (!m_Atlases[0])
-        {
-            RHITextureDesc desc;
-            desc.Width = desc.Height = atlasSize;
-            desc.Format = ERHIFormat::R32G32B32A32_Float;
-            desc.Usage = ERHITextureCreateFlag::UAV | ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferSrc;
-            decltype(m_Atlases) atlases;
-            for (auto& atlas : atlases)
-            {
-                atlas = std::make_shared<RenderTexture>(desc);
-                atlas->InitRHIResource();
-            }
-            m_Atlases = std::move(atlases);
-        }
-        if (m_Atlases[0]->GetRHI()->GetDesc().Width != atlasSize)
-        {
-            throw std::invalid_argument("Surface Cache Radiosity Card layout changed; retire and recreate the cache");
-        }
-
         RenderGraphBufferDesc queryDesc;
         queryDesc.Stride = sizeof(SurfaceCacheQuery);
         queryDesc.Size = uint64_t(queryDesc.Stride) * queryCount;
@@ -169,14 +141,47 @@ namespace Renderer
         AddCompute<SurfaceCacheRadiosityRaysCS>(builder, "SurfaceCacheRadiosityRays", rays, tilesPerRow, tilesPerRow);
 
         auto hits = AddSurfaceCacheQueryPass(builder, material, queries, queryCount);
+        SurfaceCacheHemisphereParameters result{};
+        result.TileSize = rays->TileSize;
+        result.TilesPerRow = rays->TilesPerRow;
+        result.RaysPerTexel = rays->RaysPerTexel;
+        result.RadiosityQueries = ReadBuffer(builder, queries, queryCount);
+        result.RadiosityHits = ReadBuffer(builder, hits, queryCount);
+        return result;
+    }
+
+    void SurfaceCacheRadiosity::AddIteration(RenderGraphBuilder& builder, const SurfaceCacheMaterialParameters& material,
+        const SurfaceCacheLightingParameters& direct, const SurfaceCacheHemisphereParameters* skyVisibility)
+    {
+        if (material.CardCount == 0 || !direct.DirectRadiance)
+        {
+            throw std::invalid_argument("Surface Cache Radiosity requires captured Cards and direct lighting");
+        }
+        const uint32_t tilesPerRow = uint32_t(std::ceil(std::sqrt(double(material.CardCount))));
+        const uint32_t atlasSize = tilesPerRow * RadiosityTileResolution;
+        if (!m_Atlases[0])
+        {
+            RHITextureDesc desc;
+            desc.Width = desc.Height = atlasSize;
+            desc.Format = ERHIFormat::R32G32B32A32_Float;
+            desc.Usage = ERHITextureCreateFlag::UAV | ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferSrc;
+            decltype(m_Atlases) atlases;
+            for (auto& atlas : atlases)
+            {
+                atlas = std::make_shared<RenderTexture>(desc);
+                atlas->InitRHIResource();
+            }
+            m_Atlases = std::move(atlases);
+        }
+        if (m_Atlases[0]->GetRHI()->GetDesc().Width != atlasSize)
+        {
+            throw std::invalid_argument("Surface Cache Radiosity Card layout changed; retire and recreate the cache");
+        }
+
         auto* integrate = builder.AllocateParameter<SurfaceCacheRadiosityIntegrateParameters>();
         integrate->Cache = material;
         integrate->Lighting = Register(builder, direct);
-        integrate->TileSize = rays->TileSize;
-        integrate->TilesPerRow = rays->TilesPerRow;
-        integrate->RaysPerTexel = rays->RaysPerTexel;
-        integrate->RadiosityQueries = ReadBuffer(builder, queries, queryCount);
-        integrate->RadiosityHits = ReadBuffer(builder, hits, queryCount);
+        integrate->Hemisphere = skyVisibility && skyVisibility->RadiosityHits ? *skyVisibility : AddSurfaceCacheHemispherePasses(builder, material);
         integrate->Output = WriteAtlas(builder, RegisterAtlas(builder, m_Iteration % 2));
         AddCompute<SurfaceCacheRadiosityIntegrateCS>(builder, "SurfaceCacheRadiosityIntegrate", integrate, tilesPerRow, tilesPerRow);
         ++m_Iteration;

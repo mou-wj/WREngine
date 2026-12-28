@@ -122,6 +122,7 @@ namespace Renderer
         SHADER_PARAMETER(Core::Float3, CameraPos)
         SHADER_PARAMETER(uint32_t, bDeferSpecularIBL)
         SHADER_PARAMETER(Core::Float2, ScreenSize)
+        SHADER_PARAMETER(uint32_t, bDeferDiffuseIBL)
         SHADER_PARAMETER_STRUCT_REFERENCE(SceneShaderParameters, Scene)
         SHADER_PARAMETER_STRUCT_REFERENCE(GBufferTextureParameters, GBuffer)
         SHADER_PARAMETER_STRUCT_REFERENCE(SceneEvnIBLLightParameters, EnvIBLParameters)

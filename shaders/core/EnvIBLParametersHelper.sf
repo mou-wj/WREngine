@@ -36,17 +36,20 @@ float3 SampleAnisotropicIBL(MaterialData material, float3 normal, float3 mirrorD
         SampleIBLSpecular(normalize(mirrorDirection + spread), narrowRoughness));
 }
 
-float3 CalculateIBLShading(MaterialData material, float3 normal, float3 mirrorDirection, float nDotV, bool bIncludeSpecular)
+float3 CalculateIBLShading(MaterialData material, float3 normal, float3 mirrorDirection, float nDotV, bool bIncludeSpecular, bool bIncludeDiffuse = true)
 {
-    float3 irradiance = IBLDiffuseMap.SampleLevel(LinearClampIBLSampler, normal, 0).rgb;
-    if (material.ShadingModel == SHADINGMODEL_SUBSURFACE)
+    float3 lighting = 0.0;
+    if (bIncludeDiffuse)
     {
-        float3 opposite = IBLDiffuseMap.SampleLevel(LinearClampIBLSampler, -normal, 0).rgb;
-        irradiance = lerp(irradiance, opposite, material.ShadingModelData.rgb * material.ShadingModelData.a * 0.45);
+        float3 irradiance = IBLDiffuseMap.SampleLevel(LinearClampIBLSampler, normal, 0).rgb;
+        if (material.ShadingModel == SHADINGMODEL_SUBSURFACE)
+        {
+            float3 opposite = IBLDiffuseMap.SampleLevel(LinearClampIBLSampler, -normal, 0).rgb;
+            irradiance = lerp(irradiance, opposite, material.ShadingModelData.rgb * material.ShadingModelData.a * 0.45);
+        }
+        lighting = irradiance * material.BaseColor;
+        lighting *= (1.0 - GetIBLFresnel(material, nDotV)) * (1.0 - material.Metallic) * (1.0 - material.Transmission);
     }
-    float3 diffuse = irradiance * material.BaseColor;
-    diffuse *= (1.0 - GetIBLFresnel(material, nDotV)) * (1.0 - material.Metallic) * (1.0 - material.Transmission);
-    float3 lighting = diffuse;
     if (bIncludeSpecular)
     {
         float3 specular = material.ShadingModel == SHADINGMODEL_ANISOTROPIC ?

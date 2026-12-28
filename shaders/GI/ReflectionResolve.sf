@@ -117,8 +117,7 @@ ReflectionResult ResolveReflection(uint2 pixel)
         incoming = lerp(incoming, max(DeferredColor.Load(int3(screenPixel, 0)).rgb, 0.0), screen.z);
     }
 
-    // Single-sample approximation of the rough lobe. The existing reflected-energy scale is applied once.
-    incoming = lerp(incoming, environment, smoothstep(0.8, 1.0, material.Roughness));
+    // Roughness already broadens the ray. Blending sky back over a hit leaks through solid walls.
     float3 reflected = incoming * GetIBLSpecularWeight(material, saturate(dot(normal, view)));
     result.incoming = incoming;
     result.reflected = reflected;
