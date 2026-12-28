@@ -1,10 +1,12 @@
-# GIViewer 混合反射
+# Flux 与 GIViewer 混合反射
 
-GIViewer 的反射分支从 GBuffer 构造镜面射线，按屏幕深度、可选的 Vulkan 硬件追踪或 Mesh SDF、世界探针及环境贴图选择入射辐射。输出为线性镜面贡献或带该贡献的延迟光照预览。 [渲染入口](../../../src/Framework/Renderer/Private/GI/Reflections.cpp) · [资源与时序](../performance/13-screen-probe-gather.md#反射图与资源)
+Flux 与 GIViewer 的反射分支从 GBuffer 构造镜面射线，按屏幕深度、可选的 Vulkan 硬件追踪或 Mesh SDF、世界探针及环境贴图选择入射辐射。输出为线性镜面贡献或带该贡献的延迟光照预览。 [渲染入口](../../../src/Framework/Renderer/Private/GI/Reflections.cpp) · [资源与时序](../performance/13-screen-probe-gather.md#反射图与资源)
+
+主场景从 [SurfaceCacheSceneGI](../../../src/Framework/Renderer/Private/GI/SurfaceCacheSceneGI.cpp) 进入屏幕与 Mesh SDF 反射路径。屏幕命中读取包含漫反射反弹的合成底色。接收面的环境镜面项留到 Resolve 求值一次；直接光的高光保留。硬件命中着色只用于 Viewer。
 
 ## 坐标与射线
 
-像素中心由 `(pixel + 0.5) / size` 转为左上原点 UV，NDC 为 `(2u−1, 1−2v, depth)`，设备深度范围为 `[0,1]`。`ReconstructGIPosition` 用逆 ViewProjection 恢复世界位置 `P`。`N` 来自 GBuffer B 的世界法线，`V=normalize(CameraPosition−P)` 指向相机。Roughness 与 Metallic 分别来自 B.a 和 A.a。只有有效深度、Lit 材质及朝向相机的接收面生成参与追踪的射线。 [坐标代码](../../../shaders/GI/ScreenProbeGeometry.sf) · [射线生成与屏幕追踪](../../../shaders/GI/ReflectionTraceCS.sf)
+像素中心由 `(pixel + 0.5) / size` 转为左上原点 UV，NDC 为 `(2u−1, 1−2v, depth)`，设备深度范围为 `[0,1]`。`ReconstructGIPosition` 用逆 ViewProjection 恢复世界位置 `P`。`N` 来自 GBuffer B 的世界法线，`V=normalize(CameraPosition−P)` 指向相机。Roughness 与 Metallic 分别来自 B.a 和 A.a。只有有效深度、使用默认镜面项的 Lit 或 Subsurface 材质及朝向相机的接收面生成参与追踪的射线。 [坐标代码](../../../shaders/GI/ScreenProbeGeometry.sf) · [射线生成与屏幕追踪](../../../shaders/GI/ReflectionTraceCS.sf)
 
 粗糙度 `r≤0.03` 时方向为 `reflect(−V,N)`。更粗糙时以像素索引哈希生成两维均匀样本，在接收面的切线基中把视线按 `α=r²` 拉伸至单位半球，在可见投影上采样，再反变换得到微表面半角向量 `H`，最后使用 `reflect(−V,H)`。低于接收面切平面的方向回退。射线起点沿 `N` 和反射方向各偏移 `clamp(0.5 * footprint, 0.02, 0.10)`，最大长度 50 世界单位。GGX VNDF 决定采样方向分布。当前积分近似用一个方向的入射辐射乘分离和 BRDF 权重，未逐样本使用 `BRDF × cos / PDF` 进行无偏积分。 [Heitz 的 GGX VNDF 论文](https://jcgt.org/published/0007/04/01/)
 

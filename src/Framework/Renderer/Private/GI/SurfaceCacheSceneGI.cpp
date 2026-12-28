@@ -1,5 +1,6 @@
 #include "SurfaceCacheSceneGI.h"
 #include "../Scene.h"
+#include "Reflections.h"
 #include "GlobalShader.h"
 #include "Log.h"
 #include "RHIApi.h"
@@ -52,7 +53,7 @@ namespace Renderer
         }
     }
 
-    RenderGraphTextureRef SurfaceCacheSceneGI::AddPasses(RenderGraphBuilder& builder, Scene& scene,
+    SurfaceCacheMaterialParameters SurfaceCacheSceneGI::AddMaterialPasses(RenderGraphBuilder& builder, Scene& scene,
         const Engine::SceneView& view, const GBufferInputParameters& gbuffer)
     {
         const auto& desc = gbuffer.Depth->GetDesc();
@@ -60,7 +61,7 @@ namespace Renderer
         if (desc.Width == 0 || desc.Height == 0 || viewport.X != 0 || viewport.Y != 0 ||
             viewport.Width != static_cast<int>(desc.Width) || viewport.Height != static_cast<int>(desc.Height))
         {
-            return nullptr;
+            return {};
         }
 
         auto instances = SurfaceCacheMaterial::GatherSceneInstances(scene);
@@ -81,7 +82,7 @@ namespace Renderer
             m_Material.Release();
             if (instances.empty())
             {
-                return nullptr;
+                return {};
             }
 
             try
@@ -98,16 +99,22 @@ namespace Renderer
                     LOG_WARN("Surface Cache GI capture unavailable: %s", error.what());
                     m_bReportedInvalidCapture = true;
                 }
-                return nullptr;
+                return {};
             }
             m_bReportedInvalidCapture = false;
         }
         if (!m_Material.GetBaseColorAtlas())
         {
-            return nullptr;
+            return {};
         }
 
-        const auto material = bCaptureChanged ? m_Material.AddCapturePasses(builder) : m_Material.Register(builder);
+        return bCaptureChanged ? m_Material.AddCapturePasses(builder) : m_Material.Register(builder);
+    }
+
+    void SurfaceCacheSceneGI::AddPasses(RenderGraphBuilder& builder, Scene& scene, const Engine::SceneView& view,
+        const GBufferInputParameters& gbuffer, const SurfaceCacheMaterialParameters& material,
+        RenderGraphTextureRef base, RenderGraphTextureRef output, bool bReflections)
+    {
         const auto lights = SurfaceCacheDirectLighting::GatherSceneLights(scene);
         const bool bUpdateLighting = !m_DirectLighting.IsValidFor(m_Material) || lights != m_Lights;
         SurfaceCacheLightingParameters direct;
@@ -140,16 +147,33 @@ namespace Renderer
         }
         const auto lighting = m_Radiosity->Register(builder, direct);
 
+        // GI reconstructs from top-left UV and device depth. Match the rasterized OpenGL viewport.
+        auto viewProjection = view.ViewProjectionMatrix;
+        auto inverseViewProjection = view.InvViewProjectionMatrix;
+        if (GShaderPlatform == ERHIShaderPlatform::OpenGL)
+        {
+            for (int i = 0; i < 4; ++i)
+            {
+                viewProjection(1, i) = -viewProjection(1, i);
+                viewProjection(2, i) = 0.5f * (viewProjection(2, i) + viewProjection(3, i));
+                inverseViewProjection(i, 1) = -inverseViewProjection(i, 1);
+                inverseViewProjection(i, 3) -= inverseViewProjection(i, 2);
+                inverseViewProjection(i, 2) *= 2.0f;
+            }
+        }
+
         ScreenProbeGatherPassInput probes;
         probes.GBufferA = gbuffer.GBufferA;
         probes.GBufferB = gbuffer.GBufferB;
         probes.GBufferC = gbuffer.GBufferC;
         probes.Depth = gbuffer.Depth;
-        probes.InvViewProj = view.InvViewProjectionMatrix;
+        probes.InvViewProj = inverseViewProjection;
         probes.CameraPosition = view.CameraWorldPos;
         probes.TileSize = 16;
         probes.SamplePhase = m_Filter.GetSamplePhase();
         probes.bIncludeSky = false; // The base lighting already applies environment IBL.
+        const auto& resources = scene.GetGPUResourceInfo().LightResourceInfo;
+        probes.bHasEnvironment = resources.IBLDiffuseTexture && resources.IBLSpecularTexture;
         BuildEvnIBLLightParameters(&scene, builder, probes.Environment);
         constexpr uint32_t worldProbeBudget = 16;
         const auto world = m_WorldCache.Update(builder, probes.CameraPosition, worldProbeBudget, material,
@@ -164,15 +188,34 @@ namespace Renderer
         filter.Output = filtered;
         filter.GBuffer = gbuffer;
         filter.GBuffer.PointSampler = GlobalNearestSampler.get();
-        filter.ViewProjection = view.ViewProjectionMatrix;
-        filter.InverseViewProjection = view.InvViewProjectionMatrix;
+        filter.ViewProjection = viewProjection;
+        filter.InverseViewProjection = inverseViewProjection;
         filter.CameraPosition = view.CameraWorldPos;
         if (bAdvanceRadiosity || m_WorldCache.GetUpdatedProbeCount() != 0)
         {
             filter.HistoryWeightLimit = 0.72f;
         }
         m_Filter.AddPasses(builder, filter);
-        return filtered;
+        // Screen hits sample the lit scene, including diffuse bounce, before any receiver reflection.
+        auto* diffuseScene = bReflections ? builder.CreateTexture("SceneGI.BeforeReflections", output->GetDesc()) : output;
+        AddIndirectLightingCompositePass(builder, view, base, filtered, diffuseScene);
+        if (!bReflections)
+        {
+            return;
+        }
+
+        ReflectionsInput reflections;
+        reflections.GBuffer = filter.GBuffer;
+        reflections.DeferredColor = diffuseScene;
+        reflections.Output = output;
+        reflections.ViewProjection = viewProjection;
+        reflections.InverseViewProjection = inverseViewProjection;
+        reflections.CameraPosition = view.CameraWorldPos;
+        reflections.Environment = probes.Environment;
+        reflections.bHasEnvironment = probes.bHasEnvironment;
+        // Diffuse probes currently store black for sky misses. Keep the reflection's own environment fallback.
+        reflections.WorldCache = probes.bHasEnvironment ? nullptr : &world;
+        AddReflectionsPasses(builder, reflections, material, lighting);
     }
 
     void AddIndirectLightingCompositePass(RenderGraphBuilder& builder, const Engine::SceneView& view,

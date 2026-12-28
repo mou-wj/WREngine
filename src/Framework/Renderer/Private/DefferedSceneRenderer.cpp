@@ -6,6 +6,7 @@
 #include "DrawSkyPass.h"
 #include "GI/ScreenSpaceGI.h"
 #include "GI/SurfaceCacheSceneGI.h"
+#include "GI/Reflections.h"
 #include <iostream>
 using namespace RenderCore;
 using namespace Engine;
@@ -101,7 +102,6 @@ namespace Renderer {
             auto* paramss = builder.AllocateParameter<StaticMeshMaterialDefferedShadingCSParameters>();
             paramss->InvViewProj = view.InvViewProjectionMatrix;
             paramss->CameraPos = view.CameraWorldPos;
-            paramss->bDeferSpecularIBL = bDeferSpecular;
             paramss->ScreenSize.X = width;
             paramss->ScreenSize.Y = height;
             paramss->GBuffer.GBufferInput.GBufferA = SceneTextures.GBufferA;
@@ -123,6 +123,14 @@ namespace Renderer {
             paramss->GBuffer.OutputColor = builder.CreateTextureUAV("DeferredDirect.UAV", uavDesc);
             paramss->GBuffer.GBufferInput.PointSampler = GlobalSampler.get();
             BuildShaderParameters(Scene, builder, paramss->Scene);
+            // Decide before IBL so missing Cards or an unsupported target retain environment highlights.
+            const auto material = surfaceCacheGI && Views->Size() == 1
+                ? surfaceCacheGI->AddMaterialPasses(builder, *Scene, view, paramss->GBuffer.GBufferInput)
+                : SurfaceCacheMaterialParameters{};
+            const bool bFluxReflections = material.CardCount && view.ProjectionMatrix(3, 3) == 0.0f &&
+                colorDesc.Format == RHI::ERHIFormat::R32G32B32A32_Float && colorDesc.Width == width &&
+                colorDesc.Height == height && uint64_t(width) * height <= ReflectionsInput::MaxPixels;
+            paramss->bDeferSpecularIBL = bDeferSpecular || bFluxReflections;
             AddStaticMeshDefferedShadingPass(builder, paramss, false);
             if (bApplyIBL)
             {
@@ -153,12 +161,14 @@ namespace Renderer {
                 input.CameraPos = view.CameraWorldPos;
                 AddScreenSpaceGIPass(builder, input);
             }
+            else if (material.CardCount)
+            {
+                surfaceCacheGI->AddPasses(builder, *Scene, view, paramss->GBuffer.GBufferInput, material,
+                    defferedColor, SceneTextures.SceneColor, bFluxReflections);
+            }
             else
             {
-                const auto indirect = surfaceCacheGI && Views->Size() == 1
-                    ? surfaceCacheGI->AddPasses(builder, *Scene, view, paramss->GBuffer.GBufferInput)
-                    : nullptr;
-                AddIndirectLightingCompositePass(builder, view, defferedColor, indirect, SceneTextures.SceneColor);
+                AddIndirectLightingCompositePass(builder, view, defferedColor, nullptr, SceneTextures.SceneColor);
             }
 
             if (sceneEnvMap != nullptr) {

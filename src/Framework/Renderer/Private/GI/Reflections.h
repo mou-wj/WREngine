@@ -31,8 +31,10 @@ namespace Renderer
 
     struct ReflectionsInput
     {
+        static constexpr uint64_t MaxPixels = 65535ull * 64ull;
+
         GBufferInputParameters GBuffer{};
-        // Direct lighting plus diffuse IBL. Specular IBL and legacy SSR are excluded by the caller.
+        // Base lighting may include diffuse GI. Exclude receiver specular IBL and legacy SSR.
         RenderCore::RenderGraphTextureRef DeferredColor = nullptr;
         RenderCore::RenderGraphTextureRef Output = nullptr;
         Core::Float4x4 ViewProjection = Core::Float4x4::Identity();

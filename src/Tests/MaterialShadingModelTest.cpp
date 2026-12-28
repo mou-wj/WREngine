@@ -776,6 +776,9 @@ namespace Test
             Require(hasPass(firstFluxGraph, "SurfaceCacheClear") && hasPass(firstFluxGraph, "ScreenProbeIntegration") &&
                 hasPass(firstFluxGraph, "SceneGI.Composite") && !hasPass(firstFluxGraph, "ScreenSpaceGIPass"),
                 "Flux should capture, gather, and composite into the main scene only once");
+            Require(hasPass(firstFluxGraph, "ReflectionScreenTrace") && hasPass(firstFluxGraph, "ReflectionResolve") &&
+                !hasPass(screenGraph, "ReflectionResolve") && !hasPass(disabledGraph, "ReflectionResolve"),
+                "Only Flux should resolve dynamic reflections on the main scene");
             for (const auto& graph : firstFluxGraph->Graphs)
             {
                 Require(std::ranges::none_of(graph.Resources, [](const auto& resource)
@@ -812,11 +815,50 @@ namespace Test
             const float editDifference = CenterDifference(restarted, edited);
             Require(hasPass(editedGraph, "UploadMaterialTable") && hasPass(editedGraph, "SurfaceCacheClear") && editDifference > 0.001f,
                 "Material edit should update the table, recapture Flux and change indirect light");
-            std::cout << "SCENE_GLOBAL_ILLUMINATION_TEST_OK fluxDifference=" << bounce << " editDifference=" << editDifference << std::endl;
+            // A metallic receiver has no diffuse bounce. A lit object behind the camera must appear via SDF.
+            receiver.SetMaterialParameter(0, "Metallic", 1.0f);
+            receiver.SetMaterialParameter(0, "Roughness", 0.05f);
+            donor.SetWorldLocation({0, 0, -4});
+            donor.SetWorldScale({3, 3, 0.4f});
+            light.SetAttenuationRadius(10);
+            scene->FlushPendingUpdates();
+            const auto mirrorBase = render(false, Method::Flux).second;
+            const auto mirror = render(true, Method::Flux).second;
+            const auto center = Height / 2 * Width + Width / 2;
+            const float offscreen = mirror[center].Y - mirrorBase[center].Y;
+            Require(offscreen > 0.001f && offscreen > mirror[center].X - mirrorBase[center].X,
+                "Flux should reflect the green offscreen donor on a metal surface");
+
             scene->RemoveLight(&light);
             scene->RemovePrimitive(&donor);
+            SkyLightComponent sky;
+            auto& environments = EnvironmentLightResourceManager::Get();
+            RHITextureDesc desc{};
+            desc.Width = 16;
+            desc.Height = 8;
+            desc.Format = ERHIFormat::R8G8B8A8_UNorm;
+            desc.Usage = ERHITextureCreateFlag::ShaderResource | ERHITextureCreateFlag::TransferDest;
+            auto image = std::make_shared<RenderTexture>(desc);
+            image->InitRHIResource();
+            std::array<uint32_t, 16 * 8> texels;
+            texels.fill(0xff808080u);
+            image->UploadData(texels.data(), 0, 0);
+            auto skyAsset = TextureAsset::Create("FluxEnvironment", image);
+            environments.ApplyEnvironment(sky, environments.Build(skyAsset));
+            scene->AddLight(&sky);
+            scene->FlushPendingUpdates();
+            const auto ibl = render(false, Method::Flux).second;
+            const auto reflectedSky = render(true, Method::Flux).second;
+            const float skyError = CenterDifference(ibl, reflectedSky);
+            Require(ibl[center].X > 0.01f && skyError < 0.005f, "Flux misses must preserve exactly one environment highlight");
+
+            scene->RemoveLight(&sky);
             scene->RemovePrimitive(&receiver);
             scene->FlushPendingUpdates();
+            environments.ApplyEnvironment(sky, {});
+            environments.ReleaseUnused();
+            std::cout << "SCENE_GLOBAL_ILLUMINATION_TEST_OK fluxDifference=" << bounce << " editDifference=" << editDifference
+                << " offscreen=" << offscreen << " skyError=" << skyError << std::endl;
         }
     };
     REGISTER_RENDER_TEST("SceneGlobalIlluminationTest", SceneGlobalIlluminationTest);

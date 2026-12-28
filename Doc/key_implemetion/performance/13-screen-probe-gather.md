@@ -12,7 +12,7 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 ## 主场景的 Flux 编排
 
-`DefferedSceneRenderer::Build` 在渲染线程读取 `SceneSetting`。选择 Flux 时，当前 Renderer Scene 持有 `SurfaceCacheSceneGI`，延迟路径在 GBuffer 和基础光照之后调用它。已有的局部 Mesh SDF、World Radiance Cache 与 Screen Probe 产生漫反射间接光。主场景使用每张 Card 32×32 texel、每个 16×16 像素 Tile 一个屏幕探针、每探针 8 条射线、每帧最多更新 16 个世界探针，Radiosity 最多迭代 8 轮。合成读取基础光照和滤波后的间接光，输出给天空及透明 Pass。已有 IBL 负责直接的环境贡献，主场景探针的天空 miss 使用零辐射，避免重复叠加。GIViewer 继续使用其原有预览预算、追踪与天空处理。 [场景编排](../../../src/Framework/Renderer/Private/GI/SurfaceCacheSceneGI.cpp) · [使用约定](../../specification/renderer_spec.md#主场景的-gi-设置)
+`DefferedSceneRenderer::Build` 在渲染线程读取 `SceneSetting`。选择 Flux 时，当前 Renderer Scene 持有 `SurfaceCacheSceneGI`，延迟路径在 GBuffer 完成后先通过 `AddMaterialPasses` 确认捕获可用，再决定是否延后镜面 IBL。已有的局部 Mesh SDF、World Radiance Cache 与 Screen Probe 产生漫反射间接光。主场景使用每张 Card 32×32 texel、每个 16×16 像素 Tile 一个屏幕探针、每探针 8 条射线、每帧最多更新 16 个世界探针，Radiosity 最多迭代 8 轮。合成读取基础光照和滤波后的间接光。已有 IBL 负责环境漫反射，主场景探针的天空 miss 使用零辐射，避免重复叠加。GIViewer 继续使用其原有预览预算、追踪与天空处理。 [场景编排](../../../src/Framework/Renderer/Private/GI/SurfaceCacheSceneGI.cpp) · [使用约定](../../specification/renderer_spec.md#主场景的-gi-设置)
 
 缓存以排序后的实例 ID、变换、RenderData 和材质代理快照识别几何与材质变化。快照变化重建材质捕获及其依赖缓存，灯光变化更新缓存阴影、直接辐射并重置反弹、世界槽和屏幕历史。视口尺寸变化退休上一帧的资源访问，再由滤波器重建对应尺寸的历史。在稳定帧中，RDG 通过已有 SRV/UAV 依赖编排工作，无 CPU 读回。RenderModule 在提交后记录场景颜色的最后访问 Fence，缓存重建、更新缓存阴影、切换方案或销毁时只等待该场景的完成点。
 
@@ -73,6 +73,8 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 场景实例或材质代理快照变化、灯光快照变化、环境贴图对象变化、重建 Surface Cache、Radiosity 重启及来源开关变化会重置历史。跳过滤波模式、预览尺寸变化以及帧间相机位置变化超过 8 个世界单位也会使上一结果失效。普通 Radiosity 更新和当帧有预算的世界探针刷新降低权重上限，几何与亮度条件继续逐像素生效。未单独为屏幕历史增加 GPU 等待或回收接口。 [重投影算法](../algorithm/20-gi-temporal-spatial-filter.md)
 
 ## 反射图与资源
+
+主场景在 [BuildPasses](../../../src/Framework/Renderer/Private/DefferedSceneRenderer.cpp) 检查 Card、透视投影、RGBA32F、视口尺寸及每次查询不超过 `65535 × 64` 像素。可用时 `SceneGI.Composite` 写入临时 `SceneGI.BeforeReflections`，屏幕命中读取该底色，SDF 命中复用当帧 Card 与反弹图集。`ReflectionResolve` 写最终场景颜色，随后绘制天空与透明物体。未接管时合成直接写场景颜色。主场景 OpenGL 以 Y 取反和裁剪 Z 映射到设备深度的矩阵对同时驱动探针、时域重投影与反射。[回归记录](../../dev/bugfix/故障与修复记录-2026-12-28.md)
 
 GIViewer 反射模式调用 [DefferedSceneRenderer::BuildWithDeferredSpecular](../../../src/Framework/Renderer/Private/DefferedSceneRenderer.cpp)。此单视图入口在已有 GBuffer 和直接光计算后，只保留漫反射 IBL 到 `DeferredColor`。后续 Pass 为 `ReflectionScreenTrace`、`SurfaceCacheSDFQuery`、`SurfaceCacheLightingLookup`、`ReflectionResolve`，合成视图最后绘制天空。GIViewer 的通用预览使用 `BuildScreenSpacePreview`，独立于主场景的 GI 设置。
 

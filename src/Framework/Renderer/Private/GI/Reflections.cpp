@@ -76,7 +76,7 @@ namespace Renderer
         const auto& output = input.Output->GetDesc();
         const Core::UInt2 size{output.Width, output.Height};
         const uint64_t pixelCount = uint64_t(size.X) * size.Y;
-        if (pixelCount == 0 || pixelCount > 65535ull * 64ull)
+        if (pixelCount == 0 || pixelCount > ReflectionsInput::MaxPixels)
         {
             throw std::invalid_argument("Reflections: viewport exceeds the Surface Cache query capacity");
         }

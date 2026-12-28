@@ -108,9 +108,9 @@ MaterialParametersHelper 现支持显式 UV 梯度，Compute 使用 SampleGrad�
 
 ## 主场景的 GI 设置
 
-Editor 的 **Settings → GI** 提供 **Enable GI** 以及 **ScreenSpace**、**Flux** 两项选择。默认启用 ScreenSpace，沿用深度金字塔、屏幕空间漫反射和屏幕空间反射。Flux 在单个完整场景视口使用 Surface Cache、Radiosity、世界探针和 Screen Probe Gather，为不透明材质合成漫反射间接光。Flux 保留已有环境镜面反射，动态反射和硬件光追调试仍可在 GIViewer 中使用。
+Editor 的 **Settings → GI** 提供 **Enable GI** 以及 **ScreenSpace**、**Flux** 两项选择。默认启用 ScreenSpace，沿用深度金字塔、屏幕空间漫反射和屏幕空间反射。Flux 在单个完整场景视口使用 Surface Cache、Radiosity、世界探针和 Screen Probe Gather，为不透明材质合成漫反射间接光。单个完整透视视口使用屏幕追踪与 Mesh SDF 计算 Lit 和 Subsurface 的动态镜面反射，未命中时回退至环境贴图。其他材质保留原镜面 IBL。硬件光追仍由 GIViewer 单独提供。
 
-关闭 GI 后显示直接光、既有 IBL 和天空盒。Flux 缺少可捕获实例或视口不满足当前布局限制时，同样输出基础光照。设置保存在当前编辑器会话中，打开其他工程时沿用。 [Renderer 编排与缓存](../key_implemetion/performance/13-screen-probe-gather.md#主场景的-flux-编排)
+关闭 GI 后显示直接光、既有 IBL 和天空盒。Flux 缺少可捕获实例或视口不满足当前布局限制时，同样输出基础光照。反射要求内部渲染目标与 GBuffer 同尺寸、RGBA32F，像素数不超过 4,194,240。超限或正交视图保留原镜面 IBL，满足条件的漫反射 GI 仍可执行。设置保存在当前编辑器会话中，打开其他工程时沿用。 [Renderer 编排与缓存](../key_implemetion/performance/13-screen-probe-gather.md#主场景的-flux-编排)
 
 ## Surface Cache Material 调用约定
 

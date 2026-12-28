@@ -17,8 +17,11 @@ namespace Renderer
     public:
         ~SurfaceCacheSceneGI();
 
-        RenderCore::RenderGraphTextureRef AddPasses(RenderCore::RenderGraphBuilder& builder, Scene& scene,
+        SurfaceCacheMaterialParameters AddMaterialPasses(RenderCore::RenderGraphBuilder& builder, Scene& scene,
             const Engine::SceneView& view, const GBufferInputParameters& gbuffer);
+        void AddPasses(RenderCore::RenderGraphBuilder& builder, Scene& scene, const Engine::SceneView& view,
+            const GBufferInputParameters& gbuffer, const SurfaceCacheMaterialParameters& material,
+            RenderCore::RenderGraphTextureRef base, RenderCore::RenderGraphTextureRef output, bool bReflections);
         void MarkSubmitted(const RHI::RHIFence& fence) { m_LastUse = fence; }
 
     private:
