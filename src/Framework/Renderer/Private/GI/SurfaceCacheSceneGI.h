@@ -15,18 +15,13 @@ namespace Renderer
     class SurfaceCacheSceneGI
     {
     public:
-        ~SurfaceCacheSceneGI();
-
         SurfaceCacheMaterialParameters AddMaterialPasses(RenderCore::RenderGraphBuilder& builder, Scene& scene,
             const Engine::SceneView& view, const GBufferInputParameters& gbuffer);
         void AddPasses(RenderCore::RenderGraphBuilder& builder, Scene& scene, const Engine::SceneView& view,
             const GBufferInputParameters& gbuffer, const SurfaceCacheMaterialParameters& material,
             RenderCore::RenderGraphTextureRef base, RenderCore::RenderGraphTextureRef output, bool bReflections);
-        void MarkSubmitted(const RHI::RHIFence& fence) { m_LastUse = fence; }
 
     private:
-        void WaitForLastUse();
-
         SurfaceCacheMaterial m_Material;
         SurfaceCacheDirectLighting m_DirectLighting;
         std::unique_ptr<SurfaceCacheRadiosity> m_Radiosity;
@@ -35,7 +30,6 @@ namespace Renderer
         ScreenProbeFilter m_Filter;
         std::vector<SurfaceCacheLight> m_Lights;
         Core::UInt2 m_FilterSize{};
-        RHI::RHIFence m_LastUse{};
         bool m_bReportedInvalidCapture = false;
     };
 

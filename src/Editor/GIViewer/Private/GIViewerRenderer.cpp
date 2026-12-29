@@ -42,6 +42,7 @@ namespace Editor
         std::unique_ptr<VoxelLighting> Voxels;
         std::unique_ptr<ScreenProbeFilter> ProbeFilter;
         std::unique_ptr<GIRayTracingScene> HardwareScene;
+        RHI::RHIFence HardwareTraceFence{};
         GIViewerInspection Inspection;
         LumenViewerDebugInfo DebugInfo;
         bool bHardwareActive = false;
@@ -55,7 +56,6 @@ namespace Editor
         bool bWorldCacheUsesRadiosity = false;
         std::vector<SurfaceCacheLight> Lights;
         Scene* CachedScene = nullptr;
-        RenderCore::RenderTexture* LastOutput = nullptr;
         bool bCaptureScheduled = false;
     };
 
@@ -170,20 +170,6 @@ namespace Editor
                 cmd.Dispatch((size.X + 7) / 8, (size.Y + 7) / 8, 1);
             });
             return true;
-        }
-
-        void WaitForTexture(RenderCore::RenderTexture* texture)
-        {
-            if (!texture || !RHI::GRHIApi)
-            {
-                return;
-            }
-
-            const auto fence = texture->GetTracker().GetLastAccessFence();
-            if (fence.Value != 0)
-            {
-                RHI::GRHIApi->GetQueue(fence.QueueType)->WaitValue(fence.Value);
-            }
         }
 
         void SetSourceInfo(LumenViewerDebugInfo& info, RenderGraphTextureRef texture, bool bSecondary = false)
@@ -335,18 +321,24 @@ namespace Editor
 
     GIViewerRenderer::~GIViewerRenderer()
     {
-        Reset(m_State ? m_State->LastOutput : nullptr);
+        Reset();
     }
 
-    void GIViewerRenderer::Reset(RenderCore::RenderTexture* lastOutput)
+    void GIViewerRenderer::Reset()
     {
         if (!m_State)
         {
             return;
         }
 
-        WaitForTexture(lastOutput ? lastOutput : m_State->LastOutput);
         m_State->Inspection.Reset();
+        // Vulkan destroys the viewer's BLAS/TLAS immediately. These handles are not RDG textures or buffers.
+        auto& fence = m_State->HardwareTraceFence;
+        if (fence.Value && RHI::GRHIApi)
+        {
+            RHI::GRHIApi->GetQueue(fence.QueueType)->WaitValue(fence.Value);
+            fence = {};
+        }
         m_State->DebugInfo = {};
         m_State->HardwareScene.reset();
         m_State->bHardwareActive = false;
@@ -370,7 +362,6 @@ namespace Editor
         }
 
         m_State->CachedScene = nullptr;
-        m_State->LastOutput = nullptr;
         m_State->bCaptureScheduled = false;
     }
 
@@ -401,10 +392,9 @@ namespace Editor
 
         if (m_State->CachedScene && m_State->CachedScene != scene)
         {
-            Reset(output);
+            Reset();
         }
 
-        m_State->LastOutput = output;
         auto& info = m_State->DebugInfo;
         const auto initDebugInfo = [&]
         {
@@ -513,11 +503,10 @@ namespace Editor
         std::ranges::sort(instances, {}, &SurfaceCacheMeshInstance::InstanceID);
         if (m_State->Material && !SameInstances(m_State->Material->GetInstances(), instances))
         {
-            // Reset waits for the old preview before invalidating resources. Geometry can keep its BLAS.
+            // Geometry can keep its BLAS when rebuilding the Surface Cache.
             auto hardwareScene = std::move(m_State->HardwareScene);
-            Reset(output);
+            Reset();
             m_State->HardwareScene = std::move(hardwareScene);
-            m_State->LastOutput = output;
             initDebugInfo();
         }
         if (!m_State->Material)
@@ -879,8 +868,12 @@ namespace Editor
         return m_State->Inspection.GetSample();
     }
 
-    void GIViewerRenderer::EndDebugFrame()
+    void GIViewerRenderer::EndDebugFrame(RenderCore::RenderTexture& output)
     {
         m_State->Inspection.End();
+        if (m_State->bHardwareActive)
+        {
+            m_State->HardwareTraceFence = output.GetTracker().GetLastAccessFence();
+        }
     }
 }

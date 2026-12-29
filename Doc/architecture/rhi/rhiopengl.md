@@ -129,7 +129,7 @@ HLSL
 
 ### 5.2 参数绑定
 
-`SetBatchedShaderParameters()` 将参数数据复制进命令 lambda，执行时由 `ApplyShaderParameters()` 绑定；参数容器复制并不等于资源对象生命周期已延长。
+`SetBatchedShaderParameters()` 将参数数据复制进命令 lambda，执行时由 `ApplyShaderParameters()` 绑定；录制上下文还持有参数资源和附件，直到 worker 执行完本批命令。详见 [队列同步与资源寿命](../../key_implemetion/performance/02-rhi-queues-and-sync.md)。
 
 | RHI 参数 | 当前 OpenGL 映射 |
 | --- | --- |

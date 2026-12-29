@@ -3,7 +3,6 @@
 #include "PrimitiveComponent.h"
 #include "RenderGraphBuilder.h"
 #include "RenderThread.h"
-#include "RHIApi.h"
 #include "SceneInterface.h"
 #include "Transform.hpp"
 #include "BVH.hpp"
@@ -18,25 +17,11 @@ namespace Editor
         Reset();
     }
 
-    void GIViewerPreview::WaitForLastDraw()
-    {
-        if (!m_Color || !RHI::GRHIApi)
-        {
-            return;
-        }
-
-        const auto fence = m_Color->GetTracker().GetLastAccessFence();
-        if (fence.Value != 0)
-        {
-            RHI::GRHIApi->GetQueue(fence.QueueType)->WaitValue(fence.Value);
-        }
-    }
-
     void GIViewerPreview::Reset()
     {
         RenderCore::ExecuteSync("Release GI preview", [this]
         {
-            m_Renderer.Reset(m_Color.get());
+            m_Renderer.Reset();
             m_Color.reset();
         });
         m_CameraScene = nullptr;
@@ -162,7 +147,7 @@ namespace Editor
         {
             if (m_bResetCachePending)
             {
-                m_Renderer.Reset(m_Color.get());
+                m_Renderer.Reset();
                 m_bResetCachePending = false;
             }
             hasCache = RenderPreview(source, size, mode, bShowCardData, cardView, cardExposureEV, radiosity,
@@ -189,7 +174,6 @@ namespace Editor
         if (!m_Color || m_Color->GetRHI()->GetDesc().Width != static_cast<uint32_t>(size.X) ||
             m_Color->GetRHI()->GetDesc().Height != static_cast<uint32_t>(size.Y))
         {
-            WaitForLastDraw();
             RHI::RHITextureDesc desc;
             desc.Width = static_cast<uint32_t>(size.X);
             desc.Height = static_cast<uint32_t>(size.Y);
@@ -215,7 +199,7 @@ namespace Editor
             bShowCardData, cardView, cardExposureEV, radiosity, worldCache, bUseHardwareTracing, denoiser, inspectPixel,
             bProbeOverlay, bProbeOverlayNormal);
         builder.Execute();
-        m_Renderer.EndDebugFrame();
+        m_Renderer.EndDebugFrame(*m_Color);
         return hasCache;
     }
 }

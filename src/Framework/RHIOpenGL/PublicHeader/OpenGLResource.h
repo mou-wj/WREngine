@@ -10,7 +10,7 @@
 
 namespace RHIOpenGL
 {
-    class OpenGLTexture : public RHI::RHITexture
+    class OpenGLTexture : public RHI::RHITexture, public std::enable_shared_from_this<OpenGLTexture>
     {
     public:
         explicit OpenGLTexture(const RHI::RHITextureDesc& desc);
@@ -64,7 +64,7 @@ namespace RHIOpenGL
         Desc m_ViewInfo{};
     };
 
-    class OpenGLBuffer : public RHI::RHIBuffer
+    class OpenGLBuffer : public RHI::RHIBuffer, public std::enable_shared_from_this<OpenGLBuffer>
     {
     public:
         explicit OpenGLBuffer(const RHI::RHIBufferDesc& desc);
@@ -78,7 +78,7 @@ namespace RHIOpenGL
     };
     using OpenGLBufferSP = std::shared_ptr<OpenGLBuffer>;
 
-    class OpenGLShaderResourceView : public RHI::RHIShaderResourceView
+    class OpenGLShaderResourceView : public RHI::RHIShaderResourceView, public std::enable_shared_from_this<OpenGLShaderResourceView>
     {
     public:
         explicit OpenGLShaderResourceView(RHI::RHIViewableResource* resource, const RHI::RHITexSRVCreateInfo& desc);
@@ -100,7 +100,7 @@ namespace RHIOpenGL
     };
     using OpenGLShaderResourceViewSP = std::shared_ptr<OpenGLShaderResourceView>;
 
-    class OpenGLUnorderedAccessView : public RHI::RHIUnorderedAccessView
+    class OpenGLUnorderedAccessView : public RHI::RHIUnorderedAccessView, public std::enable_shared_from_this<OpenGLUnorderedAccessView>
     {
     public:
         explicit OpenGLUnorderedAccessView(RHI::RHIViewableResource* resource, const RHI::RHITexUAVCreateInfo& desc);
@@ -255,7 +255,7 @@ namespace RHIOpenGL
     };
     using OpenGLTessEvalShaderSP = std::shared_ptr<OpenGLTessEvalShader>;
 
-    class OpenGLSampler : public RHI::RHISampler
+    class OpenGLSampler : public RHI::RHISampler, public std::enable_shared_from_this<OpenGLSampler>
     {
     public:
         explicit OpenGLSampler(const RHI::RHISamplerDesc& desc);

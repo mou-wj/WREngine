@@ -67,7 +67,7 @@ RHIRayTracingTest 覆盖简单三角形、单一实例和基本 Shader 表。GIV
 
 [`GIRayTracingScene`](../../../src/Framework/Renderer/Private/GI/GIRayTracing.cpp) 由一个 Viewer 独占。控制线程按可见静态网格的 LOD0 RenderData 共享 BLAS，持有构建用的 Position 和重排过的 Index RHI Buffer。索引重排按 Section 范围读取 `FirstIndex` 和 `NumIndices`，将 `BaseVertexIndex` 加到每个索引。一个 BLAS 使用现有单三角形 Geometry 描述；三角形表与 BLAS 索引顺序一致，逐三角形存 Section 编号。TLAS 对每个实例存变换及稠密的 24 位 Vulkan 自定义索引，Instance 元数据映射回场景 ID、共享三角形起点和实例 Section 的 MaterialID 数组起点。场景引用范围与 Surface Cache 的可见静态网格快照一致，摄像机视锥外的对象仍可参与。
 
-摄像机变化复用所有加速结构。场景变换、材质代理和成员变化重建 TLAS 和实例元数据，仍使用已有 BLAS。删除最后一个引用的实例后移除对应 BLAS。Vulkan `SetInstancesDesc` 会重建原生实例数据与 TLAS，所以这一版使用 BUILD 更新实例集。Viewer 替换场景快照或关闭前，沿用预览输出纹理的末次访问 Fence 等待，输出依赖解析命中和 GPU 追踪。两次追踪沿同一 Graphics Queue 顺序提交；加速结构的 CPU 所有者及元数据在录制和提交期间保持不变。帧内调度标记代表已加入图，使用方须执行该图。
+摄像机变化复用所有加速结构。场景变换、材质代理和成员变化重建 TLAS 和实例元数据，仍使用已有 BLAS。删除最后一个引用的实例后移除对应 BLAS。Vulkan `SetInstancesDesc` 会重建原生实例数据与 TLAS，所以这一版使用 BUILD 更新实例集。Vulkan 直接销毁原生加速结构，BLAS 和 TLAS 没有作为 RDG 纹理或缓冲登记。Viewer 在硬件追踪帧记录依赖命中解析的预览输出 Fence，重置快照前等待该值。普通 SDF 帧不覆盖这个完成点。两次追踪沿同一 Graphics Queue 顺序提交；加速结构的 CPU 所有者及元数据在录制和提交期间保持不变。帧内调度标记代表已加入图，使用方须执行该图。
 
 | Pass | 资源职责 |
 | --- | --- |

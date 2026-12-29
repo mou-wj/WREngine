@@ -142,8 +142,8 @@ namespace Editor
         LumenViewerRayTracingInfo GetRayTracingInfo() const;
         const LumenViewerDebugInfo& GetDebugInfo() const;
         const LumenViewerDebugSample* GetDebugSample() const;
-        void EndDebugFrame();
-        void Reset(RenderCore::RenderTexture* lastOutput = nullptr);
+        void EndDebugFrame(RenderCore::RenderTexture& output);
+        void Reset();
 
     private:
         std::unique_ptr<GIViewerRendererState> m_State;

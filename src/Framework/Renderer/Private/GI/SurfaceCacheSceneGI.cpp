@@ -39,20 +39,6 @@ namespace Renderer
             "/GI/SceneIndirectLightingCompositeCS.sf", "MainCS", ERHIShaderFrequency::Compute);
     }
 
-    SurfaceCacheSceneGI::~SurfaceCacheSceneGI()
-    {
-        WaitForLastUse();
-    }
-
-    void SurfaceCacheSceneGI::WaitForLastUse()
-    {
-        if (m_LastUse.Value)
-        {
-            GRHIApi->GetQueue(m_LastUse.QueueType)->WaitValue(m_LastUse.Value);
-            m_LastUse = {};
-        }
-    }
-
     SurfaceCacheMaterialParameters SurfaceCacheSceneGI::AddMaterialPasses(RenderGraphBuilder& builder, Scene& scene,
         const Engine::SceneView& view, const GBufferInputParameters& gbuffer)
     {
@@ -70,7 +56,6 @@ namespace Renderer
         const Core::UInt2 size{desc.Width, desc.Height};
         if (bCaptureChanged || size != m_FilterSize)
         {
-            WaitForLastUse();
             m_Filter.Invalidate();
             m_FilterSize = size;
         }
@@ -123,7 +108,6 @@ namespace Renderer
         SurfaceCacheHemisphereParameters skyVisibility{};
         if (bUpdateLighting)
         {
-            WaitForLastUse(); // The update overwrites the shadow slices read by the previous graph.
             auto* skyMap = sky ? builder.RegisterExternalTexture("IBLSpecularTexture", sky) : nullptr;
             direct = m_DirectLighting.AddUpdatePasses(builder, m_Material, lights, nullptr, skyMap, &skyVisibility);
             m_Environment = sky;

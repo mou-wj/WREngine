@@ -18,6 +18,8 @@
 | [DirectX12Queue.cpp](../../../src/Framework/RHIDirectX12/Private/DirectX12Queue.cpp) | 原生 queue Signal 的 fence 值 | 完成值达到 LastSubmission 后 Complete 并允许复用 | allocator、descriptor heap、上传资源不可提前重置 |
 | [OpenGLQueue.cpp](../../../src/Framework/RHIOpenGL/Private/OpenGLQueue.cpp) | 每个逻辑 queue 分配的单调值 | in-flight 集合保护，worker 执行完后 FinishContextExecution | 当前完成值表示 worker 已调用 GL 命令，不是硬件 GPU fence |
 
+[OpenGL 上下文](../../../src/Framework/RHIOpenGL/Private/OpenGLContext.cpp) 录制图形和计算参数时，参数副本只含资源裸指针。上下文同时保留绑定的纹理、缓冲、采样器、SRV/UAV 及其底层资源和 RenderPass 附件。worker 在 `ExecuteNativeCommands` 执行完整批命令后清空这些引用，再归还上下文并推进完成值。仅在绑定时持有对象仍可能在后续 Draw 或 Dispatch 前触发删除。图上的资源屏障无法延长 CPU 对象寿命。
+
 OpenGL 图形上下文的顶点流缓存是借用的资源指针。复用上下文时，设置 PSO 只将布局标记为 dirty，Draw/DrawIndexed 在本次 SetStreamSource 命令完成后应用顶点属性。这样跨场景释放旧网格后，PSO 设置阶段不会读取旧缓存。调用方仍需在绘制时绑定有效且存活的顶点流。具体异常栈及修正见 [开发记录](../../dev/bugfix/故障与修复记录-2026-11-13.md#rdg-非-shader-访问回归参数元数据)。
 
 fence 必须理解为 `(QueueType, Value)`，不同队列的数值不能直接比较大小。相同 Value 不代表相同进度。

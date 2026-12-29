@@ -630,14 +630,7 @@ namespace RHIOpenGL
                 auto* glContext = dynamic_cast<OpenGLCommandContext*>(context);
                 if (glContext)
                 {
-                    for (const auto& command : glContext->GetNativeCommands())
-                    {
-                        if (command)
-                        {
-                            command();
-                            //CheckError();
-                        }
-                    }
+                    glContext->ExecuteNativeCommands();
                 }
             }
         }

@@ -8,19 +8,19 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 `GIViewerRendererState` 持有材质、直接光照、间接光照、世界探针缓存、屏幕历史和当前 `Scene*`。首次在非空场景选择 Cache 模式时，入口收集静态网格实例快照并捕获材质。需要光照时建立或更新直接图集。之后预览图用 `Register` 绑定持久 Cache，并按 Viewer 所选模式添加对应 Pass。图内 Probe、Query、Radiance 等结构化缓冲和预览用 GBuffer/depth 均由当前 Builder 创建，缓存 Atlas 由 GIViewer 持有的 Renderer 缓存对象管理，预览颜色目标由 GIViewerPreview 持有。
 
-切换场景、关闭 Viewer 或工程时，Renderer Reset 沿用预览颜色目标最后访问的 Fence 后释放缓存。调整预览尺寸时，Preview 等待后只替换颜色目标。输出完成点代表与之存在图依赖的访问，新增异步路径时需重新核对完成点。
+调整预览尺寸直接替换颜色目标。关闭或重建时，Viewer 只在有在途像素回读或硬件光追快照需要销毁时处理对应的完成点。[GIViewerInspection](../../../src/Editor/GIViewer/Private/GIViewerInspection.cpp) 正常逐帧查询回读缓冲的完成值，尚未完成就跳过本帧读取。重置时须先确认在途拷贝结束再解除映射。硬件追踪帧另存依赖追踪结果的输出完成值，保护未作为 RDG 资源登记的 BLAS 和 TLAS。
 
 ## 主场景的 Flux 编排
 
 `DefferedSceneRenderer::Build` 在渲染线程读取 `SceneSetting`。选择 Flux 时，当前 Renderer Scene 持有 `SurfaceCacheSceneGI`，延迟路径在 GBuffer 完成后先通过 `AddMaterialPasses` 确认捕获可用，再决定是否交由探针计算环境漫反射和延后镜面 IBL。已有的局部 Mesh SDF、World Radiance Cache 与 Screen Probe 产生漫反射间接光。主场景使用每张 Card 32×32 texel、每个 16×16 像素 Tile 一个屏幕探针、每探针 8 条射线、每帧最多更新 16 个世界探针，Radiosity 最多迭代 8 轮。合成读取基础光照和滤波后的间接光。Flux 有可用捕获时，屏幕和世界探针按可见方向采样天空，跳过原延迟漫反射 IBL。GIViewer 的探针合成沿用此分工。 [场景编排](../../../src/Framework/Renderer/Private/GI/SurfaceCacheSceneGI.cpp) · [使用约定](../../specification/renderer_spec.md#主场景的-gi-设置)
 
-缓存以排序后的实例 ID、变换、RenderData 和材质代理快照识别几何与材质变化。快照变化重建材质捕获及其依赖缓存，灯光变化或天空立方体对象切换更新缓存阴影、直接辐射并重置反弹、世界槽和屏幕历史。原位改写同一贴图需显式失效。视口尺寸变化退休上一帧的资源访问，再由滤波器重建对应尺寸的历史。在稳定帧中，RDG 通过已有 SRV/UAV 依赖编排工作，无 CPU 读回。RenderModule 在提交后记录场景颜色的最后访问 Fence，缓存重建、更新缓存阴影、切换方案或销毁时只等待该场景的完成点。
+缓存以排序后的实例 ID、变换、RenderData 和材质代理快照识别几何与材质变化。快照变化重建材质捕获及其依赖缓存，灯光变化或天空立方体对象切换更新缓存阴影、直接辐射并重置反弹、世界槽和屏幕历史。原位改写同一贴图需显式失效。视口尺寸变化使历史失效，滤波器按新尺寸重建历史。持续使用的图集、阴影与历史纹理按实际资源注册到 RDG，通过附件、SRV 和 UAV 声明读写。Builder 提交后将状态与完成点写回各自的 Tracker。主场景不读回这些结果，更新灯光、重捕获和切换方案均无需 CPU 等待场景颜色。异步后端还须保证执行时引用的对象仍然有效，见 [队列和资源寿命](02-rhi-queues-and-sync.md)。
 
 ## Radiosity 迭代与缓存失效
 
 [GIViewerRenderer](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) 在需要 Surface Cache 的模式下，以 InstanceID 对当前可见静态网格排序，对比标识、变换、RenderData 与不可变材质代理。任何一项变化都会退休旧图集并全量重捕获。需要光照时对比场景灯光快照，重新计算直接图集并将间接迭代数归零。重置按钮可单独清除间接历史，重建按钮可显式重捕获。相机移动与预览尺寸变化不改变世界空间 Card 的采样。
 
-每个 Viewer 独占 [SurfaceCacheRadiosity](../../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.h) 的两张间接图集。首次迭代分配图集。每帧最多安排一次迭代，读上一轮的外部 SRV 并写另一张外部 UAV，根据当前迭代数公布写入的图集。第零轮返回直接光照。失效只清零迭代数，第一次重新写入完整图集，旧内容不会被采样。预览图在控制线程串行构建和提交，图集替换前沿用上一输出纹理的最后访问 Fence。材质采样、SDF 查询、积分和 Viewer 输出通过 RDG 传递依赖，覆盖该阶段图集的使用。旧灯光只触发重新构图，现有 RDG 跟踪持久图集写入的前序访问。
+每个 Viewer 独占 [SurfaceCacheRadiosity](../../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.h) 的两张间接图集。首次迭代分配图集。每帧最多安排一次迭代，读上一轮的外部 SRV 并写另一张外部 UAV，根据当前迭代数公布写入的图集。第零轮返回直接光照。失效只清零迭代数，第一次重新写入完整图集，旧内容不会被采样。预览图在渲染线程串行构建和提交。材质采样、SDF 查询、积分和 Viewer 输出通过 RDG 传递依赖，覆盖该阶段图集的使用。旧灯光只触发重新构图，现有 RDG 跟踪持久图集写入的前序访问。
 
 启用天空且需更新直接光时，[AddSurfaceCacheHemispherePasses](../../../src/Framework/Renderer/Private/GI/SurfaceCacheRadiosity.cpp) 在直接光之前生成 Query 和 Hit。直接光读取未遮挡方向，首轮反弹复用同一对 SRV，读取命中方向。仅在当前图内传递描述，跨帧只保存光照图集。没有可复用的射线时，每迭代依次安排 `SurfaceCacheRadiosityRays`、`SurfaceCacheSDFQuery` 和 `SurfaceCacheRadiosityIntegrate`。Query 和 Hit 缓冲由当前 RenderGraph 负责。已有 GPU Query 结果缓存以输入缓冲名构造图内名称，使 Radiosity 与 Screen Probe 可各自追踪。Mesh Card 视图随后由 `LumenViewer.MeshCards` 在所有可见 Card 上显示迭代结果，屏幕探针视图则继续 Lookup/Gather/Integration。隐藏 Mesh Card 数据时，该视图跳过直接光照和 Radiosity 更新。连续两轮各自占据一张纹理，Delta 直接比较两者。黑色有效单元保留 alpha=1，空白处 alpha=0。
 
@@ -32,13 +32,13 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 控制线程生成本次节点状态与任务列表，上传到当前图的结构化缓冲。依次运行 `WorldRadianceCacheRays`、`SurfaceCacheSDFQuery`、`SurfaceCacheLightingLookup`、`WorldRadianceCacheStore`，光照查询结果用各自的输入名区分。状态里的有效位表示方向行已安排写入，当前图的 Atlas UAV→SRV 依赖保证消费者排在写入之后。未初始化槽的旧行不会被查询。上一图的资源状态和完成点沿用持久纹理的访问 Tracker。图集 Store 完成后，世界图集可视化和屏幕探针查表才读取数据。
 
-当前图的 Radiosity 先于依赖该图集的 Surface Cache 出射光查询。世界探针不作为 Radiosity 的输入。场景变更重建时退休旧资源，灯光、环境贴图、Radiosity 开关或重启变化时清除有效槽并重新分帧填充。常规反弹迭代通过周期刷新渐进传播。GIViewer 关闭时按预览输出的完成点退休资源。
+当前图的 Radiosity 先于依赖该图集的 Surface Cache 出射光查询。世界探针不作为 Radiosity 的输入。场景变更重建时退休旧资源，灯光、环境贴图、Radiosity 开关或重启变化时清除有效槽并重新分帧填充。常规反弹迭代通过周期刷新渐进传播。
 
 持久 GPU 图集逻辑占用约 243 KiB。状态上传每帧约 13.5 KiB，预算为 `B` 时刷新 `36 × B` 条世界射线。启用缓存的屏幕路径额外存放逐射线的范围修改副本（48 字节）与候选（16 字节）。 [算法说明](../algorithm/19-world-radiance-cache.md)
 
 ## 体素光照缓存
 
-`GIViewerRenderer` 按需持有 `VoxelLighting`，后者分配一张持久 `RGBA32F` 3D 纹理。逻辑空间为 `6 × 6 × 6 × 12 × 16 = 41,472` 字节（40.5 KiB），包含六组 Radiance 和六组深度/净空数据。`RegisterExternalTexture` 继承上一图对纹理的访问状态和 Fence，沿用 GIViewer 的预览输出 Fence 释放或退休资源。该路径无独立队列、阻塞等待或每帧 CPU 读回。 [资源实现](../../../src/Framework/Renderer/Private/GI/VoxelLighting.cpp) · [预览接入](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp)
+`GIViewerRenderer` 按需持有 `VoxelLighting`，后者分配一张持久 `RGBA32F` 3D 纹理。逻辑空间为 `6 × 6 × 6 × 12 × 16 = 41,472` 字节（40.5 KiB），包含六组 Radiance 和六组深度/净空数据。`RegisterExternalTexture` 继承上一图对纹理的访问状态和 Fence。该路径无独立队列、阻塞等待或每帧 CPU 读回。 [资源实现](../../../src/Framework/Renderer/Private/GI/VoxelLighting.cpp) · [预览接入](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp)
 
 `VoxelLightingInject` 在 World Atlas Store 后读取其 SRV 和节点状态并写 Volume UAV。它遍历粗层槽位，仅重算本帧刷新的有效节点，已更新的重叠槽保持原内容。无效节点同帧清空，可防止移动或失效以后查询旧世界坐标的数据。初次使用和暂停消费后重新启用时，从全部有效世界槽重注入。几何、灯光、环境或 Radiosity 来源变化沿用上游的失效和预算。常规 Radiosity 反弹变化随世界节点周期刷新逐步传递。
 
@@ -60,15 +60,15 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 `GIViewerPreview::Render` 在所有 Pass 添加后执行该图。StructuredBuffer 与纹理通过 RDG 参数元数据声明 SRV/UAV/RenderTarget 访问，由 RenderGraph 安排依赖与状态转换。屏幕间接光的消费者是 Viewer 自己的预览颜色。
 
-在 `Mesh Cards in Scene` 模式下，场景颜色完成后追加 `LumenViewer.MeshCards`。该 Pass 声明读取 Card 数据与当前通道所需的材质或光照图集，并以 Load/Store 写回预览颜色。Card 深度单独在当帧图内创建，专供这一 Pass 使用。当前轮及上一轮间接图集由 Radiosity 持有，通过 RDG 注册和 GPU 采样接续各自的访问依赖。该路径复用预览输出的完成点和关闭流程。 [Card 绘制和图集采样](../algorithm/16-surface-cache-material.md#三维-card-预览)
+在 `Mesh Cards in Scene` 模式下，场景颜色完成后追加 `LumenViewer.MeshCards`。该 Pass 声明读取 Card 数据与当前通道所需的材质或光照图集，并以 Load/Store 写回预览颜色。Card 深度单独在当帧图内创建，专供这一 Pass 使用。当前轮及上一轮间接图集由 Radiosity 持有，通过 RDG 注册和 GPU 采样接续各自的访问依赖。 [Card 绘制和图集采样](../algorithm/16-surface-cache-material.md#三维-card-预览)
 
 ## 屏幕历史与失效
 
-[ScreenProbeFilter](../../../src/Framework/Renderer/Private/GI/ScreenProbeFilter.cpp) 由预览 Renderer 按需持有，每个 Viewer 独立。两组 Ping-Pong 槽各有 `Lighting`、`Geometry` 和 `Moments` 三张 RGBA32F `RenderTexture`，共占每信号像素 96 字节。`Lighting` 保存线性漫反射间接光 RGB 和历史长度，`Geometry` 保存世界法线 RGB 和设备深度，负深度表示无效。`Moments` 的前三个分量存亮度的一阶矩、二阶矩和方差。CPU 保留前一帧的 VP、逆 VP、相机位置及读写槽状态。图在预览控制线程串行构建并提交，历史通过 `RegisterExternalTexture` 让 RDG 接续上次访问 Fence 和资源状态。同一帧读上一槽，写当前槽，空间 Pass 等待当前槽 UAV 并以 SRV 读取。预览输出的完成点覆盖这一依赖链。
+[ScreenProbeFilter](../../../src/Framework/Renderer/Private/GI/ScreenProbeFilter.cpp) 由预览 Renderer 按需持有，每个 Viewer 独立。两组 Ping-Pong 槽各有 `Lighting`、`Geometry` 和 `Moments` 三张 RGBA32F `RenderTexture`，共占每信号像素 96 字节。`Lighting` 保存线性漫反射间接光 RGB 和历史长度，`Geometry` 保存世界法线 RGB 和设备深度，负深度表示无效。`Moments` 的前三个分量存亮度的一阶矩、二阶矩和方差。CPU 保留前一帧的 VP、逆 VP、相机位置及读写槽状态。图在渲染线程串行构建并提交，历史通过 `RegisterExternalTexture` 让 RDG 接续上次访问 Fence 和资源状态。同一帧读上一槽，写当前槽，空间 Pass 等待当前槽 UAV 并以 SRV 读取。
 
-多轮空间滤波的中间颜色是 RDG 瞬时纹理，每轮分别声明当前输入 SRV 和下一输出 UAV。切换方差路径或变化信号、GBuffer 尺寸会使旧历史失效。信号尺寸变化时重建历史槽，GIViewer 在覆盖预览纹理前等待旧颜色关联的提交 Fence。关闭 Viewer 复用既有的预览资源退休流程。
+多轮空间滤波的中间颜色是 RDG 瞬时纹理，每轮分别声明当前输入 SRV 和下一输出 UAV。切换方差路径或变化信号、GBuffer 尺寸会使旧历史失效。信号尺寸变化时按新尺寸重建历史槽。
 
-分辨率变化时，Preview 沿用上一输出的完成点替换颜色目标，下一次滤波按新尺寸重新分配历史。关闭 Viewer、工程或替换缓存实例时，`GIViewerRenderer::Reset` 沿用预览输出 Fence 退休历史。失效只标记旧历史不可读，首帧绑定已有白纹理作为未访问占位，并完整覆盖当前槽。若准备时域参数后放弃提交，复用前需调用 `Invalidate()`。
+失效只标记旧历史不可读，首帧绑定已有白纹理作为未访问占位，并完整覆盖当前槽。若准备时域参数后放弃提交，复用前需调用 `Invalidate()`。
 
 场景实例或材质代理快照变化、灯光快照变化、环境贴图对象变化、重建 Surface Cache、Radiosity 重启及来源开关变化会重置历史。跳过滤波模式、预览尺寸变化以及帧间相机位置变化超过 8 个世界单位也会使上一结果失效。普通 Radiosity 更新和当帧有预算的世界探针刷新降低权重上限，几何与亮度条件继续逐像素生效。未单独为屏幕历史增加 GPU 等待或回收接口。 [重投影算法](../algorithm/20-gi-temporal-spatial-filter.md)
 
@@ -78,7 +78,7 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 GIViewer 反射模式调用 [DefferedSceneRenderer::BuildWithDeferredSpecular](../../../src/Framework/Renderer/Private/DefferedSceneRenderer.cpp)。此单视图入口在已有 GBuffer 和直接光计算后，只保留漫反射 IBL 到 `DeferredColor`。后续 Pass 为 `ReflectionScreenTrace`、`SurfaceCacheSDFQuery`、`SurfaceCacheLightingLookup`、`ReflectionResolve`，合成视图最后绘制天空。GIViewer 的通用预览使用 `BuildScreenSpacePreview`，独立于主场景的 GI 设置。
 
-`ReflectionScreenTrace` 从 GBuffer 写屏幕交点和 `SurfaceCacheQuery`。剩余射线交给 `AddGITracePasses`，按当前配置走 Mesh SDF 或 Vulkan 硬件命中，再由 Lighting Lookup 读取持久 Card 图集。`AddReflectionTracePasses` 准备解算输入。合成选择 `ReflectionResolve`，分项视图选择 `GIViewer.Reflection`，两者择一写预览颜色。硬件排列重新计算光源直接 PBR，复用 Surface Cache 阴影图和 Radiosity 间接漫反射。可选世界探针和环境片段沿用原来的回退。追踪、解析与 Resolve 通过 SRV/UAV 跟踪，无 CPU 读回依赖。Viewer 关闭和快照替换沿用预览颜色的最后访问 Fence。 [硬件追踪资源与 Pass](07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg)
+`ReflectionScreenTrace` 从 GBuffer 写屏幕交点和 `SurfaceCacheQuery`。剩余射线交给 `AddGITracePasses`，按当前配置走 Mesh SDF 或 Vulkan 硬件命中，再由 Lighting Lookup 读取持久 Card 图集。`AddReflectionTracePasses` 准备解算输入。合成选择 `ReflectionResolve`，分项视图选择 `GIViewer.Reflection`，两者择一写预览颜色。硬件排列重新计算光源直接 PBR，复用 Surface Cache 阴影图和 Radiosity 间接漫反射。可选世界探针和环境片段沿用原来的回退。追踪、解析与 Resolve 通过 SRV/UAV 跟踪，无 CPU 读回依赖。硬件追踪快照的释放由 Viewer 单独处理。 [硬件追踪资源与 Pass](07-ray-tracing-as-and-sbt.md#giviewer-场景快照与-rdg)
 
 每像素的反射中间资源包括 16 字节屏幕交点、48 字节查询、80 字节通用命中和 48 字节光照记录，共 192 字节。硬件分支的原始命中额外占 32 字节。1080p 的逻辑总量分别约 379.7 MiB 和 443.0 MiB，另有已有延迟底色、GBuffer 和持久资源。实际峰值由 RDG 生命周期及对齐决定。GIViewer 对反射分辨率按比例设 1920×1080 上限。 [反射算法](../algorithm/21-hybrid-reflections.md)
 

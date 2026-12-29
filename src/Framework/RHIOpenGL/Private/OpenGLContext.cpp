@@ -435,9 +435,70 @@ namespace RHIOpenGL
     {
     }
 
+    void OpenGLCommandContext::ExecuteNativeCommands()
+    {
+        for (const auto& command : _nativeCommands)
+        {
+            if (command)
+            {
+                command();
+            }
+        }
+        _nativeCommands.clear();
+        _commandResources.clear();
+    }
+
+    void OpenGLCommandContext::RetainShaderResources(const RHI::RHIBatchedShaderParameters& parameters)
+    {
+        // Recorded bindings contain raw pointers. A view also borrows its underlying resource.
+        const auto retainView = [this](auto* view)
+        {
+            RetainResource(view);
+            if (view->IsBuffer())
+            {
+                RetainResource(static_cast<OpenGLBuffer*>(view->GetResource()));
+            }
+            else
+            {
+                RetainResource(static_cast<OpenGLTexture*>(view->GetResource()));
+            }
+        };
+        using Type = RHI::RHIShaderResourceParameter::EType;
+        for (const auto& binding : parameters.ResourceParameters)
+        {
+            auto* resource = binding.Resource;
+            if (!resource)
+            {
+                continue;
+            }
+
+            switch (binding.Type)
+            {
+            case Type::Texture:
+                RetainResource(static_cast<OpenGLTexture*>(resource));
+                break;
+            case Type::SRV:
+                retainView(static_cast<OpenGLShaderResourceView*>(resource));
+                break;
+            case Type::UAV:
+                retainView(static_cast<OpenGLUnorderedAccessView*>(resource));
+                break;
+            case Type::UniformBuffer:
+                RetainResource(static_cast<OpenGLBuffer*>(resource));
+                break;
+            case Type::Sampler:
+                RetainResource(static_cast<OpenGLSampler*>(resource));
+                break;
+            default:
+                break;
+            }
+        }
+    }
+
     void OpenGLCommandContext::Begin()
     {
         _nativeCommands.clear();
+        _commandResources.clear();
         _uboCache.Reset();
     }
 
@@ -574,6 +635,7 @@ namespace RHIOpenGL
 
     void OpenGLComputeContext::SetBatchedShaderParameters(RHI::RHIComputeShader* shader, const RHI::RHIBatchedShaderParameters& parameter)
     {
+        RetainShaderResources(parameter);
         _nativeCommands.emplace_back([this, shader, parameter]()
         {
             RHI::RHIBatchedShaderParameters parameterCopy = parameter;
@@ -600,6 +662,7 @@ namespace RHIOpenGL
     }
     void OpenGLGraphicContext::SetBatchedShaderParameters(RHI::RHIGraphicShader* shader, const RHI::RHIBatchedShaderParameters& parameter)
     {
+        RetainShaderResources(parameter);
         _nativeCommands.emplace_back([this, shader, parameter]()
         {
             (void)shader; // shader 类型当前未被绑定逻辑使用
@@ -762,6 +825,13 @@ namespace RHIOpenGL
 
     void OpenGLGraphicContext::BeginRenderPass(const RHI::RHIRenderPassInfo& renderPassInfo)
     {
+        const auto& attachments = renderPassInfo.RenderTargets;
+        for (uint8_t i = 0; i < attachments.NumColorAttachments; ++i)
+        {
+            RetainResource(static_cast<OpenGLTexture*>(attachments.ColorAttachments[i].Texture));
+            RetainResource(static_cast<OpenGLTexture*>(attachments.ColorAttachments[i].ResolveTarget));
+        }
+        RetainResource(static_cast<OpenGLTexture*>(attachments.DepthStencil.Texture));
         m_RenderPassInfo = renderPassInfo;
         _nativeCommands.emplace_back([this, renderPassInfo]()
         {

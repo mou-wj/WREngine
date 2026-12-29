@@ -252,11 +252,23 @@ namespace RHIOpenGL
         void BlitTexture(RHI::RHITexture* src, RHI::RHITexture* dst, const RHI::RHIBlitTextureDesc& blitDesc) override;
 
         OpenGLQueue* GetQueue() const { return _queue; }
-        const std::vector<std::function<void()>>& GetNativeCommands() const { return _nativeCommands; }
+        void ExecuteNativeCommands();
         void EnqueueReadback(std::function<void()> readback) { _nativeCommands.emplace_back(std::move(readback)); }
 
     protected:
         std::vector<std::function<void()>> _nativeCommands;
+        std::vector<std::shared_ptr<RHI::RHIResource>> _commandResources;
+
+        template<typename T>
+        void RetainResource(T* resource)
+        {
+            if (resource)
+            {
+                _commandResources.emplace_back(resource->shared_from_this());
+            }
+        }
+
+        void RetainShaderResources(const RHI::RHIBatchedShaderParameters& parameters);
         void UploadUniformBufferData(const RHI::RHIBatchedShaderParameters& parameter);
         // Compute / Graphic 共用的资源绑定主体：上传 UBO、按 EType 分派
         // Texture / SRV / UAV / Sampler / UniformBuffer。shader 类型

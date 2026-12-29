@@ -32,7 +32,6 @@ namespace Editor
             const LumenViewerRadiositySettings& radiosity, const LumenViewerWorldCacheSettings& worldCache,
             bool bUseHardwareTracing, const LumenViewerDenoiserSettings& denoiser, std::optional<Core::UInt2> inspectPixel,
             bool bProbeOverlay, bool bProbeOverlayNormal);
-        void WaitForLastDraw();
         Core::Float3 OrbitDirection() const;
         std::unique_ptr<RenderCore::RenderTexture> m_Color;
         GIViewerRenderer m_Renderer;

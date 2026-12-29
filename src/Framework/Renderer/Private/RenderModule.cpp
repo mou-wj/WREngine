@@ -20,7 +20,6 @@
 #include "PrimitiveComponent.h"
 #include "Shape.h"
 #include "GBufferInfo.h"
-#include "GI/SurfaceCacheSceneGI.h"
 #include "Common.h"
 #include "HintRender.h"
 #include "TransparencyRender.h"
@@ -284,10 +283,6 @@ namespace Renderer {
         else
         {
             builder.Execute();
-        }
-        if (scene->m_SurfaceCacheGI)
-        {
-            scene->m_SurfaceCacheGI->MarkSubmitted(sceneColorTexture->GetTracker().GetLastAccessFence());
         }
         poolDepthTarget->MarkUsed(false);
         poolDepthPyramidTarget->MarkUsed(false);

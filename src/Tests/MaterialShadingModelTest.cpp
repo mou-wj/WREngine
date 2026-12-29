@@ -735,7 +735,7 @@ namespace Test
             auto& settings = scene->GetSceneSetting();
             uint64_t frame = 0;
             using Method = EGlobalIlluminationMethod;
-            const auto render = [&](bool enabled, Method method)
+            const auto submit = [&](bool enabled, Method method)
             {
                 settings.bEnableGlobalIllumination = enabled;
                 settings.GlobalIlluminationMethod = method;
@@ -754,7 +754,11 @@ namespace Test
                 family.BuildAllViews();
                 BeginRenderGraphCapture(++frame);
                 m_Renderer->BeginRender(&family);
-                auto graph = EndRenderGraphCapture();
+                return EndRenderGraphCapture();
+            };
+            const auto render = [&](bool enabled, Method method)
+            {
+                auto graph = submit(enabled, method);
                 Pixels pixels(Width * Height);
                 target.GetRenderTarget()->ReadData(pixels.data(), 0, 0);
                 return std::pair{std::move(graph), std::move(pixels)};
@@ -798,9 +802,19 @@ namespace Test
             const float bounce = CenterDifference(flux, disabled);
             Require(bounce > 0.001f, "Flux should contribute visible indirect lighting to the model");
 
+            // Keep the previous submissions in flight through relighting, recapture and shutdown.
+            light.SetIntensity(4);
+            scene->FlushPendingUpdates();
+            const auto relit = submit(true, Method::Flux);
+            Require(hasPass(relit, "SurfaceCacheDirectLighting") && !hasPass(relit, "SurfaceCacheClear"),
+                "Changing only the light should reuse the Flux material capture");
+            light.SetIntensity(8);
+            scene->FlushPendingUpdates();
+            Require(hasPass(submit(true, Method::Flux), "SurfaceCacheDirectLighting"),
+                "Consecutive light edits should update Flux without an intervening readback");
             donor.SetWorldLocation({-0.95f, 0, 0});
             scene->FlushPendingUpdates();
-            Require(hasPass(render(true, Method::Flux).first, "SurfaceCacheClear"),
+            Require(hasPass(submit(true, Method::Flux), "SurfaceCacheClear"),
                 "Moving an instance should rebuild the Flux capture");
             const auto [disabledAgainGraph, disabledAgain] = render(false, Method::Flux);
             Require(hasPass(disabledAgainGraph, "SceneGI.CopyBaseLighting") && !hasPass(disabledAgainGraph, "ScreenProbeIntegration"),
