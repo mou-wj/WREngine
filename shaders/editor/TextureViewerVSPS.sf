@@ -5,9 +5,7 @@ TextureViewerOutput MainVS(uint id : SV_VertexID)
     TextureViewerOutput output;
     output.UV=float2((id<<1)&2,id&2);
     float2 position=output.UV*2-1;
-#if VIEWER_FLIP_Y
     position.y=-position.y;
-#endif
     output.Position=float4(position,0,1);
     return output;
 }

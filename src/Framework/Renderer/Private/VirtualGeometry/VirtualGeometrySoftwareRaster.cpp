@@ -26,7 +26,6 @@ namespace Renderer
     SHADER_PARAMETER(float, SoftwareClusterPixels)
     SHADER_PARAMETER(uint32_t, RasterMode)
     SHADER_PARAMETER(uint32_t, RoutingClusterCount)
-    SHADER_PARAMETER(uint32_t, NativeZeroToOne)
     END_SHADER_PARAMETER_STRUCT(VirtualGeometryRasterRoutingParameters)
 
     BEGIN_SHADER_PARAMETER_STRUCT(VirtualGeometrySoftwareClearParameters)
@@ -48,8 +47,6 @@ namespace Renderer
     SHADER_PARAMETER(Core::Int2, SoftwareViewOrigin)
     SHADER_PARAMETER(Core::Int2, SoftwareViewSize)
     SHADER_PARAMETER(Core::Int2, SoftwareTargetSize)
-    SHADER_PARAMETER(Core::Float2, NativeDepthScaleBias)
-    SHADER_PARAMETER(float, SoftwareScreenYSign)
     SHADER_PARAMETER(uint32_t, SubPixelBits)
     SHADER_PARAMETER(uint32_t, SoftwareFirstDraw)
     SHADER_PARAMETER(uint32_t, SoftwareClusterCount)
@@ -174,7 +171,6 @@ namespace Renderer
         p->SoftwareClusterPixels = settings.SoftwareClusterPixels;
         p->RasterMode = static_cast<uint32_t>(settings.Mode);
         p->RoutingClusterCount = static_cast<uint32_t>(resource.Clusters.size());
-        p->NativeZeroToOne = GShaderPlatform != ERHIShaderPlatform::OpenGL;
         Compute(builder, GShaderMap.GetShader<VirtualGeometryRoutingCS>(0), p, (p->RoutingClusterCount + 63) / 64);
         return result;
     }
@@ -217,10 +213,6 @@ namespace Renderer
         p->SoftwareViewOrigin = {view.Viewport.X, view.Viewport.Y};
         p->SoftwareViewSize = {view.Viewport.Width, view.Viewport.Height};
         p->SoftwareTargetSize = targets.Size;
-        const bool openGL = GShaderPlatform == ERHIShaderPlatform::OpenGL;
-        p->NativeDepthScaleBias = openGL ? Core::Float2{0.5f, 0.5f} : Core::Float2{1, 0};
-        // VulkanPendingGfxState negates viewport height; D3D12 also maps positive NDC Y upward.
-        p->SoftwareScreenYSign = openGL ? 1 : -1;
         p->SubPixelBits = GRHIApi->GetPlatformInfo().RasterSubPixelBits;
         p->SoftwareFirstDraw = firstDraw;
         p->SoftwareClusterCount = static_cast<uint32_t>(resource.Clusters.size());

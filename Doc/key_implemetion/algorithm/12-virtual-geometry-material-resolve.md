@@ -16,7 +16,7 @@ Triangle 的三个全局顶点下标为 VertexOffset 加 Indices[IndexOffset + P
 
 ## 属性恢复和梯度
 
-每个顶点先由 LocalToWorld 变换到世界空间，再由 ViewProjection 变换到裁剪空间。透视除法得到屏幕坐标，像素中心为整数坐标加 0.5。Vulkan/OpenGL 的当前原生 viewport 使用正 Y，DirectX12 使用负 Y，Shader 参数 ScreenYSign 明确表达此差异。
+每个顶点先由 LocalToWorld 变换到世界空间，再由 ViewProjection 变换到裁剪空间。透视除法得到屏幕坐标，像素中心为整数坐标加 0.5。三个后端均从视口左上角向下计行，`screenY = ViewOrigin.y + (1 - ndc.y) * ViewSize.y / 2`。
 
 以三角形屏幕边向量求面积和仿射重心坐标 λ。透视插值权重为 wi=(λi/clipWi)/Σ(λj/clipWj)。WorldPosition、UV 和切线属性使用该权重。法线使用 LocalToWorld 的逆转置，切线使用其线性变换。插值后重新归一化并正交化切线，结合切线 W 和变换行列式符号重建副切线。ViewDirection 从相机位置减 WorldPosition 得到。
 

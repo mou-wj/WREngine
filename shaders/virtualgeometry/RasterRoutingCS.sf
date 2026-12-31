@@ -19,8 +19,8 @@ bool CanRasterizeSoftware(uint offset)
     for (uint axis = 0; axis < 3; ++axis)
     {
         float3 row = RoutingLocalToClip[axis].xyz, wrow = RoutingLocalToClip[3].xyz;
-        float lower = axis == 2 && NativeZeroToOne != 0 ? clip.z : clip.w + clip[axis];
-        float3 lowerNormal = axis == 2 && NativeZeroToOne != 0 ? row : wrow + row;
+        float lower = axis == 2 ? clip.z : clip.w + clip[axis];
+        float3 lowerNormal = axis == 2 ? row : wrow + row;
         if (clip.w - clip[axis] <= sphere.w * length(wrow - row) + 1e-5 ||
             lower <= sphere.w * length(lowerNormal) + 1e-5)
         {

@@ -82,8 +82,6 @@ namespace Renderer
 
     BEGIN_SHADER_PARAMETER_STRUCT(HZBOcclusionTestParameters)
         SHADER_PARAMETER(Core::Float4x4, ViewProjection)
-        SHADER_PARAMETER(Core::Float2, DepthScaleBias)
-        SHADER_PARAMETER(float, ScreenYSign)
         SHADER_PARAMETER(float, NearClipZ)
         SHADER_PARAMETER(uint32_t, PrimitiveCount)
         SHADER_PARAMETER(uint32_t, MipCount)
@@ -113,10 +111,7 @@ namespace Renderer
         }
 
         auto* params = builder.AllocateParameter<HZBOcclusionTestParameters>();
-        const bool bOpenGL = GShaderPlatform == ERHIShaderPlatform::OpenGL;
         params->ViewProjection = viewProjection;
-        params->DepthScaleBias = bOpenGL ? Core::Float2{0.5f, 0.5f} : Core::Float2{1.0f, 0.0f};
-        params->ScreenYSign = bOpenGL ? 1.0f : -1.0f;
         params->NearClipZ = bDepthRangeZeroToOne ? 0.0f : -1.0f;
         params->PrimitiveCount = static_cast<uint32_t>(bounds->GetDesc().Size / sizeof(InstanceCullBounds));
         params->MipCount = depthPyramid->GetDesc().MipLevels;

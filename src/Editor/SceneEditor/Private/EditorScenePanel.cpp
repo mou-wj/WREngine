@@ -225,6 +225,23 @@ namespace Editor
                     settings.SelectionHighlight = static_cast<Engine::ESelectionHighlight>(highlight);
                 }
 
+                ImGui::SeparatorText("Ground");
+                ImGui::Checkbox("Ground surface", &settings.bDrawLand);
+                ImGui::SameLine();
+                ImGui::Checkbox("Grid", &settings.bDrawGrid);
+                ImGui::DragFloat("Height (Y)", &settings.LandHeight, 0.05f, 0, 0, "%.2f m");
+                if (settings.bDrawLand)
+                {
+                    auto& color = settings.LandBaseColor;
+                    float rgb[] = {color.X, color.Y, color.Z};
+                    if (ImGui::ColorEdit3("Base color", rgb))
+                    {
+                        color = {rgb[0], rgb[1], rgb[2]};
+                    }
+                    ImGui::SliderFloat("Roughness", &settings.LandRoughness, 0.0f, 1.0f);
+                    ImGui::SliderFloat("Metallic", &settings.LandMetallic, 0.0f, 1.0f);
+                }
+
                 ImGui::SeparatorText("Transparency");
                 const char* transparencyViews[]{"Composite", "Classification", "Sort order", "Refraction"};
                 int transparencyView = static_cast<int>(settings.TransparencyView);

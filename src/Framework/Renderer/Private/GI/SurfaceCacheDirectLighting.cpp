@@ -460,7 +460,6 @@ namespace Renderer
         const auto suffix = std::to_string(reinterpret_cast<uintptr_t>(this));
         SurfaceCachePunctualLightParameters parameters{};
         parameters.LightCount = uint32_t(m_LightData.size());
-        parameters.ShadowScreenYSign = GShaderPlatform == ERHIShaderPlatform::OpenGL ? 1.0f : -1.0f;
         parameters.Lights = ReadBuffer(builder, Upload(builder, m_LightData, "SurfaceCache.LightData." + suffix));
         parameters.Shadows = ReadBuffer(builder, Upload(builder, m_ShadowData, "SurfaceCache.ShadowSlices." + suffix));
         parameters.ShadowAtlas = builder.RegisterExternalTexture("SurfaceCache.Shadows." + suffix, m_ShadowAllocator->GetShadowAtlas());

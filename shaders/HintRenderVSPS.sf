@@ -38,6 +38,8 @@ HintGridInput MainGridVS(uint vertexId : SV_VertexID, uint instanceId : SV_Insta
     HintGridInput output;
     output.WorldPosition = float3(worldXZ.x,0,worldXZ.y);
     output.Position = mul(ViewProjection,float4(output.WorldPosition,1));
+    // Only bias the coplanar overlay. Grid lines never write scene depth.
+    output.Position.z -= GridSettings.w * output.Position.w;
     output.LineData = float4(alongZ ? float2(1,0) : float2(0,1),major ? 10 : GridSettings.x,axis ? 1 : 0);
     output.Color = axis ? (alongZ ? float4(0.12,0.9,0.2,0.95) : float4(1,0.12,0.12,0.95)) :
         major ? float4(0.55,0.55,0.58,0.65) : float4(0.35,0.35,0.38,0.4);

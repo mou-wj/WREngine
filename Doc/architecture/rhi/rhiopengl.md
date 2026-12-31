@@ -41,7 +41,7 @@
 
 `Shutdown()` 等待图形和计算逻辑队列的已提交条目执行完成，再停止 worker，最后释放平台引导上下文。它没有提供“任意线程、任意资源释放顺序都安全”的保证。资源和瞬态管理器应在有效上下文及 worker 存活期间清理。
 
-目前模块启动未检查 `Init()` 返回值后再设置加载状态；API 初始化失败后的 worker 启动和清理也需要进一步检查。平台信息中的深度范围声明，仍需与实际 GL 裁剪/深度配置核对，不能仅凭该字段认定投影约定已完整落实。
+初始化失败时不启动 worker。模块释放 API 并将失败传回启动流程，防止后续模块在缺少有效上下文时提交命令。
 
 ---
 
@@ -49,7 +49,7 @@
 
 ### 3.1 引导上下文
 
-`OpenGLPlatformSurport.cpp` 创建隐藏引导窗口和临时 WGL context，用其加载函数，再尝试创建 OpenGL 4.3 core context。初始化结束时主线程释放 current，由 worker 通过 `InitializeWorkerPlatformContext()` 接管常驻引导上下文。
+[OpenGLPlatformSurport.cpp](../../../src/Framework/RHIOpenGL/Private/OpenGLPlatformSurport.cpp) 在隐藏窗口上创建临时 WGL 上下文，加载创建 4.3 核心上下文所需的函数。最终绘制上下文加载 GLAD 后，ConfigureClipControl 设置并核对 GL_UPPER_LEFT 和 GL_ZERO_TO_ONE。4.5 以前的上下文须提供 GL_ARB_clip_control，按扩展入口加载。该状态属于上下文。主线程解除绑定后，worker 经 InitializeWorkerPlatformContext 接管同一上下文，无需逐帧重设。[RHI 坐标与深度约定](../../key_implemetion/algorithm/03-transforms-frustum-and-depth.md#深度金字塔与坐标验证)
 
 交换链另外创建窗口对应的 `OpenGLPlatformContextWin32`，请求与引导上下文共享资源。呈现时切换到窗口 context，调用 `SwapBuffers()` 后解除 current，队列管理器再恢复 worker 的默认 context。
 
@@ -196,7 +196,7 @@ CopyTexture 主要沿二维图像路径执行 `glCopyImageSubData`；BlitTexture
 
 `OpenGLSwapchain` 用三个普通 `OpenGLTexture` 模拟 RHI 可获取的 back-buffer slot，并为窗口创建共享 WGL context。Acquire 返回当前内部纹理及软件 ReadySync；这里没有 DXGI/Vulkan 式的原生交换链图像 acquire。
 
-呈现由队列管理器加入图形逻辑队列：切到窗口 context，将当前内部纹理挂接到 framebuffer，再 blit 到窗口默认 framebuffer 并调用 `SwapBuffers()`，轮转内部纹理索引，最后恢复 worker 的常驻 context。
+[OpenGLSwapchain::Present](../../../src/Framework/RHIOpenGL/Private/OpenGLQueue.cpp) 在图形队列切换到窗口上下文，把内部纹理挂到读取帧缓冲。纹理第 0 行是画面顶部，窗口默认帧缓冲第 0 行在底部。仅在此次 blit 将目标 Y 端点设为高度和 0，然后 SwapBuffers，恢复 worker 的绘制上下文。纹理复制、Resolve 和读回保持行序。
 
 当前内部纹理尺寸沿用传入的 width/height；窗口平台 context 虽查询客户区，但还没有统一为内部纹理和呈现范围的真实尺寸。Resize 会重建内部纹理，也没有完整的原生 GPU 完成同步。ReadySync 目前不能证明某个内部纹理的上一轮 GPU 使用已结束。
 

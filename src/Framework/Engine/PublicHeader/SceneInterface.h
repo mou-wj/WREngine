@@ -80,6 +80,13 @@ namespace Engine {
         // Borrowed light to visualize; nullptr draws no light hint. Remove the
         // light from its scene before destroying it so this reference is cleared.
         const LightComponent* LightHintTarget = nullptr;
+
+        // The surface and the optional grid share the same world-space XZ plane.
+        bool bDrawLand = false;
+        float LandHeight = 0.0f;
+        Core::Float3 LandBaseColor{0.42f, 0.42f, 0.42f};
+        float LandRoughness = 0.85f;
+        float LandMetallic = 0.0f;
     };
 
     enum class EScenePickFilter : uint8_t { Meshes, Lights, All };

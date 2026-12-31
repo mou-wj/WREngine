@@ -22,7 +22,7 @@ ImSlateRenderer 的三个鼠标入口继续各投递原有 IO 事件，然后做
 
 后端拼接所有 CmdList 的顶点与索引，使用 uint32 索引并烘焙 vertexBase + draw.VtxOffset；绘制时 FirstIndex=indexBase+IdxOffset，避免大 draw list 溢出 16 位索引。
 
-UI 的 DisplayPos/DisplaySize 变换为裁剪坐标；屏幕剪裁先减 DisplayPos，再乘实际 framebuffer 与 DisplaySize 的比例，floor 左上、ceil 右下，限制在 target 尺寸内。OpenGL scissor 的 y 使用 `height-bottom`，其他后端使用 top。窗口 DPI、swapchain 尺寸钳制和 UI 尺寸不能假定始终相等。
+UI 的 DisplayPos/DisplaySize 变换为裁剪坐标；屏幕剪裁先减 DisplayPos，再乘实际 framebuffer 与 DisplaySize 的比例，floor 左上、ceil 右下，限制在 target 尺寸内。所有后端的 Scissor 传入 `(left, top, right-left, bottom-top)`。窗口 DPI、swapchain 尺寸钳制和 UI 尺寸不能假定始终相等。
 
 UserCallback 之后恢复 pipeline、顶点绑定和投影状态；ResetRenderState callback 单独处理。回调不是允许任意库在错误线程直接调用图形 API 的通用互操作契约。
 
@@ -160,7 +160,9 @@ Shader VS 使用生成的 EditorTranslationVertexParameters 虚拟头，PS 保�
 
 同一图 Pass 的七档参数引用相同的两项 SRV 和颜色/深度附件，首档参数作为 RDG 依赖声明；网格使用 RGB 写掩码和源 Alpha 混合，Load_Store 叠加在全部场景扩展之后，保持颜色附件已有的 Alpha；闭包捕获 arena 中的绘制记录，每档调用 SetShaderParameters/Draw。上传 Pass 登记 TransferDest，再与绘制的 RDGBuffer_SRV 建立依赖和转换；AddUploadPass 在登记前保留描述符、登记后清空原列表，Buffer SRV 元数据分类也已更正，具体根因见下方 RDG 专题。绘制的最后使用 Fence 仍由 Builder 在提交处维护，TransientAllocator 依完成值回收 GPU 包装；不另加 WaitIdle、Fence 等待或保活容器。VS 工作量随每块 c/s 增长，PS 将投影密度与距离衰减相乘；没有全屏逆投影、SV_Depth、通用批处理器、常驻缓冲池或 HS/DS。资源/上传限制另见 [RDG](03-rdg-execution-and-state.md) 与 [内存](04-memory-and-transient-resources.md)，公式及分界退化见 [网格算法](../algorithm/03-transforms-frustum-and-depth.md)。未作性能基准。现有 RDG Pass 裸指针回收缺口仍不在本次重构范围。
 
-Hint 开关与目标统一保存在每个 [SceneInterface 的 SceneSetting](../../../src/Framework/Engine/PublicHeader/SceneInterface.h) 值对象中。SceneEditor::Initialize 开启网格和光源提示，Select 只回写借用的 LightHintTarget。Renderer::BeginRender 在控制线程复制一份设置，对各视图按开关加入目标光源 Hint，再执行上层 DrawExtensions，全部扩展完成后再为各视图加入网格，最后仍只调用原有 builder.Execute。光源参数在 AddLightPass 构图时复制，异步命令闭包不读取设置或组件指针；Scene::RemoveLight 在删除入口清空匹配目标，随后沿用 Remove/Flush 再销毁组件的顺序。关闭、删除和清除选择后不保留目标。没有锁、额外 Fence 等待、自动保活或新增管理器；设置变更与构图必须串行，此接口未承诺跨线程修改安全。SceneEditor 的 CMake 和 apps.json 直接 Renderer 依赖均已移除，应用仍加载其运行时实现，由 Editor→SlateRHIRenderer→Renderer 的现有启动顺序保证生命周期。
+Hint 开关与目标统一保存在每个 [SceneInterface 的 SceneSetting](../../../src/Framework/Engine/PublicHeader/SceneInterface.h) 值对象中。SceneEditor::Initialize 开启网格和光源提示，Select 只回写借用的 LightHintTarget。RenderModule::BeginRender 同步派发到渲染线程，在构图前读取设置，对各视图按开关加入目标光源 Hint，再执行上层 DrawExtensions，全部扩展完成后再为各视图加入网格，最后仍只调用原有 builder.Execute。光源参数在 AddLightPass 构图时复制，异步命令闭包不读取设置或组件指针；Scene::RemoveLight 在删除入口清空匹配目标，随后沿用 Remove/Flush 再销毁组件的顺序。关闭、删除和清除选择后不保留目标。设置变更与构图必须串行，此接口未承诺跨线程修改安全。SceneEditor 的 CMake 和 apps.json 直接 Renderer 依赖均已移除，应用仍加载其运行时实现，由 Editor→SlateRHIRenderer→Renderer 的现有启动顺序保证生命周期。
+
+[LandManager](../../../src/Framework/Renderer/Private/LandManager.cpp) 首次启用实体时共享内置平面的 StaticMeshRenderData，组件持有本场景网格及其独立材质。修改颜色或粗糙度只更新材质参数。开关、移动或扩展实体会改变代理，[Scene::UpdateLand](../../../src/Framework/Renderer/Private/Scene.cpp) 在提交前同步重建实例索引和变换块，标记投影光源需要更新，并失效超分历史。普通组件后续增删时也在实例表末尾追加当前地面。关闭实体即移除代理，保留组件供下次开启，场景销毁时释放。网格无需创建实体，也不会写入阴影图。
 
 Scene::AddLight 对天空光在同一 pending-command mutex 范围内扫描现有灯光及待处理 Add/Remove，推导队列执行后的有效天空光；同一对象重复注册不再排队，第二个对象在改变 owner 或入队前抛出 invalid_argument。先 Remove 当前对象再 Add 新对象可在同一 Flush 中替换。复杂度 O(灯光数+待处理命令数)，只发生在天空光注册；没有新增单例、活动光源缓存或全局锁。mutex 保护队列检查及入队，不把它表述为 Flush 注册表和任意场景操作已支持并发调用，继续沿用原场景线程约定。
 

@@ -186,7 +186,6 @@ namespace Renderer
 
 
     BEGIN_SHADER_PARAMETER_STRUCT(DepthShadowPassPSParameters)
-        SHADER_PARAMETER(Core::Float3, CameraWorldPosition)
         SHADER_PARAMETER_RENDER_TARGET_BINDING_SLOTS(renderTargetSlots)
     END_SHADER_PARAMETER_STRUCT(DepthShadowPassPSParameters)
    

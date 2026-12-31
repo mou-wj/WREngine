@@ -6,7 +6,7 @@
 
 Shadow mapping 先从光源视角存最近表面深度；正常着色时将世界点投影到同一光源空间，比较 receiverDepth 与 shadowDepth，较远者被遮挡。光源 VP、写入深度、采样坐标和 bias 的单位必须一致，不能把 clip 深度与世界距离比较。
 
-项目为 spot/directional 存 clip.z/clip.w，为 point 的 raw 模式存到光源位置的世界距离。输出 RG=(depth,depth²)，但当前 Shader 主要采样 .r 做比较，不是已完整实现方差阴影或 Chebyshev 上界。
+项目为 spot/directional 存 clip.z/clip.w，为 point 的 raw 模式存到光源位置的世界距离。不透明物体使用 90°、宽高比为 1 的 Cube 面投影，裁剪坐标 (x,y,w) 等于光源视图坐标 (x,y,-z)，因此它的长度就是径向深度。更换投影时需要重新检查这个等式。输出 RG=(depth,depth²)，但当前 Shader 主要采样 .r 做比较，不是已完整实现方差阴影或 Chebyshev 上界。
 
 ## 三种光源的资源
 
@@ -34,13 +34,19 @@ LightShadowInfoBuffer 和 AtlasAccessInfoBuffer 只在容量不足时重新分�
 
 SceneView::BuildSplitDepths 当前写 SplitDepths[0]=near、[4]=far，p=i/4，仍有固定 4 的假设，不能声称 CascadeCount 任意可配。根据各分段反投影视锥角点，转 light-view 空间后取边界得到正交范围；实际 minZ/maxZ 与 RH 深度约定见 [变换专题](03-transforms-frustum-and-depth.md)。
 
-着色时按 cameraDepth 在相邻 split 区间选择 cascade，再访问对应 VP 和纹理。深度是 view-space 距离还是投影深度必须沿调用方核对；源码选不到区间时可能 cascade==CascadeCount，也需要边界处理，不能假设总能落入合法段。
+[SceneParametersHelper](../../../shaders/core/SceneParametersHelper.sf) 传入相机到表面的欧氏距离。视锥按轴向分段，广角边缘的距离可能超过最后一段，未命中任何分段时按无阴影返回，避免越界读取矩阵。每盏方向光绑定一张 Texture2DArray。ShadowTextureIndex 选灯，cascade 选数组层，ShadowInfoIndex + cascade 选矩阵。不能用层号偏移光源纹理槽。
+
+实体地面不参与场景 BVH 包围计算。只有地面时场景包围球半径可为零。启用地面后，每级将光源到该级中心的距离下限设为中心到最远角点的距离，使近裁剪面覆盖该级可见地面。光线接近竖直时改用 Z 轴作为相机上方向，避免与视线共线。地面和普通静态网格共用 ShadowMapPass 及材质剔除设置，网格提示线不参与投影。
 
 ## Atlas 的行式分配
 
 Spot Atlas 当前是 shelf 策略：CursorX 向右放，当前行不足就 X=0、Y+=RowHeight；超高度则失败。UVScale=(w/atlasW,h/atlasH)，UVOffset=(x/atlasW,y/atlasH)，采样先 light clip→[0,1]，再缩放偏移到子矩形。
 
 ReleaseShadow 的 Spot 分支只有“后续实现 Atlas FreeList”的注释，未回收矩形；清空 allocation 不会让 shelf 游标后退或重用空洞。它不是带空闲矩形复用/合并的通用二维装箱。PCF taps 必须留在分配矩形内，只有 Atlas 整体 UV∈[0,1] 检查不足以避免相邻阴影串色；当前边界扩展/guard band 没有完整保证。
+
+## 延迟着色的投影坐标
+
+[位置重建](../../../shaders/core/GBufferParametersHelper.sf) 从纹理坐标和设备深度还原 NDC，取 `(2u-1, 1-2v, d)`，逆 VP 后做齐次除法。[阴影查找](../../../shaders/core/ShadowParametersHelper.sf) 以相反映射计算二维 UV，Cube 采用统一的逐面轴向约定。阴影颜色附件存储的裁剪深度或世界距离无需再次映射。
 
 ## PCF 实际计算
 

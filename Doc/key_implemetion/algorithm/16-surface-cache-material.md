@@ -48,7 +48,7 @@ PS 通过现有 MaterialParametersHelper 的 BuildMaterialData 求值，保留�
 可复用函数见 [SurfaceCacheLookup.sf](../../../shaders/GI/SurfaceCacheLookup.sf)。输入为 InstanceID、世界命中位置、**几何**法线和位置容差。查找步骤：
 
 1. 筛选所属 Instance 的 Card，检查点在 Card 三轴覆盖范围内，几何法线与 N 点积大于 0.2。
-2. 计算 `uv = (dot(P-C,U)/a, dot(P-C,V)/b * ScreenYSign) * 0.5 + 0.5`。ScreenYSign 在 Vulkan/D3D12 为 -1、OpenGL 为 +1，已用非中心 UV 渐变读回核对。
+2. 计算 `uv = (dot(P-C,U)/a, -dot(P-C,V)/b) * 0.5 + 0.5`。Card 的正 V 方向对应纹理上方。
 3. 对像素周围 3×3 做 Tile 内受限的点读取，不跨 Tile 采样，避免 Atlas 边框和相邻实例的材质渗漏。
 4. 只有 Coverage 有效，且捕获位置与输入点距离不大于 `max(查询容差, 2*Extent.w)` 的样点才参与。以 `法线方向匹配度 - 0.25*位置误差/允许误差` 排序，选最优样点。
 5. LookupSurfaceCacheSample 成功返回材质、CardID 及实际采样像素；原 LookupSurfaceCache 保留原接口包装。失败返回无覆盖，不能将同一个投影坐标的另一个深度层当作命中材质。
@@ -112,7 +112,7 @@ Lo_diffuse = sum(fd * Li * a * max(dot(N,L),0) * v) + Lo_sky
 
 整张 Atlas/临时 D32 清空一次，块内各网格 Load_Store，使用无面剔除、Depth Less，BeginRenderPass 后设置矩形 viewport/scissor。阴影格式沿用分配器 RG16F，保存 clip z/w 及其平方，当前只读第一分量。Point 按 `P-LightPosition` 的绝对值最大轴选择对应面。
 
-查找以同一 VP 投影世界点，ScreenYSign 对应各后端，执行受块边界约束的 3×3 PCF。比较 `receiverClipDepth-0.001 <= storedDepth`；清空值 1 正确表示没有遮挡。没有有效投影返回 0，不能在未覆盖区产生光漏。RG16F、固定 clip bias、单张场景正交图和 Point 面边缘夹紧仍有限制；这不是任意尺度下无误差的阴影保证，改进与验收记入 [优化项](../../dev/optimize/优化点-2026-11-17.md)。
+查找以同一 VP 投影世界点，按左上原点由 NDC 换算 UV，执行受块边界约束的 3×3 PCF。比较 `receiverClipDepth-0.001 <= storedDepth`；清空值 1 正确表示没有遮挡。没有有效投影返回 0，不能在未覆盖区产生光漏。RG16F、固定 clip bias、单张场景正交图和 Point 面边缘夹紧仍有限制；这不是任意尺度下无误差的阴影保证，改进与验收记入 [优化项](../../dev/optimize/优化点-2026-11-17.md)。
 
 ## Lighting Lookup 与调试
 
@@ -124,7 +124,7 @@ Lo_diffuse = sum(fd * Li * a * max(dot(N,L),0) * v) + Lo_sky
 
 ### 三维 Card 预览
 
-`LumenViewer.MeshCards` 在一个 Draw 中为每张 Card 生成两个三角形。设平面中心 `P = Center + AxisN*ExtentZ`，顶点位置为 `P + AxisU*u*ExtentX + AxisV*v*ExtentY`，其中 `u,v` 在 `[-1,1]`。Shader 只绘制朝向相机的平面。开启数据时，所有可见 Card 使用相同的通道，通过 `ScreenYSign` 和 `Tile` 将局部坐标映射到捕获 texel，坐标限制在块内并检查覆盖位。关闭数据时，片元在采样图集前丢弃 Card 内部像素，只绘制轴向颜色轮廓。 [场景 Card Shader](../../../shaders/editor/GIViewer/GIViewerCardSceneVSPS.sf)
+`LumenViewer.MeshCards` 在一个 Draw 中为每张 Card 生成两个三角形。设平面中心 `P = Center + AxisN*ExtentZ`，顶点位置为 `P + AxisU*u*ExtentX + AxisV*v*ExtentY`，其中 `u,v` 在 `[-1,1]`。Shader 只绘制朝向相机的平面。开启数据时，所有可见 Card 使用相同的通道，将局部 Y 取反后通过 `Tile` 映射到捕获 texel，坐标限制在块内并检查覆盖位。关闭数据时，片元在采样图集前丢弃 Card 内部像素，只绘制轴向颜色轮廓。 [场景 Card Shader](../../../shaders/editor/GIViewer/GIViewerCardSceneVSPS.sf)
 
 场景预览先画原场景颜色，Card Pass 保留该颜色并使用独立深度附件，使 Card 之间正常遮挡，同时可在原网格前观察覆盖表示。直接光使用材质图集坐标，间接光使用 `GetRadiosityCoordinate` 取得对应低分辨率格。光照通道对待显示的非负线性值 `L` 乘以 `2^CardExposureEV` 得到 `x`，再以 `x/(1+x)` 输出。曝光只作用于调试着色器的显示，不参与光照缓存和传播。 [渲染入口](../../../src/Editor/GIViewer/Private/GIViewerRenderer.cpp) · [Radiosity](18-surface-cache-radiosity.md#跨轮反馈与能量)
 

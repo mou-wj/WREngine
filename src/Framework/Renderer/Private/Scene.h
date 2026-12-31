@@ -8,6 +8,7 @@
 #include "LocalVertexFactory.h"
 #include "GlobalDistanceField.h"
 #include "InstanceCullingManager.h"
+#include "LandManager.h"
 #include <unordered_map>
 #include <unordered_set>
 #include <string>
@@ -290,6 +291,7 @@ namespace Renderer {
         friend class DefferedSceneRenderer;
         void UpdateGPUResourceIfNeeded();
         void ApplyPendingUpdates();
+        void UpdateLand(const Engine::SceneSetting& settings, const Engine::SceneViewFamily& views);
         void UpdatePrimitiveGPUResource();
         void EnsureDistanceFieldResources();
 
@@ -303,6 +305,7 @@ namespace Renderer {
             PrimitiveSceneInfo>>
             m_PrimitiveInfos;
 
+        LandManager m_Land;
         SceneStaticMeshInstances m_StaticMeshInstances;
 
         SceneAccelerationStructure m_AccelerationStructure;

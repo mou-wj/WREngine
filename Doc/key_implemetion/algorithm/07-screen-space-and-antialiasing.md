@@ -12,7 +12,7 @@
 
 [DepthPyramidGenerateCS.sf](../../../shaders/tools/DepthPyramidGenerateCS.sf) 在同尺寸 mip0 复制原深度。复制、min 和 max 各用一个着色器变体，源与目标尺寸由 RenderGraph 的纹理描述以 `UInt4` 提供。max 路径在后一层每个维度的像素 i 上归约前一层的半开整数区间 `[floor(i·s/d), ceil((i+1)·s/d))`，其中 s 和 d 是输入和输出尺寸。奇数尺寸会产生相邻单元重叠，目的是让每个输出像素完整覆盖归一化纹理区间。全链总 texel 数约为 4/3 WH，时间和显存都是 O(WH)。默认 min 路径保留原来的 2×2 归约。
 
-[HZBOcclusionTestCS.sf](../../../shaders/tools/HZBOcclusionTestCS.sf) 先读取视锥结果。用 VP 投影世界 AABB 八个角，只要有角点触及近面或 w≤ε，就保留该实例。其余实例用投影角点扩大一像素构成 UV 矩形，按长边占据的像素数选取层级，并遍历矩形覆盖的所有 mip texel。通常为少数几个 texel。只有盒的最近深度比覆盖范围内的最大深度还大，并且超过 0.00001 深度容差，才剔除。深度为 1 的背景样本使遮挡测试失败。Vulkan 和 D3D12 使用纹理上方为原点的映射，OpenGL 使用底部原点并将 NDC 深度按 0.5 缩放和偏移得到实际写入的设备深度。
+[HZBOcclusionTestCS.sf](../../../shaders/tools/HZBOcclusionTestCS.sf) 先读取视锥结果。用 VP 投影世界 AABB 八个角，只要有角点触及近面或 w≤ε，就保留该实例。其余实例用投影角点扩大一像素构成 UV 矩形，按长边占据的像素数选取层级，并遍历矩形覆盖的所有 mip texel。通常为少数几个 texel。只有盒的最近深度比覆盖范围内的最大深度还大，并且超过 0.00001 深度容差，才剔除。深度为 1 的背景样本使遮挡测试失败。三个后端均取 `uv=(0.5+0.5*ndc.x, 0.5-0.5*ndc.y)`，直接用 ndc.z 比较设备深度。
 
 本轮复用当帧预深度，成本包含深度通道和金字塔构建，收益取决于挡住的 GBuffer/前向着色工作。全屏合适性和各后端坐标分支通过专门的可见性读回核查，测试输入包含近面相交、奇数尺寸和部分覆盖。 [InstanceCullingTest.cpp](../../../src/Tests/InstanceCullingTest.cpp)
 

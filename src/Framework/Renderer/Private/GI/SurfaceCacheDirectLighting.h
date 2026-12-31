@@ -43,7 +43,6 @@ namespace Renderer
 
     BEGIN_SHADER_PARAMETER_STRUCT(SurfaceCachePunctualLightParameters)
         SHADER_PARAMETER(uint32_t, LightCount)
-        SHADER_PARAMETER(float, ShadowScreenYSign)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheLightData, Lights)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheShadowSlice, Shadows)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D, ShadowAtlas)

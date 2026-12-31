@@ -17,10 +17,10 @@ bool IsOccluded(InstanceCullBounds box)
         }
 
         float3 ndc = clip.xyz / clip.w;
-        float2 uv = ndc.xy * float2(1.0, ScreenYSign) * 0.5 + 0.5;
+        float2 uv = ndc.xy * float2(1.0, -1.0) * 0.5 + 0.5;
         minUV = min(minUV, uv);
         maxUV = max(maxUV, uv);
-        nearest = min(nearest, ndc.z * DepthScaleBias.x + DepthScaleBias.y);
+        nearest = min(nearest, ndc.z);
     }
 
     uint width, height, levels;

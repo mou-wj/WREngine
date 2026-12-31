@@ -1,6 +1,7 @@
 #include "OpenGLPlatformSurport.h"
 #include "glad/gl.h"
 #include "Log.h"
+#include <cstring>
 namespace RHIOpenGL {
 	OpenGLPlatformContext::OpenGLPlatformContext(void* windowHandle,RHI::ERHIFormat pixelFormat) : _mWindowHandle(windowHandle),_mPixelFormat(pixelFormat)
 	{
@@ -33,6 +34,37 @@ namespace RHIOpenGL {
 
         return reinterpret_cast<GLADapiproc>(proc);
     }
+    static bool ConfigureClipControl()
+    {
+        // GLAD only loads the core entry point for 4.5+. A 4.3 context can expose the same API via ARB.
+        PFNGLCLIPCONTROLPROC clipControl = GLAD_GL_VERSION_4_5 ? glClipControl : nullptr;
+        if (!clipControl)
+        {
+            GLint count = 0;
+            glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+            for (GLint i = 0; i < count; ++i)
+            {
+                const auto* extension = reinterpret_cast<const char*>(glGetStringi(GL_EXTENSIONS, i));
+                if (extension && std::strcmp(extension, "GL_ARB_clip_control") == 0)
+                {
+                    clipControl = reinterpret_cast<PFNGLCLIPCONTROLPROC>(LoadOpenGLProcAddress("glClipControl"));
+                    break;
+                }
+            }
+        }
+        if (!clipControl)
+        {
+            return false;
+        }
+
+        // The worker renders to textures. Row zero is the top of each RHI viewport.
+        clipControl(GL_UPPER_LEFT, GL_ZERO_TO_ONE);
+        GLint origin = 0, depthMode = 0;
+        glGetIntegerv(GL_CLIP_ORIGIN, &origin);
+        glGetIntegerv(GL_CLIP_DEPTH_MODE, &depthMode);
+        return origin == GL_UPPER_LEFT && depthMode == GL_ZERO_TO_ONE;
+    }
+
     using WGLCreateContextAttribsProc = HGLRC(WINAPI*)(HDC, HGLRC, const int*);
     static HGLRC TryCreateOpenGL43Context(HDC deviceContext, HGLRC shareContext)
     {
@@ -248,7 +280,7 @@ namespace RHIOpenGL {
         HDC deviceContext = GetDC(bootstrapWindow);
         if (!deviceContext)
         {
-            DestroyWindow(bootstrapWindow);
+            ShutdownPlatformSurport();
             LOG_ERROR("[OpenGLRHI] Failed to get bootstrap device context");
             return false;
         }
@@ -263,8 +295,7 @@ namespace RHIOpenGL {
             {
                 wglDeleteContext(legacyContext);
             }
-            ReleaseDC(bootstrapWindow, deviceContext);
-            DestroyWindow(bootstrapWindow);
+            ShutdownPlatformSurport();
             LOG_ERROR("[OpenGLRHI] Failed to create bootstrap WGL context");
             return false;
         }
@@ -273,42 +304,32 @@ namespace RHIOpenGL {
         if (bootstrapVersion == 0)
         {
             wglMakeCurrent(nullptr, nullptr);
-            wglDeleteContext(legacyContext);
-            ReleaseDC(bootstrapWindow, deviceContext);
-            DestroyWindow(bootstrapWindow);
+            ShutdownPlatformSurport();
             LOG_ERROR("[OpenGLRHI] gladLoadGL failed for bootstrap WGL context");
             return false;
         }
         
         HGLRC modernContext = TryCreateOpenGL43Context(deviceContext, nullptr);
-        if (modernContext)
+        wglMakeCurrent(nullptr, nullptr);
+        BootstrapGLContext = modernContext;
+        if (!modernContext || !wglMakeCurrent(deviceContext, modernContext))
         {
-            wglMakeCurrent(nullptr, nullptr);
-            
-            if (!wglMakeCurrent(deviceContext, modernContext))
-            {
-                wglDeleteContext(modernContext);
-                ReleaseDC(bootstrapWindow, deviceContext);
-                DestroyWindow(bootstrapWindow);
-                LOG_ERROR("[OpenGLRHI] Failed to activate OpenGL 4.3 context");
-                return false;
-            }
+            LOG_ERROR("[OpenGLRHI] Failed to activate OpenGL 4.3 context");
+            ShutdownPlatformSurport();
+            return false;
         }
 
         const int version = gladLoadGL(LoadOpenGLProcAddress);
-        if (version == 0)
+        if (!version || !ConfigureClipControl())
         {
+            LOG_ERROR("[OpenGLRHI] Cannot initialize upper-left, zero-to-one clipping (OpenGL 4.5 or GL_ARB_clip_control required)");
             wglMakeCurrent(nullptr, nullptr);
-            wglDeleteContext(legacyContext);
-            ReleaseDC(bootstrapWindow, deviceContext);
-            DestroyWindow(bootstrapWindow);
-            LOG_ERROR("[OpenGLRHI] gladLoadGL failed");
+            ShutdownPlatformSurport();
             return false;
         }
-        
-        LOG_INFO("[OpenGLRHI] OpenGL environment initialized. GL version: %d.%d",
+
+        LOG_INFO("[OpenGLRHI] OpenGL environment initialized. GL version: %d.%d, upper-left, zero-to-one",
             GLAD_VERSION_MAJOR(version), GLAD_VERSION_MINOR(version));
-        BootstrapGLContext = modernContext;
 
         // 主线程的初始化职责到此结束。BootstrapGLContext 后续由 worker 线程接管
         // （InitializeWorkerPlatformContext），主线程不再持有任何 current context，

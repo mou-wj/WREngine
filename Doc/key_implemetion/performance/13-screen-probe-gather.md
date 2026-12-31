@@ -74,7 +74,7 @@ Editor 的 View ribbon 按钮打开 `EditorGIViewer`。Viewer 每次绘制时从
 
 ## 反射图与资源
 
-主场景在 [BuildPasses](../../../src/Framework/Renderer/Private/DefferedSceneRenderer.cpp) 检查 Card、透视投影、RGBA32F、视口尺寸及每次查询不超过 `65535 × 64` 像素。可用时 `SceneGI.Composite` 写入临时 `SceneGI.BeforeReflections`，屏幕命中读取该底色，SDF 命中复用当帧 Card 与反弹图集。`ReflectionResolve` 写最终场景颜色，随后绘制天空与透明物体。未接管时合成直接写场景颜色。主场景 OpenGL 以 Y 取反和裁剪 Z 映射到设备深度的矩阵对同时驱动探针、时域重投影与反射。[回归记录](../../dev/bugfix/故障与修复记录-2026-12-28.md)
+主场景在 [BuildPasses](../../../src/Framework/Renderer/Private/DefferedSceneRenderer.cpp) 检查 Card、透视投影、RGBA32F、视口尺寸及每次查询不超过 `65535 × 64` 像素。可用时 `SceneGI.Composite` 写入临时 `SceneGI.BeforeReflections`，屏幕命中读取该底色，SDF 命中复用当帧 Card 与反弹图集。`ReflectionResolve` 写最终场景颜色，随后绘制天空与透明物体。未接管时合成直接写场景颜色。各后端的探针、时域重投影和反射直接使用 SceneView 的 VP 和逆 VP，深度与行序由 RHI 统一。[回归记录](../../dev/bugfix/故障与修复记录-2026-12-28.md)
 
 GIViewer 反射模式调用 [DefferedSceneRenderer::BuildWithDeferredSpecular](../../../src/Framework/Renderer/Private/DefferedSceneRenderer.cpp)。此单视图入口在已有 GBuffer 和直接光计算后，只保留漫反射 IBL 到 `DeferredColor`。后续 Pass 为 `ReflectionScreenTrace`、`SurfaceCacheSDFQuery`、`SurfaceCacheLightingLookup`、`ReflectionResolve`，合成视图最后绘制天空。GIViewer 的通用预览使用 `BuildScreenSpacePreview`，独立于主场景的 GI 设置。
 

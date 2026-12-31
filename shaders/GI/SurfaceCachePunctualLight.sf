@@ -11,7 +11,7 @@ float SliceVisibility(uint index, float3 position, float bias)
     {
         return 0; // No projected coverage must not become an unshadowed light leak.
     }
-    float2 uv = ndc.xy * float2(0.5, ShadowScreenYSign * 0.5) + 0.5;
+    float2 uv = ndc.xy * float2(0.5, -0.5) + 0.5;
     int2 local = min(int2(uv * float2(slice.Rect.zw)), int2(slice.Rect.zw) - 1);
     float visibility = 0;
     for (int y = -1; y <= 1; ++y)

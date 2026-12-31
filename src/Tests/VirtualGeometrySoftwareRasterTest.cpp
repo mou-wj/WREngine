@@ -371,8 +371,7 @@ namespace Test
                             errors += !std::binary_search(selected.begin(), selected.end(), draw.ClusterID);
                             const float w = 4 - instance.LocalToWorld(2, 3);
                             const float ndcX = (x + 0.5f) / 64 - 1;
-                            const float ySign = GShaderPlatform == ERHIShaderPlatform::D3D12 ? -1.0f : 1.0f;
-                            const float ndcY = ((y + 0.5f) / 64 - 1) * ySign;
+                            const float ndcY = 1 - (y + 0.5f) / 64;
                             const float localX = (ndcX * w / view.ProjectionMatrix(0, 0) - instance.LocalToWorld(0, 3)) /
                                                  instance.LocalToWorld(0, 0);
                             const float localY = ndcY * w / view.ProjectionMatrix(1, 1) / instance.LocalToWorld(1, 1);

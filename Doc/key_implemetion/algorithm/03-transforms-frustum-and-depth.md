@@ -133,7 +133,9 @@ GetFrustumCornersWS 使用 bDepthRangeZeroToOne 选择 NDC 近 z=0 或 -1，反�
 
 常规场景使用标准 Z。默认深度金字塔保留 min 归约，实例遮挡使用单独的 max 金字塔。 [HZB 判据与奇数尺寸处理](07-screen-space-and-antialiasing.md#hzb-深度金字塔与保守剔除)
 
-另有 viewport/scissor、窗口客户区与请求尺寸、GL 纹理原点等差异。既往三角形测试的尺寸差异来自 BeginRenderPass 覆盖显式视口的后端差别，不应通过改投影矩阵绕过；见 [RHI 回归记录](../../dev/bugfix/故障与修复记录-2026-10-25.md)。
+三个后端使用左上原点的纹理行序。设裁剪坐标为 C，可见范围满足 `-w ≤ x,y ≤ w`、`0 ≤ z ≤ w`。对 w>0 的点令 `n=C.xyz/w`。视口左上角为 O、尺寸为 S，则像素位置为 `O + S * (0.5 + 0.5*n.x, 0.5 - 0.5*n.y)`。深度范围为 [0,1] 时，设备深度 d 等于 n.z。反投影先按视口归一化像素中心得到 (u,v)，再用逆 VP 变换 `(2u-1,1-2v,d,1)` 并除以齐次分量。不能直接用整个附件的尺寸替代子视口。
+
+D3D12 原生满足该约定。[Vulkan](../../../src/Framework/RHIVulkan/PublicHeader/VulkanPendingPipelineState.h) 将原生视口起点改为 Y+H、高度设为 −H。[OpenGL](../../architecture/rhi/rhiopengl.md) 使用裁剪控制，不再让着色器修正深度。正 Y 朝上，行号朝下，视口和裁剪矩形都传左上角。仅呈现到 GL 窗口时反向 blit，纹理采样和读回不再翻转。[非对称视口回归](../../dev/bugfix/故障与修复记录-2026-12-31.md)及[既往视口覆盖问题](../../dev/bugfix/故障与修复记录-2026-10-25.md)。
 
 验证入口：MathTest 打印 LookAt/Perspective/VP；不能代替 NO/ZO 近远平面、逆变换、负缩放、非均匀缩放和跨后端图像的数值断言。本轮仅源码核对。
 
@@ -251,9 +253,11 @@ candidate[axis] = copysign(magnitude, startScale[axis])
 
 提示的启用入口是 SceneInterface 保存的 SceneSetting；Renderer::BeginRender 在场景主体之后按设置添加目标光源 Pass，执行全部视图扩展后再添加网格，Editor 不直接调用 HintRender。设置、借用目标及参数快照的线程和生命周期约束见 [场景提交](../performance/08-ui-rendering-and-window-lifetime.md)。下述几何算法不因调用入口调整而改变。
 
-网格平面是 XZ，即 Y=0。相机到平面的垂直距离 h=abs(CameraWorldPos.Y)，不是到世界原点的距离。GetGridSpacing 先算 desired=clamp(0.1*h,0.1,10)，再从 S={0.1,0.2,0.5,1,2,5,10} 取不小于 desired 的最小值；AddGridPass 在此基础上加入每块区域到相机的距离，分别选择间距。相机在平面下方采用同样规则。
+[LandManager](../../../src/Framework/Renderer/Private/LandManager.cpp) 将内置平面 [-1,1]² 缩放为以世界 XZ 原点为中心的正方形，平移至 Y=LandHeight。将各视图近远面八个角点反投影到世界空间。有限视锥是这八个顶点的凸包，地面截面的 XZ 范围不会超出视锥各顶点的 XZ 范围。取所有顶点的 |X| 和 |Z| 的最大值，从 64 米起倍增半边长直至覆盖。只扩不缩，避免相机微小变化使局部阴影缓存持续失效。实体地面使用正常的材质和深度写入。叠加时 GridSettings.w 将线顶点裁剪深度减去 1e-6 乘裁剪 W，避免共面闪烁。纯网格时偏移为零。
 
-为避免远离原点后的矩阵精度损失，CPU 从相机 X/Z 移除 floor(C/10)*10 的整数周期，Y 不变，并用原 ViewMatrix 的旋转行及相对相机位置重建 Vrel[row,3]=-dot(V[row].xyz,Crel)。计算 VP=Proj*Vrel 及其逆矩阵。S 中每个间距都整除 10 米，故此平移不改变网格相位；场景和其他 Pass 的矩阵未改变。后续 bounds 和 Shader 中的 WorldPosition 实际是此相对世界坐标，不是绝对大坐标。
+网格与实体共用 XZ 平面。相机到平面的垂直距离 h=abs(CameraWorldPos.Y-LandHeight)，不是到世界原点的距离。GetGridSpacing 先算 desired=clamp(0.1*h,0.1,10)，再从 S={0.1,0.2,0.5,1,2,5,10} 取不小于 desired 的最小值；AddGridPass 在此基础上加入每块区域到相机的距离，分别选择间距。相机在平面下方采用同样规则。
+
+为避免远离原点后的矩阵精度损失，CPU 从相机 X/Z 移除 floor(C/10)*10 的整数周期，Y 减去 LandHeight，并用原 ViewMatrix 的旋转行及相对相机位置重建 Vrel[row,3]=-dot(V[row].xyz,Crel)。计算 VP=Proj*Vrel 及其逆矩阵。S 中每个间距都整除 10 米，故此平移不改变网格相位；场景和其他 Pass 的矩阵未改变。后续 bounds 和 Shader 中的 WorldPosition 实际是此相对世界坐标，不是绝对大坐标。
 
 两根主轴必须锚定真实世界零点，不能把重定位后的 x=0/z=0 都当作主轴。HintGridParameters::GridAxes.xy 保存 Crel.xz-C.xz，即世界原点在相对坐标中的位置。沿 Z 的线用其固定 X 与 GridAxes.x 比较，命中的是 Z 轴；沿 X 的线用固定 Z 与 GridAxes.y 比较，命中的是 X 轴。容差为当前间距 s 的 0.01 倍，避免 round 后的微小误差，不把相邻格线误判为轴。
 

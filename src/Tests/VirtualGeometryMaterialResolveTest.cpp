@@ -324,11 +324,10 @@ namespace Test
                         nearCount += draw.InstanceID == 23;
                         farCount += draw.InstanceID == 17;
                         float px = (float(x) + 0.5f) / 64 * 2 - 1;
-                        float py = (float(y) + 0.5f) / 64 * 2 - 1;
-                        const float orientation = RHI::GShaderPlatform == RHI::ERHIShaderPlatform::D3D12 ? -1.0f : 1.0f;
+                        float py = 1 - (float(y) + 0.5f) / 64 * 2;
                         if (scenario == 4)
                         {
-                            const float w = 1 / (1 - 0.25f * px - 0.15f * py * orientation);
+                            const float w = 1 / (1 - 0.25f * px - 0.15f * py);
                             px *= w;
                             py *= w;
                         }
@@ -351,8 +350,7 @@ namespace Test
                         }
                         float scale = draw.InstanceID == 23 ? 0.5f : 1.0f;
                         float u = (px / scale + 0.8f) / 1.6f;
-                        float signY = RHI::GShaderPlatform == RHI::ERHIShaderPlatform::D3D12 ? -1.0f : 1.0f;
-                        float v = (py * signY / scale + 0.8f) / 1.6f;
+                        float v = (py / scale + 0.8f) / 1.6f;
                         float tint = draw.InstanceID == 23 ? 0.5f : 1.0f;
                         const auto sample = [](float value)
                         {

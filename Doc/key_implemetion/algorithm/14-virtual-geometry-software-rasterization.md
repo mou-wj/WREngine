@@ -37,7 +37,7 @@ Hardware 模式完全沿原路径，不分配软光栅目标；Hybrid 根据 Sof
 
 该式乘以视口宽/高就是实现中 diameter 的保守完整像素直径。这里使用矩阵行长度，也包含实例镜像、非均匀缩放和剪切，不用单一模型缩放值代替。
 
-分类同时测试球是否完全位于六个原生裁剪半空间内：侧面为 rowW±rowX/Y，ZO 近面为 rowZ，NO 近面为 rowW+rowZ，远面为 rowW−rowZ。可能触及裁剪边界、w 不安全、超过 384 个局部顶点或 128 面时均回退硬件。软件 Shader 不实现齐次三角形裁剪，不能先丢弃越界顶点再声称没有缺面。球判断保守，可能让本可软件绘制的 Cluster 留在硬件路径。
+分类同时测试球是否完全位于六个原生裁剪半空间内：侧面为 rowW±rowX/Y，近面为 rowZ，远面为 rowW−rowZ。可能触及裁剪边界、w 不安全、超过 384 个局部顶点或 128 面时均回退硬件。软件 Shader 不实现齐次三角形裁剪，不能先丢弃越界顶点再声称没有缺面。球判断保守，可能让本可软件绘制的 Cluster 留在硬件路径。
 
 RoutingStatistics 四个 uint 依次是 HW Cluster、SW Cluster、SoftwarePreferred 中的 HW 回退数、SW 三角形数。它们统计提交的几何，不是通过深度测试后的可见像素数。Hybrid 中超过用户阈值的硬件项不计入“强制回退”计数。
 
@@ -45,7 +45,7 @@ RoutingStatistics 四个 uint 依次是 HW Cluster、SW Cluster、SoftwarePrefer
 
 [SoftwareRasterCS.sf](../../../shaders/virtualgeometry/SoftwareRasterCS.sf) 一个 64 线程工作组处理一个候选 Cluster，非软件项整组返回。线程合作把最多 384 个顶点变换后放到 groupshared float3 ScreenVertices，屏障后各线程处理 primitive=thread、thread+64；其余工作组无需互相等待。
 
-顶点先按与硬件 VS 相同的两次矩阵乘法计算 Clip，再透视除法。屏幕坐标包含 ViewOrigin 和 ViewSize。当前 Vulkan 在 VulkanPendingGfxState::SetViewport 内使用负高度，和 D3D12 一样采用 YSign=-1；OpenGL 采用 +1。当前 OpenGL 没有 glClipControl，原生深度从 NDC [-1,1] 映射到 [0,1]，因此软件深度为 ndc.z×0.5+0.5，其余为 ndc.z。此处没有全局更改项目的投影约定。
+顶点先按与硬件 VS 相同的两次矩阵乘法计算 Clip，再透视除法。屏幕坐标包含 ViewOrigin 和 ViewSize。各后端均按[统一视口约定](03-transforms-frustum-and-depth.md#深度金字塔与坐标验证)将正 Y 映射到靠上的行，软件深度直接使用 ndc.z。这也使材质重建时的三角形坐标与硬件覆盖一致。
 
 RHIPlatformInfo::RasterSubPixelBits 提供覆盖设置的子像素位数：Vulkan 在 VulkanDevice 原 QueryDeviceProperties 中缓存 subPixelPrecisionBits，D3D12 为 8，OpenGL 在自身 context worker 查询 GL_SUBPIXEL_BITS。令 s=2^bits，屏幕顶点量化为 round(screen.xy×s)。Edge(a,b,p) 是二维叉积；调整负绕序后，用整数边函数及 top-left 包含规则判定像素中心 `p=(pixel+0.5)×s`。包围盒与本视口取交集，只遍历可能覆盖的像素。128 像素的硬限制使本版 32 位有符号边函数的乘积保持在安全范围内。
 

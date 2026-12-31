@@ -43,7 +43,10 @@ namespace RHIOpenGL
         const uint32_t alignment = alignof(GLbitfield);
         RHI::G_RHITransition_PrivateDataOffset = (sizeof(RHI::RHITransition) + alignment - 1) & ~(alignment - 1);
         RHI::G_RHITransition_TotalSize = RHI::G_RHITransition_PrivateDataOffset + sizeof(GLbitfield);
-        bool initPlatform = InitializePlatformSurport();
+        if (!InitializePlatformSurport())
+        {
+            return false;
+        }
         OpenGLQueueManager::GetInstance().StartWorker();
         EnqueueTaskAndWait([this]()
         {
@@ -52,7 +55,7 @@ namespace RHIOpenGL
             m_PlatformInfo.RasterSubPixelBits = static_cast<uint32_t>(std::max(0, bits));
         });
 
-        return initPlatform;
+        return true;
     }
 
     void OpenGLRHIApi::Shutdown()
@@ -421,7 +424,11 @@ namespace RHIOpenGL
     void OpenGLRHIModule::StartupModule()
     {
         RHI::GRHIApi = CreateRHIApi();
-        RHI::GRHIApi->Init();
+        if (!RHI::GRHIApi->Init())
+        {
+            ShutdownModule();
+            throw std::runtime_error("Failed to initialize OpenGL RHI");
+        }
         m_bLoaded = true;
     }
 

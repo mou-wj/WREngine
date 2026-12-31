@@ -33,7 +33,7 @@ void MainCS()
         {
             continue;
         }
-        float2 uv = float2(local.x, local.y * ScreenYSign) * 0.5 + 0.5;
+        float2 uv = float2(local.x, -local.y) * 0.5 + 0.5;
         float2 edge = min(uv, 1.0 - uv) * card.Tile.zw;
         bool atBorder = min(edge.x, edge.y) < 1.25;
         uint2 tileTexel = card.Tile.xy + min(uint2(uv * card.Tile.zw), card.Tile.zw - 1u);

@@ -37,7 +37,7 @@ float4 MainPS(CardVertexOutput input) : SV_Target0
     {
         discard;
     }
-    float2 uv = saturate(float2(input.Local.x, input.Local.y * ScreenYSign) * 0.5 + 0.5);
+    float2 uv = saturate(float2(input.Local.x, -input.Local.y) * 0.5 + 0.5);
     float2 tileSize = float2(card.Tile.zw);
     float2 edge = min(uv, 1.0 - uv) * tileSize;
     if (min(edge.x, edge.y) < 1.25)

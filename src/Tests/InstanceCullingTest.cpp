@@ -94,16 +94,15 @@ namespace Test
             // Odd dimensions exercise the partial footprints during max reduction.
             constexpr uint32_t width = 31;
             constexpr uint32_t height = 23;
-            const bool bOpenGL = GShaderPlatform == ERHIShaderPlatform::OpenGL;
             std::array<float, width * height> samples;
             samples.fill(1.0f);
             for (uint32_t y = 0; y < height; ++y)
             {
-                if (bOpenGL ? (y >= height / 2) : (y < height / 2))
+                if (y < height / 2)
                 {
                     for (uint32_t x = 0; x < width / 2; ++x)
                     {
-                        samples[y * width + x] = bOpenGL ? 0.675f : 0.35f;
+                        samples[y * width + x] = 0.35f;
                     }
                 }
             }

@@ -41,7 +41,7 @@ float3 SampleRefraction(ShadingContext context, MaterialData material, float3 no
     if (sourceClip.w > 1e-5 && exitClip.w > 1e-5)
     {
         float2 clipOffset = exitClip.xy / exitClip.w - sourceClip.xy / sourceClip.w;
-        exitPixel += clipOffset * (0.5 * TransparencyViewport.zw) * float2(1.0, TRANSPARENCY_RASTER_Y_SIGN);
+        exitPixel += clipOffset * (0.5 * TransparencyViewport.zw) * float2(1.0, -1.0);
     }
     displacement = (exitPixel - pixel.xy) * TransparencyPixelSize;
 

@@ -347,8 +347,7 @@ float4 PSMain(VertexOutput input) : SV_Target0 { return input.Color * GUITexture
                     const int bottom = std::clamp(static_cast<int>(std::ceil(y2)), 0, height);
                     if (right <= left || bottom <= top || !draw.ElemCount)
                         continue;
-                    cmd.SetScissor(left, GShaderPlatform == ERHIShaderPlatform::OpenGL ? height - bottom : top,
-                                   right - left, bottom - top);
+                    cmd.SetScissor(left, top, right - left, bottom - top);
                     auto* texture = reinterpret_cast<RenderTexture*>(static_cast<uintptr_t>(draw.GetTexID()));
                     RHIBatchedShaderParameters parameters;
                     auto textureBinding = m_PixelParameters.FindParameterAllocation("GUITexture");

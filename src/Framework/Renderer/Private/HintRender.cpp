@@ -305,12 +305,14 @@ namespace Renderer::HintRender
         return 10.0f;
     }
 
-    void AddGridPass(RenderGraphBuilder& builder, const Engine::SceneView& view, RenderGraphTextureRef color, RenderGraphTextureRef depth)
+    void AddGridPass(RenderGraphBuilder& builder, const Engine::SceneView& view, RenderGraphTextureRef color,
+        RenderGraphTextureRef depth, float landHeight, bool bOverlaySurface)
     {
         if (!IsFinite(view.CameraWorldPos) || !color || !depth || view.Viewport.Width<=0 || view.Viewport.Height<=0) return;
         // Every grid level divides 10 metres. Removing whole 10m periods keeps
         // the pattern world-anchored while avoiding large-coordinate grid noise.
         auto relativeEye = view.CameraWorldPos;
+        relativeEye.Y -= landHeight;
         relativeEye.X -= std::floor(relativeEye.X/10)*10;
         relativeEye.Z -= std::floor(relativeEye.Z/10)*10;
         auto relativeView = view.ViewMatrix;
@@ -386,7 +388,7 @@ namespace Renderer::HintRender
             auto* data = builder.AllocateParameter<HintGridParameters>();
             data->ViewProjection = viewProjection;
             data->GridBounds = {minX,minZ,cellSize,cellSize};
-            data->GridSettings = {GridSpacings[level],static_cast<float>(view.Viewport.Width),static_cast<float>(view.Viewport.Height),0};
+            data->GridSettings = {GridSpacings[level],static_cast<float>(view.Viewport.Width),static_cast<float>(view.Viewport.Height),bOverlaySurface ? 1e-6f : 0.0f};
             // Global X=0/Z=0 in the rebased grid coordinates, not local zero.
             data->GridAxes = {relativeEye.X-view.CameraWorldPos.X,relativeEye.Z-view.CameraWorldPos.Z,0,0};
             data->CameraPositionAndFade = {relativeEye.X,relativeEye.Y,relativeEye.Z,std::max(40.0f,height*10)};

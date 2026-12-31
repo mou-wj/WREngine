@@ -313,9 +313,9 @@ public:
 
 ### SceneSetting 场景提示设置
 
-[SceneInterface.h](../../src/Framework/Engine/PublicHeader/SceneInterface.h) 同时定义 SceneSetting，并由每个 SceneInterface 实例按值保存，通过 GetSceneSetting 的可变/const 引用访问。bDrawGrid 和 bDrawLightHints 默认均为 false，普通应用不会自动出现编辑提示。LightHintTarget 是可空、非拥有的 LightComponent 引用；开启光源提示且目标非空才绘制该目标，没有“空目标表示全部光源”的隐式语义。
+[SceneInterface.h](../../src/Framework/Engine/PublicHeader/SceneInterface.h) 同时定义 SceneSetting，并由每个 SceneInterface 实例按值保存，通过 GetSceneSetting 的可变/const 引用访问。bDrawLand、bDrawGrid 和 bDrawLightHints 默认均为 false，普通应用不会自动出现编辑提示。LightHintTarget 是可空、非拥有的 LightComponent 引用；开启光源提示且目标非空才绘制该目标，没有“空目标表示全部光源”的隐式语义。
 
-上层只设置 Engine 数据；Renderer::BeginRender 同步读取一份快照并添加 HintRender Pass，光源提示位于场景主体之后、视图扩展之前，网格在所有视图扩展之后加入，作为最后的场景颜色叠加。SceneEditor 不再直接调用 Renderer，也不需要链接其 DLL。设置与 BeginRender 必须在原场景控制线程串行，不能把可变引用视为跨线程同步接口。Renderer::Scene::RemoveLight 在移除时清空匹配的目标，调用方仍须按现有约定先 Remove/Flush 再销毁组件。GPU 录制只访问已复制的绘制参数，不持有该设置或光源指针。调用时序和实际验证见 [UI 与场景生命周期](../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md)。
+上层通过 LandHeight 设置地面与网格的公共高度，通过 LandBaseColor、LandRoughness 和 LandMetallic 设置实体地面的材质。Renderer 在同步渲染命令中先更新[实体地面](render/renderer.md#地面与-hintrender-场景提示)，再按需添加 HintRender Pass。光源提示位于场景主体之后、视图扩展之前，网格在所有视图扩展之后加入，作为最后的场景颜色叠加。SceneEditor 不再直接调用 Renderer，也不需要链接其 DLL。设置与 BeginRender 必须在原场景控制线程串行，不能把可变引用视为跨线程同步接口。Renderer::Scene::RemoveLight 在移除时清空匹配的目标，调用方仍须按现有约定先 Remove/Flush 再销毁组件。GPU 录制只访问已复制的绘制参数，不持有该设置或光源指针。调用时序和实际验证见 [UI 与场景生命周期](../key_implemetion/performance/08-ui-rendering-and-window-lifetime.md)。
 
 ### 场景射线查询与屏幕拾取
 

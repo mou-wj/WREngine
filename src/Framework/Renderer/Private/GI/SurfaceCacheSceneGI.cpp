@@ -136,27 +136,12 @@ namespace Renderer
         }
         const auto lighting = m_Radiosity->Register(builder, direct);
 
-        // GI reconstructs from top-left UV and device depth. Match the rasterized OpenGL viewport.
-        auto viewProjection = view.ViewProjectionMatrix;
-        auto inverseViewProjection = view.InvViewProjectionMatrix;
-        if (GShaderPlatform == ERHIShaderPlatform::OpenGL)
-        {
-            for (int i = 0; i < 4; ++i)
-            {
-                viewProjection(1, i) = -viewProjection(1, i);
-                viewProjection(2, i) = 0.5f * (viewProjection(2, i) + viewProjection(3, i));
-                inverseViewProjection(i, 1) = -inverseViewProjection(i, 1);
-                inverseViewProjection(i, 3) -= inverseViewProjection(i, 2);
-                inverseViewProjection(i, 2) *= 2.0f;
-            }
-        }
-
         ScreenProbeGatherPassInput probes;
         probes.GBufferA = gbuffer.GBufferA;
         probes.GBufferB = gbuffer.GBufferB;
         probes.GBufferC = gbuffer.GBufferC;
         probes.Depth = gbuffer.Depth;
-        probes.InvViewProj = inverseViewProjection;
+        probes.InvViewProj = view.InvViewProjectionMatrix;
         probes.CameraPosition = view.CameraWorldPos;
         probes.TileSize = 16;
         probes.SamplePhase = m_Filter.GetSamplePhase();
@@ -177,8 +162,8 @@ namespace Renderer
         filter.Output = filtered;
         filter.GBuffer = gbuffer;
         filter.GBuffer.PointSampler = GlobalNearestSampler.get();
-        filter.ViewProjection = viewProjection;
-        filter.InverseViewProjection = inverseViewProjection;
+        filter.ViewProjection = view.ViewProjectionMatrix;
+        filter.InverseViewProjection = view.InvViewProjectionMatrix;
         filter.CameraPosition = view.CameraWorldPos;
         if (bAdvanceRadiosity || m_WorldCache.GetUpdatedProbeCount() != 0)
         {
@@ -197,8 +182,8 @@ namespace Renderer
         reflections.GBuffer = filter.GBuffer;
         reflections.DeferredColor = diffuseScene;
         reflections.Output = output;
-        reflections.ViewProjection = viewProjection;
-        reflections.InverseViewProjection = inverseViewProjection;
+        reflections.ViewProjection = view.ViewProjectionMatrix;
+        reflections.InverseViewProjection = view.InvViewProjectionMatrix;
         reflections.CameraPosition = view.CameraWorldPos;
         reflections.Environment = probes.Environment;
         reflections.bHasEnvironment = probes.bHasEnvironment;

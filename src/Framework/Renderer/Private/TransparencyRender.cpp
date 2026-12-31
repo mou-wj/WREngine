@@ -76,8 +76,6 @@ namespace Renderer
             PermutationDomain domain;
             domain.SetFromId(parameters.PermutationId);
             domain.ModifyCompilationEnvironment(environment);
-            const auto platform = static_cast<ERHIShaderPlatform>(parameters.Platform);
-            environment.SetDefine("TRANSPARENCY_RASTER_Y_SIGN", platform == ERHIShaderPlatform::D3D12 ? -1 : 1);
             Engine::ModifyShaderCompilerEnvironment(
                 static_cast<const MeshMaterialShaderPermutationParameters&>(parameters).MaterialParams, environment);
         }

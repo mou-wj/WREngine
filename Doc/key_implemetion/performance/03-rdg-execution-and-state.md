@@ -160,7 +160,7 @@ Vulkan 中即使还存在 ImageLayoutManager 相关代码，也不能将其当�
 
 验证入口为 `Tests.exe -test=RHIResolveTargetTest -rhi=Vulkan`，可将后端改为 `OpenGL` 或 `DirectX12`。 [回归用例](../../../src/Tests/RHIResolveTargetTest.cpp)
 
-Windows Debug 三后端均通过。用例读回第 1 个数组层的 4× RGBA8 解析结果，覆盖三槽中两槽解析、深度附件共存、局部解析保留矩形之外的输出，以及瞬态目标的后续读取。三角形边缘读回的部分覆盖像素数分别为 Vulkan 35、OpenGL 34、DirectX12 35。测试要求边缘同时存在部分覆盖像素和栅格内部的全覆盖像素，样本位置由后端决定。 [故障与复测记录](../../dev/bugfix/故障与修复记录-2026-11-30.md#resolvetarget-未进入附件执行路径)
+Windows Debug 三后端均通过。用例读回第 1 个数组层的 4× RGBA8 解析结果，覆盖三槽中两槽解析、深度附件共存、局部解析保留矩形之外的输出，以及瞬态目标的后续读取。原全视口用例的部分覆盖像素数分别为 Vulkan 35、OpenGL 34、DirectX12 35。改用[非对称视口和局部裁剪](../../dev/bugfix/故障与修复记录-2026-12-31.md)后，三后端均读回 33 个全覆盖像素、14 个部分覆盖像素。测试要求边缘同时存在部分覆盖像素和栅格内部的全覆盖像素，样本位置由后端决定。 [故障与复测记录](../../dev/bugfix/故障与修复记录-2026-11-30.md#resolvetarget-未进入附件执行路径)
 
 ## CPU arena 与已知释放问题
 

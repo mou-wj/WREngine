@@ -148,7 +148,8 @@ namespace RHIOpenGL
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         glClearColor(0.2f, 0.3f, 0.4f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
-		glBlitFramebuffer(0, 0, m_Width, m_Height, 0, 0, m_Width, m_Height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        // Only the native window has a bottom-left origin. Keep all texture-to-texture copies unchanged.
+        glBlitFramebuffer(0, 0, m_Width, m_Height, 0, m_Height, m_Width, 0, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 		m_PlatformContext->SwapBuffers();
         
 		m_PlatformContext->DoneCurrent();

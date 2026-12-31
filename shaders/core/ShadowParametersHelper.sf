@@ -17,8 +17,7 @@
 
 float2 ClipToUV(float2 clipXY)
 {
-    float2 uv = clipXY * float2(0.5f,-0.5f) + 0.5f;
-    return uv;
+    return clipXY * float2(0.5f, -0.5f) + 0.5f;
 }
 //==========================================================
 // cube深度图的方向到 UVW 坐标的转换
@@ -114,7 +113,7 @@ float ShadowPCF_Spot(float2 uv, float compareDepth)
 // Directional (通过索引从数组中采样)
 //==========================================================
 
-float ShadowPCF_Directional(uint texIndex, float2 uv, float compareDepth)
+float ShadowPCF_Directional(uint texIndex, uint cascade, float2 uv, float compareDepth)
 {
     uint width;
     uint height;
@@ -133,7 +132,7 @@ float ShadowPCF_Directional(uint texIndex, float2 uv, float compareDepth)
         for (int x = -SHADOW_FILTER_RADIUS; x <= SHADOW_FILTER_RADIUS; x++)
         {
             float2 sampleUV = uv + float2(x, y) * texelSize;
-            float3 sampleUVArray = float3(sampleUV.x,sampleUV.y, (float)0);
+            float3 sampleUVArray = float3(sampleUV, float(cascade));
 
             float shadowDepth = ParrallelLightShadows[texIndex].SampleLevel(
                 NearestSampler,
@@ -209,7 +208,11 @@ float ComputeDirectionalShadow(
             break;
         }
     }
-    uint globalTexIndex = access.ShadowTextureIndex + cascade;
+    // At wide angles radial distance can exceed the last axial split on visible ground.
+    if (cascade == access.CascadeCount)
+    {
+        return 1.0;
+    }
 
     float4 shadowPos = mul(DirectionalLightViewInfos[access.ShadowInfoIndex + cascade].ViewProj, float4(worldPos, 1.0));
 
@@ -222,7 +225,8 @@ float ComputeDirectionalShadow(
     }
 
     // 
-    return ShadowPCF_Directional(globalTexIndex, uv, shadowPos.z);
+    // Each light owns one Texture2DArray. The cascade selects a layer within it.
+    return ShadowPCF_Directional(access.ShadowTextureIndex, cascade, uv, shadowPos.z);
 }
 
 //==========================================================

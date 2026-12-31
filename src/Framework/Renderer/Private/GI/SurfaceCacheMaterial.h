@@ -46,7 +46,6 @@ namespace Renderer
         SHADER_PARAMETER(uint32_t, CardCount)
         SHADER_PARAMETER(uint32_t, InstanceCount)
         SHADER_PARAMETER(Core::UInt2, AtlasSize)
-        SHADER_PARAMETER(float, ScreenYSign)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCard, Cards)
         SHADER_PARAMETER_RDG_STRUCTURED_BUFFER(SurfaceCacheInstance, Instances)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D, BaseColorMetallic)

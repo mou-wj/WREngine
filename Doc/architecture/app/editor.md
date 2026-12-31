@@ -118,6 +118,7 @@ UI 确认只保存工程操作及路径，在下一 TickFrame 的绘制前执行
 
 - Scene：对象列表填满面板的剩余区域，空白处右键创建，对象行右键选中该对象并提供 Delete。原 Duplicate、Remove、Focus selected 按钮和视口操作说明已移除。右侧 Node Properties 只在存在选中组件时显示，根据属性描述生成状态、局部变换及专有参数；空工程、未选中组件或移除最后一个节点后不生成属性窗口，也不命中该面板。折叠会将原栏宽和分隔条空间交给视口；重新选中时恢复已保存的右栏比例。底层复制接口仍保留，面板不提供复制按钮。
 - Ribbon → View：Top / Bottom / Left / Right / Front / Back 六向切换，按钮第二行注明相机所在轴侧，当前固定方向高亮。Orbit 恢复默认斜向环绕角度，Focus selected 聚焦所选对象，无选择时禁用；Viewport controls 在同一页展示选择/清空、光源图标、环绕、平移和缩放的操作说明。切换保留当前焦点和距离，沿用既有透视投影；这里的六向视图不表示已实现正交编辑管线。
+- Settings → Viewport Rendering → Ground 的 Ground surface 和 Grid 可以单独开启、叠加或全部关闭。编辑器默认仅开网格。Height (Y) 以米为单位移动两者。启用实体地面后可调整 Base color、Roughness、Metallic。要观察物体投影，添加光源并开启阴影。设置只在当前场景生效，不向工程写入地面节点。
 - Settings → Viewport Rendering → Selection → Highlight 选择 Outline 或 Fill。场景树和视口拾取通过 EditorScene::SetSelection 把网格的 SceneObjectId 写入 SceneSetting::HighlightedObject。选中非网格、取消选择或移除选中节点时清零。场景只传递标识和模式，由 Renderer [合成高亮](../../specification/renderer_spec.md#选中网格高亮)。
 - Settings → GI 在编辑器会话中修改 `SceneSetting` 的启用状态和 ScreenSpace / Flux 选择，主视口下次构图使用新设置。 [GI 使用约定](../../specification/renderer_spec.md#主场景的-gi-设置)
 - 视口：左键点击模型选中最近几何命中，点击空白清空选择；只有按下/松开期间移动始终小于 4 像素且释放仍在视口内才触发。右键拖动环绕、中键平移、滚轮缩放。投影使用实际视口宽高比；场景通过既有 Renderer 绘制。

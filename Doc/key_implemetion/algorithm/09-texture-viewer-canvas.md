@@ -26,7 +26,7 @@ DrawCanvas 用 d=2^floor(log2(64/Z)) 作为主网格逻辑间距，故屏幕间�
 
 ## 纹理预览和子资源
 
-每张图片持有自己的 RGBA8 渲染目标，宽高为 max(1,源尺寸>>Mip)。全屏三角形 MainVS 由顶点 Id 产生位置和 UV，无顶点缓冲。OpenGL 保留 clip Y，Vulkan/D3D 按 VIEWER_FLIP_Y 翻转；Vulkan 现有 RHI 还会设置负高度原生 viewport，组合后的图像方向以实际 RGBA 非对称测试核对。
+每张图片持有自己的 RGBA8 渲染目标，宽高为 max(1,源尺寸>>Mip)。全屏三角形 MainVS 由顶点 Id 产生位置和 UV，无顶点缓冲。三个后端均以 `clip.y = 1 - 2 * uv.y` 将源图第 0 行映射到预览顶部。
 
 MainPS 用 TEXTURE_KIND 三个变体分别采样 Texture2D、TextureCube、Texture2DArray，Settings.x/y 对应 Mip 和 Slice。使用 GlobalNearestSampler 与 SampleLevel，Mip 是显式整数级别；数组选择独立 Layer，Cube 选择单个面，不把 Cube SRV 强制转换成 2D SRV。
 

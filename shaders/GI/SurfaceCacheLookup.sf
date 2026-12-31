@@ -21,7 +21,7 @@ bool LookupSurfaceCacheSample(uint instanceID, float3 position, float3 geometric
         {
             continue;
         }
-        float2 uv = float2(projected.x / card.Extent.x, projected.y / card.Extent.y * ScreenYSign) * 0.5 + 0.5;
+        float2 uv = float2(projected.x / card.Extent.x, -projected.y / card.Extent.y) * 0.5 + 0.5;
         int2 coordinate = int2(floor(uv * float2(card.Tile.zw)));
         float allowed = max(tolerance, card.Extent.w * 2);
         // Point loads and tile-clamped neighbors prevent cross-Card filtering/atlas bleed.

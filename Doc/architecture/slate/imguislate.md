@@ -68,7 +68,7 @@ Application.TickFrame
 - 顶点含二维坐标、UV、归一化 RGBA 颜色；顶点常量负责正交投影。
 - 合并各 DrawList 的顶点，将索引转成 uint32 并折叠 VtxOffset，支持大网格和后端间的索引差异。三组帧资源按提交 Fence 轮转，顶点/索引上传和访问转换直接录入本帧命令列表。
 - 按目标格式缓存图形管线，开启透明混合，关闭剔除和深度测试。RenderPass 使用实际后备缓冲尺寸，避免窗口调整期间客户区尺寸与交换链 extent 暂时不一致导致越界。
-- 把 DisplayPos、FramebufferScale 和 ClipRect 换算为裁剪矩形；OpenGL 的 Scissor 使用底部原点。
+- 把 DisplayPos、FramebufferScale 和 ClipRect 换算为裁剪矩形；各后端的 Scissor 均使用左上原点。
 - 为每条绘制命令绑定纹理 SRV、Sampler 并 DrawIndexed。
 - 处理 `ImTextureData` 的 WantCreate/WantUpdates/WantDestroy，支持当前 ImGui 版本的动态字体图集。
 

@@ -744,7 +744,35 @@ namespace Renderer {
 
     std::vector<Engine::PrimitiveSceneProxy*> Scene::GatherVisiblePrimitives(const Engine::SceneView& view) const
     {
-        return GatherVisiblePrimitivesCPU(view);
+        auto result = GatherVisiblePrimitivesCPU(view);
+        // The ground participates in camera and shadow draws, but must not
+        // enlarge the pickable scene BVH or the global distance field.
+        auto* surface = m_Land.GetSurface();
+        if (surface && view.IsBoxVisible(surface->GetBounds().Box))
+        {
+            result.push_back(surface);
+        }
+        return result;
+    }
+
+    void Scene::UpdateLand(const Engine::SceneSetting& settings, const Engine::SceneViewFamily& views)
+    {
+        if (!m_Land.Update(settings, views))
+        {
+            return;
+        }
+        UpdatePrimitiveGPUResource();
+        ForEachLight([](Engine::LightSceneProxy* light)
+        {
+            if (light->IsCastShadow())
+            {
+                light->bUpdateCastShadow = true;
+            }
+        });
+        if (m_SuperResolution)
+        {
+            m_SuperResolution->Invalidate();
+        }
     }
 
     void Scene::UpdatePrimitiveGPUResource()
@@ -756,7 +784,7 @@ namespace Renderer {
         meshes.Instances.reserve(m_PrimitiveInfos.size());
         std::vector<Engine::LocalVertexFactoryInstanceSubParameters> transforms;
         transforms.reserve(m_PrimitiveInfos.size());
-        ForEachPrimitive([&](Engine::PrimitiveSceneProxy* proxy)
+        const auto appendPrimitive = [&](Engine::PrimitiveSceneProxy* proxy)
         {
             ++primitiveCount;
             if (auto* mesh = proxy->Cast<Engine::StaticMeshProxy>())
@@ -766,7 +794,12 @@ namespace Renderer {
                 meshes.IDs.emplace(mesh, id);
                 transforms.emplace_back().LocalToWorld = mesh->GetLocalToWorld();
             }
-        });
+        };
+        ForEachPrimitive(appendPrimitive);
+        if (auto* surface = m_Land.GetSurface())
+        {
+            appendPrimitive(surface);
+        }
         m_GPUResourceInfo.PrimitiveResourceInfo.PrimitiveCount = primitiveCount;
 
         auto& localVF = Engine::LocalVertexFactoryInstanceManager::Get();

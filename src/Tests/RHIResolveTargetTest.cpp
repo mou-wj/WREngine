@@ -51,8 +51,9 @@ namespace Test
                     if (pipeline)
                     {
                         cmd.SetGraphicPipelineState(pipeline);
-                        cmd.SetViewport(0, 0, area.Width, area.Height, 0, 1);
-                        cmd.SetScissor(0, 0, area.Width, area.Height);
+                        // An asymmetric viewport and scissor make a vertical flip observable in the resolve.
+                        cmd.SetViewport(1, 1, 14, 12, 0, 1);
+                        cmd.SetScissor(2, 2, 12, 8);
                         cmd.Draw(3);
                     }
                     cmd.EndRenderPass();
@@ -70,9 +71,12 @@ namespace Test
                 float4 VSMain(uint vertex : SV_VertexID) : SV_Position
                 {
                     const float2 positions[] = {float2(-0.9, -0.8), float2(0.8, -0.8), float2(-0.4, 0.9)};
-                    return float4(positions[vertex], 0.5, 1.0);
+                    return float4(positions[vertex], 0.25, 1.0);
                 }
-                float4 PSMain() : SV_Target0 { return float4(1.0, 0.0, 0.0, 1.0); }
+                float4 PSMain(float4 position : SV_Position) : SV_Target0
+                {
+                    return float4(1.0, position.z, 0.0, 1.0);
+                }
             )";
             return ShaderCompiler().Compile(input);
         }
@@ -223,9 +227,17 @@ namespace Test
                     }
                 }
             }
+            // The apex is at the top left. The wide base extends past the scissor's bottom edge.
+            const Pixel apex = trianglePixels[3 * TextureSize + 5];
+            const Pixel outside = trianglePixels[3 * TextureSize + 9];
+            const Pixel base = trianglePixels[9 * TextureSize + 9];
+            const Pixel clipped = trianglePixels[10 * TextureSize + 8];
             GRHIApi->Unmap(firstReadback);
             GRHIApi->Unmap(secondReadback);
             GRHIApi->Unmap(triangleReadback);
+            Verify(apex[0] == 255 && outside[0] == 0 && base[0] == 255, "Viewport must map positive NDC Y to top rows");
+            Verify(clipped[0] == 0, "Scissor must use top-left texture coordinates");
+            Verify(apex[1] == 64 && base[1] == 64, "NDC depth 0.25 must remain 0.25 in SV_Position");
             Verify(firstMatches, "Resolve did not preserve the area outside the partial rectangle");
             Verify(secondMatches, "MRT resolve selected the wrong source attachment or array slice");
             Verify(covered > 0 && partialCoverage > 0, "Resolve did not preserve partially covered samples on triangle edges");

@@ -110,8 +110,8 @@ void RasterCluster(uint3 group, uint thread)
         float4 clip = mul(SoftwareViewProjection, world);
         float3 ndc = clip.xyz / clip.w;
         ScreenVertices[vertex] = float3(float2(SoftwareViewOrigin) +
-            (ndc.xy * float2(1, SoftwareScreenYSign) * 0.5 + 0.5) * float2(SoftwareViewSize),
-            ndc.z * NativeDepthScaleBias.x + NativeDepthScaleBias.y);
+            (ndc.xy * float2(1, -1) * 0.5 + 0.5) * float2(SoftwareViewSize),
+            ndc.z);
     }
     GroupMemoryBarrierWithGroupSync();
     for (uint primitive = thread; primitive < SoftwareClusters[offset + 3]; primitive += 64)

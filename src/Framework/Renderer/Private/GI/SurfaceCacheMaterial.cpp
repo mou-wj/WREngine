@@ -381,7 +381,6 @@ namespace Renderer
         result.CardCount = uint32_t(m_Cards.size());
         result.InstanceCount = uint32_t(m_Instances.size());
         result.AtlasSize = {m_Size, m_Size};
-        result.ScreenYSign = GShaderPlatform == ERHIShaderPlatform::OpenGL ? 1.0f : -1.0f;
         result.Cards = SRV(builder, Upload(builder, m_Cards, prefix + ".Cards"));
         result.Instances = SRV(builder, Upload(builder, m_InstanceData, prefix + ".Instances"));
         result.BaseColorMetallic = builder.RegisterExternalTexture(prefix + ".BaseColor", m_BaseColor.get());

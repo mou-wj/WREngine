@@ -32,7 +32,6 @@ namespace Editor
         static void ModifyShaderCompilerEnvironment(const ShaderPermutationParameters& parameters,ShaderCompilerEnvironment& environment)
         {
             RegisterTextureViewerHeader(); environment.SetDefine("VERTEX_SHADER",1);
-            environment.SetDefine("VIEWER_FLIP_Y",parameters.Platform==uint32_t(ERHIShaderPlatform::OpenGL) ? 0 : 1);
         }
         static const ShaderParametersMetadata* GetShaderParameterMetadata() { return nullptr; }
     };

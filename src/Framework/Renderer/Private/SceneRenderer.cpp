@@ -343,9 +343,19 @@ namespace Renderer {
                             sceneMaxExtent += centerDis;
                         }
 
-                        auto lightPos = center - lightDir * sceneMaxExtent;
-
-                        auto lightView = Core::LookAtRH(lightPos, center, Core::Float3(0, 1, 0));
+                        float lightDistance = sceneMaxExtent;
+                        if (scene->m_Land.GetSurface())
+                        {
+                            // The ground is outside the scene BVH. Even with no other meshes,
+                            // the light's near plane must be in front of the entire cascade.
+                            for (const auto& corner : corners)
+                            {
+                                lightDistance = std::max(lightDistance, Core::Distance(center, corner));
+                            }
+                        }
+                        const auto lightPos = center - lightDir * lightDistance;
+                        const auto up = std::abs(normalizeLightDir.Y) < 0.999f ? Core::Float3(0, 1, 0) : Core::Float3(0, 0, 1);
+                        auto lightView = Core::LookAtRH(lightPos, center, up);
 
                         Core::AABB bounds;
                         
@@ -878,7 +888,6 @@ namespace Renderer {
                 auto* params = graphBuilder.AllocateParameter<PassParameters>();
                 params->vertexParameters.ViewProjection = shadowView.ViewProjection;
                 params->vertexParameters.Model = batch.LocalToWorld;
-                params->pixelParameters.CameraWorldPosition = shadowView.CameraPos;
                 if (bMasked)
                 {
                     SetMaskedDepthParameters(graphBuilder, batch, shadowView.ViewProjection, params->MaskedVertex, params->MaskedPixel);

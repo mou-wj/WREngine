@@ -101,6 +101,7 @@ namespace Renderer {
         auto renderSize = outputSize;
         const auto& superResolution = sceneSetting.SuperResolution;
         auto* scene = static_cast<Scene*>(views->Scene);
+        scene->UpdateLand(sceneSetting, *views);
         const bool bFullView = views->Size() == 1 &&
             outputDesc.Format == RHI::ERHIFormat::R8G8B8A8_UNorm &&
             views->GetViews().front().Viewport.X == 0 && views->GetViews().front().Viewport.Y == 0 &&
@@ -222,11 +223,7 @@ namespace Renderer {
         }
         // The grid blends over the completed scene, including view extensions.
         // Attachment declarations keep it after their color/depth accesses in RDG.
-        if (sceneSetting.bDrawGrid)
-            for (const auto& view : views->GetViews())
-                HintRender::AddGridPass(builder,view,
-                    sceneRenderer->SceneTextures.SceneColor,
-                    sceneRenderer->SceneTextures.SceneDepth);
+        scene->m_Land.AddGridPass(builder, *views, sceneColorTexture, depthText);
         if (bUpsample)
         {
             scene->m_SuperResolution->AddPass(builder, views->GetViews().front(), sourceViews->GetViews().front(),

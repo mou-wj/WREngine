@@ -41,7 +41,6 @@ namespace Renderer
     SHADER_PARAMETER(Core::Mat4, NormalToWorld)
     SHADER_PARAMETER(Core::Mat4, ViewProjection)
     SHADER_PARAMETER(Core::Float3, CameraPosition)
-    SHADER_PARAMETER(float, ScreenYSign)
     SHADER_PARAMETER(uint32_t, ResolveDrawID)
     SHADER_PARAMETER(uint32_t, ClusterStrideWords)
     SHADER_PARAMETER(float, TransformHandedness)
@@ -212,7 +211,6 @@ namespace Renderer
             params->NormalToWorld = Core::Transpose(Core::Inverse(instance.LocalToWorld));
             params->ViewProjection = view.ViewProjectionMatrix;
             params->CameraPosition = view.CameraWorldPos;
-            params->ScreenYSign = GShaderPlatform == ERHIShaderPlatform::D3D12 ? -1.0f : 1.0f;
             params->ResolveDrawID = drawID;
             params->ClusterStrideWords = sizeof(Engine::VirtualGeometryCluster) / sizeof(uint32_t);
             params->TransformHandedness = determinant < 0 ? -1.0f : 1.0f;

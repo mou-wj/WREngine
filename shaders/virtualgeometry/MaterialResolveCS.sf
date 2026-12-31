@@ -76,7 +76,7 @@ void MainCS(uint3 thread : SV_DispatchThreadID)
             return;
         }
         float2 ndc = clip[corner].xy / clip[corner].w;
-        screen[corner] = float2(ViewOrigin) + (ndc * float2(1.0, ScreenYSign) * 0.5 + 0.5) * float2(ViewSize);
+        screen[corner] = float2(ViewOrigin) + (ndc * float2(1.0, -1.0) * 0.5 + 0.5) * float2(ViewSize);
     }
     float2 edge1 = screen[1] - screen[0];
     float2 edge2 = screen[2] - screen[0];

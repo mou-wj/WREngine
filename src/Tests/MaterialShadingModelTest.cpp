@@ -696,6 +696,136 @@ namespace Test
 
     REGISTER_RENDER_TEST("MaterialShadingModelTest", MaterialShadingModelTest);
 
+    class LandRenderingTest final : public MaterialSceneTestBase
+    {
+    public:
+        void Run() override
+        {
+            MaterialTestTarget target;
+            auto cube = StaticMeshAsset::CreateShape(EBasicMeshShape::Cube);
+            auto material = MakeMaterial(EShadingModel::Lit);
+            StaticMeshComponent blocker;
+            blocker.SetStaticMesh(cube->GetMesh());
+            blocker.SetMaterial(0, material->GetMaterial());
+            blocker.SetWorldLocation({2, 2, -1});
+            blocker.SetWorldScale({0.65f, 0.65f, 0.65f});
+            SpotLightComponent light;
+            light.SetWorldLocation({4, 4, -2});
+            light.SetDirection({-4, -4, 2});
+            light.SetIntensity(80);
+            light.SetAttenuationRadius(15);
+            light.SetInnerConeAngle(20);
+            light.SetOuterConeAngle(35);
+            light.SetCastShadow(true);
+            std::unique_ptr<SceneInterface> scene(m_Renderer->AllocateScene());
+            scene->AddLight(&light);
+            auto& settings = scene->GetSceneSetting();
+            settings.bEnableGlobalIllumination = false;
+
+            Camera camera;
+            camera.SetPosition({0, 4, -6});
+            camera.SetTarget({0, 0, 0});
+            camera.SetPerspective(0.8f, float(Width) / Height, 0.1f, 30);
+            const auto render = [&]
+            {
+                scene->FlushPendingUpdates();
+                SceneView view;
+                view.CameraWorldPos = camera.GetPosition();
+                view.ViewMatrix = camera.GetViewMatrix();
+                view.ProjectionMatrix = camera.GetProjectionMatrix();
+                view.ViewProjectionMatrix = view.ProjectionMatrix * view.ViewMatrix;
+                view.InvViewProjectionMatrix = Core::Inverse(view.ViewProjectionMatrix);
+                view.Viewport = {0, 0, Width, Height};
+                view.NearClip = 0.1f;
+                view.FarClip = 30;
+                view.bDepthRangeZeroToOne = true;
+                SceneViewFamily family;
+                family.Scene = scene.get();
+                family.RenderTarget = &target;
+                family.AddView(view);
+                family.BuildAllViews();
+                m_Renderer->BeginRender(&family);
+                Pixels pixels(Width * Height);
+                target.GetRenderTarget()->ReadData(pixels.data(), 0, 0);
+                return pixels;
+            };
+
+            constexpr auto center = Height / 2 * Width + Width / 2;
+            const auto empty = render();
+            settings.bDrawGrid = true;
+            const auto grid = render();
+            settings.LandHeight = 0.75f;
+            Require(CenterDifference(grid, render()) > 0.01f, "Grid ignored the ground height");
+            settings.LandHeight = 0;
+            settings.bDrawGrid = false;
+            settings.bDrawLand = true;
+            settings.LandBaseColor = {0.8f, 0.05f, 0.05f};
+            const auto red = render();
+            settings.LandBaseColor = {0.05f, 0.8f, 0.05f};
+            const auto green = render();
+            Require(red[center].X > green[center].X && green[center].Y > red[center].Y, "Ground material did not update");
+            settings.LandMetallic = 1;
+            Require(CenterDifference(green, render()) > 0.01f, "Ground ignored metallic");
+            settings.LandMetallic = 0;
+            settings.LandRoughness = 0.2f;
+            Require(CenterDifference(green, render()) > 0.001f, "Ground ignored roughness");
+            settings.LandRoughness = 0.85f;
+            settings.bDrawGrid = true;
+            Require(CenterDifference(green, render()) > 0.01f, "Missing grid overlay on ground");
+            settings.bDrawGrid = false;
+            settings.bDrawLand = false;
+            Require(CenterDifference(empty, render()) < 0.001f, "Disabled ground left visible geometry");
+
+            settings.bDrawLand = true;
+            scene->AddPrimitive(&blocker);
+            const auto shadow = render();
+            Require(shadow[center].Y < green[center].Y * 0.8f, "Ground did not receive the cube shadow");
+
+            // Keep both the eye and the cube below the raised plane, with the light above it.
+            blocker.SetWorldLocation({0, 0, 0});
+            camera.SetPosition({0, 1.5f, -6});
+            settings.LandHeight = -1;
+            const auto lit = render();
+            settings.LandHeight = 2;
+            const auto occluded = render();
+            settings.bDrawLand = false;
+            const auto restored = render();
+            Require(occluded[center].X < lit[center].X * 0.8f, "Raised ground did not cast a shadow");
+            Require(std::abs(restored[center].X - lit[center].X) < 0.001f, "Stale shadow after disabling ground");
+            scene->RemovePrimitive(&blocker);
+            scene->RemoveLight(&light);
+            camera.SetPosition({0, 4, -6});
+            settings.LandHeight = 0;
+            settings.bDrawLand = true;
+            PointLightComponent point;
+            point.SetWorldLocation({4, 4, -2});
+            point.SetIntensity(80);
+            point.SetAttenuationRadius(15);
+            DirectionalLightComponent sun;
+            sun.SetDirection({-4, -4, 2});
+            sun.SetIntensity(2);
+            for (LightComponent* source : std::array<LightComponent*, 2>{&point, &sun})
+            {
+                source->SetCastShadow(true);
+                scene->AddLight(source);
+                const auto clear = render();
+                blocker.SetWorldLocation({2, 2, -1});
+                scene->AddPrimitive(&blocker);
+                const auto blocked = render();
+                const char* type = source == &point ? "point" : "directional";
+                std::cout << "Ground " << type << "=" << clear[center].Y << "->" << blocked[center].Y << std::endl;
+                Require(blocked[center].Y < clear[center].Y * 0.8f, "Missing point or directional ground shadow");
+                scene->RemovePrimitive(&blocker);
+                scene->RemoveLight(source);
+                scene->FlushPendingUpdates();
+            }
+            std::cout << "LAND_RENDERING_TEST_OK receiver=" << green[center].Y << "->" << shadow[center].Y
+                << " caster=" << lit[center].X << "->" << occluded[center].X << "->" << restored[center].X << std::endl;
+        }
+    };
+
+    REGISTER_RENDER_TEST("LandRenderingTest", LandRenderingTest);
+
     class SceneGlobalIlluminationTest final : public MaterialSceneTestBase
     {
     public:
